@@ -1051,7 +1051,11 @@ var buildPlan = (*hamapping.Plan).Build
 
 // closePlans closes the plans of the groups in b.groups, and of the
 // groups they keep stale, that no group of next uses any more, as its
-// own or kept stale.
+// own or kept stale (HM-P2-consumer-105). It runs after settle: the batch
+// has removed or replaced every endpoint of such a plan, since one whose
+// Replace go-fabric refused is kept stale by a group of next until a
+// later batch applies it, and a Remove fails only for a key the node does
+// not serve.
 func (b *Bridge) closePlans(next map[string]*group) {
 	used := map[*hamapping.Plan]bool{}
 	for _, g := range next {
@@ -1247,12 +1251,18 @@ func (b *Bridge) build(ctx context.Context, p *plan.Group) (*group, []hamapping.
 						refused = append(refused, mv[i])
 					}
 				}
-				hp.Close()
+				closePlan(hp)
 				entities = rest
 				continue
 			}
 		}
 		b.log.Warn("bridge.build_failed", slog.String("device", p.Device.Name.Default), slog.String("error", err.Error()))
+		// A plan builds once and a failed one serves nothing
+		// (go-hamapping plan.go:503-507 at v0.11.1): closed here, with
+		// its command functions, and not kept on the group
+		// (HM-P2-consumer-105).
+		closePlan(hp)
+		g.plan = nil
 		for i := range mv {
 			if mv[i].State != eligibility.StateUnmappable {
 				mv[i].State = eligibility.StateUnmappable
