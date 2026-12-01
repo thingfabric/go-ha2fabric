@@ -1116,11 +1116,16 @@ var buildPlan = (*hamapping.Plan).Build
 
 // closePlans closes the plans of the groups in b.groups, and of the
 // groups they keep stale, that no group of next uses any more, as its
-// own or kept stale (HM-P2-consumer-105). It runs after settle: the batch
-// has removed or replaced every endpoint of such a plan, since one whose
-// Replace go-fabric refused is kept stale by a group of next until a
-// later batch applies it, and a Remove fails only for a key the node does
-// not serve.
+// own or kept stale (HM-P2-consumer-105). It runs after settle, which
+// reads the node's set: in the set every endpoint of such a plan is
+// removed or replaced, since one whose Replace go-fabric refused is kept
+// stale by a group of next until a later batch applies it, and a Remove
+// fails only for a key the node does not serve. The set is not always
+// what the node serves: after a failed reassembly the node still serves
+// the topology before until the next batch reassembles (endpointsDone),
+// and a closed plan's device served meanwhile refuses a handled command
+// and answers a change line's success without handing it on
+// (go-hamapping plan.go:764-770 at v0.11.1).
 func (b *Bridge) closePlans(next map[string]*group) {
 	used := map[*hamapping.Plan]bool{}
 	for _, g := range next {
