@@ -39,6 +39,9 @@ All notable changes to this project are documented here. The format follows
   value (a lock's LockState and a measurement null, an event's last value
   forgotten); only `unavailable` makes it unreachable, as in matter-hub.
   Until now `unknown` made the device not responding.
+- A water heater's `set_temperature` is clamped to the entity's `min_temp`
+  and `max_temp` attributes, which Home Assistant does not check itself;
+  without them the temperature is sent as it came.
 - go-hamapping `v0.9.0` → `v0.10.0`: the camera row passes the host's
   eviction at the session bounds (`WebRTCSessionEviction`, see Cameras
   below); nothing else changes for a controller.

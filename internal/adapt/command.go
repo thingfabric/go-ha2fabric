@@ -208,7 +208,19 @@ func Service(cmd model.Command, cur *ha.State) (ha.ServiceCall, error) {
 		return waterHeaterMode(id, payload, attrs)
 	case domain == "water_heater" && cmd.Method == hamapping.MethodTemperature:
 		// water_heater/services.py:34-37,90-95 set_temperature, temperature.
+		// Home Assistant hands it to the entity without checking its bounds
+		// (services.py:55-70), so it is clamped to the entity's min_temp and
+		// max_temp, the capability attributes in the unit the service's
+		// temperature is converted from (water_heater/__init__.py:164-172,
+		// services.py:62-66); an absent bound clamps nothing (go-hamapping
+		// HM-P2-cmd-51, defence in depth beside the row's limits).
 		if f, ok := number(payload); ok {
+			if lo, ok := toFloat(attrs["min_temp"]); ok {
+				f = max(f, lo)
+			}
+			if hi, ok := toFloat(attrs["max_temp"]); ok {
+				f = min(f, hi)
+			}
 			return call("set_temperature", map[string]any{"temperature": f})
 		}
 	case domain == "media_player" && cmd.Method == hamapping.MethodVolumeMute:
