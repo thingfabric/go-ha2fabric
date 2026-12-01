@@ -164,6 +164,9 @@ All notable changes to this project are documented here. The format follows
   reconnect quicker than the bridge marked the outage. A
   controller's command that fails while Home Assistant is away no longer
   makes its device reachable again with the state from before the outage.
+  While Home Assistant is away, a riding entity's measurement (a
+  battery, a temperature on another entity's endpoint) reads null, as when
+  Home Assistant reports that entity unavailable.
 - `endpoints_changed` is no longer published after a sync whose batch
   go-fabric refused in part or whose reassembly failed, so the web UI's
   "not in effect" notice stays until a sync applied everything; the change

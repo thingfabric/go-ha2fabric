@@ -389,7 +389,11 @@ func (b *Bridge) Disconnected(error) {
 // reachability and forgets the entity's event baselines, so the first
 // state after the outage does not replay a press (go-hamapping
 // plan.go:655-662, events.go:84-89 at v0.11.1; HM-P2-consumer-104). A
-// served device no plan made unreachable that way keeps SetReachable.
+// rider on its primary's device sets no reachability; its clusters take
+// the unavailable state, so a riding measurement (a battery, a
+// temperature) reads null until the reconnect's sync, as after a
+// state_changed to unavailable. A served device no plan made
+// unreachable that way keeps SetReachable.
 func (b *Bridge) unreachable(ctx context.Context) {
 	reached := map[*device.Device]bool{}
 	for _, g := range b.groups {
