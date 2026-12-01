@@ -31,6 +31,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- A cover without STOP answers a controller's StopMotion with
+  INVALID_COMMAND instead of success; it still calls nothing in Home
+  Assistant (go-hamapping `v0.11.1`: a command that cannot be handed on is
+  refused).
 - go-hamapping `v0.9.0` → `v0.10.0`: the camera row passes the host's
   eviction at the session bounds (`WebRTCSessionEviction`, see Cameras
   below); nothing else changes for a controller.
