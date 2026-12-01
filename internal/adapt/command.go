@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	hacatalog "sukramj.dev/go-ha-catalog"
 	hamapping "sukramj.dev/go-hamapping"
@@ -369,6 +370,13 @@ func light(id string, payload []byte) (ha.ServiceCall, error) {
 	return sc, nil
 }
 
+// loadMQTT is go-ha-catalog's MQTT extract, loaded once per process:
+// LoadMQTT returns a deep copy per call (go-ha-catalog hacatalog.go:296 at
+// v0.5.0), which every command would otherwise pay, as go-hamapping loads
+// its catalog tables once (value.go:105-109 at v0.11.1; go-ha-catalog
+// CR-P1-api-155). The extract is only read.
+var loadMQTT = sync.OnceValues(hacatalog.LoadMQTT)
+
 // catalogPayload is the payload the row rendered for a catalog key: the
 // entity's Extra[key], else the catalog's default for the platform
 // (go-hamapping value.go extra/catalogDefault at v0.11.1).
@@ -376,7 +384,7 @@ func catalogPayload(e model.Entity, key string) (string, bool) {
 	if v, ok := e.Desc().Extra[key].(string); ok {
 		return v, true
 	}
-	mqtt, err := hacatalog.LoadMQTT()
+	mqtt, err := loadMQTT()
 	if err != nil {
 		return "", false
 	}
