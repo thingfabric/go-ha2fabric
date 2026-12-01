@@ -63,11 +63,15 @@ cluster reads its own way. go-ha2fabric's reachability is the same since
 the go-hamapping v0.11 lift: only `unavailable` makes
 an entity unreachable (`internal/adapt` `State`,
 `homeassistant/const.py:303,313`), and the value `unknown` reaches
-go-hamapping, which serves it as no value — a nullable attribute null (a
-lock's LockState, a measurement), an event's last value forgotten. Until
-then `unknown` was unreachable like `unavailable` (H2's decision), which
-hid that null path (go-hamapping HM-P1-consumer-12); a device with no
-value now reads as responding and empty, not as not responding.
+go-hamapping, which decides what each attribute makes of it: a nullable
+attribute reads null (a lock's LockState, a measurement), an event forgets
+its last value, and every other attribute keeps its last value (most rows
+apply nothing on `unknown`: a switch, a light, a cover or a climate keeps
+what it served). This accepts a last value where H2's decision preferred
+an unreachable device: reachability follows matter-hub's (Home
+Assistant still reports the entity), and what a value means is
+go-hamapping's to decide per row, which the earlier unreachable `unknown`
+hid (go-hamapping HM-P1-consumer-12).
 
 ## Removal grace
 

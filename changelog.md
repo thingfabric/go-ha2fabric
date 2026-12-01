@@ -35,10 +35,12 @@ All notable changes to this project are documented here. The format follows
   INVALID_COMMAND instead of success; it still calls nothing in Home
   Assistant (go-hamapping `v0.11.1`: a command that cannot be handed on is
   refused).
-- **An entity whose state is `unknown` stays reachable** and serves no
-  value (a lock's LockState and a measurement null, an event's last value
-  forgotten); only `unavailable` makes it unreachable, as in matter-hub.
-  Until now `unknown` made the device not responding.
+- **An entity whose state is `unknown` stays reachable**: its nullable
+  attributes read null (a lock's LockState, a measurement), an event
+  forgets its last value, other attributes keep their last value (a
+  switch, a light, a cover, a climate); only `unavailable` makes it
+  unreachable, as in matter-hub. Until now `unknown` made the device not
+  responding.
 - A water heater's `set_temperature` is clamped to the entity's `min_temp`
   and `max_temp` attributes, which Home Assistant does not check itself;
   without them the temperature is sent as it came.

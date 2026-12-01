@@ -67,8 +67,9 @@ See go-fabric's README, section "Not certified".
 - **Live topology.** A renamed, disabled, hidden or newly exposed entity
   moves the bridge at run time; the other endpoints keep their numbers.
 - **Reachability.** An `unavailable` entity is unreachable; an `unknown`
-  one stays reachable and serves no value; while Home Assistant is away,
-  every endpoint is unreachable.
+  one stays reachable: its nullable attributes read null, an event forgets
+  its last value, other attributes keep their last value. While Home
+  Assistant is away, every endpoint is unreachable.
 - **The family's web UI** ([go-fabric-ui](https://github.com/thingfabric/go-fabric-ui)
   `v0.14.1`, through Ingress in the add-on): health, the pairing code and the
   commissioning window, the fabrics, the endpoints, diagnostics, and the
