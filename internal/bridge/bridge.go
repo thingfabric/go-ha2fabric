@@ -1045,6 +1045,10 @@ func (b *Bridge) keepStale(g *group, key string, ep node.Endpoint) {
 // (HR-P4-test-91).
 var closePlan = (*hamapping.Plan).Close
 
+// buildPlan is (*hamapping.Plan).Build; a test stands between the build
+// and the bridge.
+var buildPlan = (*hamapping.Plan).Build
+
 // closePlans closes the plans of the groups in b.groups, and of the
 // groups they keep stale, that no group of next uses any more, as its
 // own or kept stale.
@@ -1210,8 +1214,14 @@ func (b *Bridge) build(ctx context.Context, p *plan.Group) (*group, []hamapping.
 	var refused []hamapping.Verdict
 	for {
 		hp, mv := hamapping.Map(p.Device, entities, plan.MapOptions(p.Regs, p.Names, b.ports))
+		// The command functions before Build, so no built device ever
+		// takes a controller's command without them: a handled command is
+		// refused and a change line's reaches no one while none is set
+		// (go-hamapping plan.go:708-723 at v0.11.1, HM-P0-pre-69).
+		hp.OnChange(b.onCommand)
+		hp.OnDiscard(b.onDiscard)
 		g := &group{Group: p, plan: hp}
-		devs, err := hp.Build(ctx)
+		devs, err := buildPlan(hp, ctx)
 		if err == nil {
 			mv = append(mv, refused...)
 			g.verdicts = mv
@@ -1220,8 +1230,6 @@ func (b *Bridge) build(ctx context.Context, p *plan.Group) (*group, []hamapping.
 				g.keys = append(g.keys, hp.Endpoints[i].Options.StableKey)
 			}
 			b.attachCameras(g, hp, devs)
-			hp.OnChange(b.onCommand)
-			hp.OnDiscard(b.onDiscard)
 			return g, mv
 		}
 		reason := "go-fabric refused the device: " + err.Error()
