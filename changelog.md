@@ -42,6 +42,30 @@ All notable changes to this project are documented here. The format follows
 - A water heater's `set_temperature` is clamped to the entity's `min_temp`
   and `max_temp` attributes, which Home Assistant does not check itself;
   without them the temperature is sent as it came.
+- go-hamapping `v0.10.0` → `v0.11.1` (go-hamapping's changelog 0.11.0 and
+  0.11.1), with go-hamqtt `v0.41.0` → `v0.42.0`, go-ha-catalog `v0.4.0` →
+  `v0.5.0` and, through them, go-mqtt `v1.9.0` (not linked). What a
+  controller sees: a command or write that a row cannot hand on to Home
+  Assistant is refused (INVALID_COMMAND or CONSTRAINT_ERROR) instead of
+  answered success; a thermostat setpoint write outside the limits is
+  refused before it reaches Home Assistant; a fan's FanMode On and Smart
+  read back the resolved mode (High, Auto); a carbon dioxide, PM2.5 or
+  PM10 sensor reports its air quality; a lock whose state is no lock state
+  reports LockState null; RGB lights take a colour temperature; a speaker
+  without `VOLUME_SET` gets its own rows (`media_player/speaker_fixed_volume`,
+  `…/speaker_mute_fixed_volume`).
+- go-fabric `v0.28.0` → `v0.31.0` (go-fabric's changelog 0.29.0–0.31.0):
+  an InvokeRequest or WriteRequest without the SuppressResponse or
+  TimedRequest flag is no longer refused (matter.js #5047); a camera's End
+  queue for refused SolicitOffers and evicted sessions is bounded per
+  fabric; a bridge's Stop ends a running Identify countdown. go-fabric-ui
+  `v0.16.0` → `v0.16.1`. Indirect: `golang.org/x/net` `v0.63.0`,
+  `golang.org/x/sys` `v0.50.0`, `modernc.org/sqlite` `v1.63.0` with
+  `modernc.org/libc` `v1.80.1`.
+- `make licenses` is an allow-list (Apache-2.0, MIT, BSD-2-Clause,
+  BSD-3-Clause, ISC) instead of a deny-list, so a licence go-licenses
+  cannot classify fails too; `modernc.org/mathutil` (BSD-3-Clause, not
+  classified by its wording) is ignored by name (go-hamapping HM-P3-sup-51).
 - go-hamapping `v0.9.0` → `v0.10.0`: the camera row passes the host's
   eviction at the session bounds (`WebRTCSessionEviction`, see Cameras
   below); nothing else changes for a controller.
