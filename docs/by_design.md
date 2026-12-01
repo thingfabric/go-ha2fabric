@@ -55,10 +55,12 @@ UI", and a flag that undoes it is a second switch for the same choice.
 ## Unknown state
 
 matter-hub keeps an entity reachable while its state is `unknown`
-(`matter/behaviors/basic-information-server.ts:93-95`, reachable unless
-`unavailable`), and its entity behaviour treats `unknown` as no data
-(`matter/behaviors/home-assistant-entity-behavior.ts:44-49`). go-ha2fabric
-does the same since the go-hamapping v0.11 lift: only `unavailable` makes
+(`matter/behaviors/basic-information-server.ts:94-95`, reachable unless
+`unavailable` or no state), and its entity behaviour treats `unknown` as not
+available (`isAvailable`,
+`matter/behaviors/home-assistant-entity-behavior.ts:44-49`), which each
+cluster reads its own way. go-ha2fabric's reachability is the same since
+the go-hamapping v0.11 lift: only `unavailable` makes
 an entity unreachable (`internal/adapt` `State`,
 `homeassistant/const.py:303,313`), and the value `unknown` reaches
 go-hamapping, which serves it as no value — a nullable attribute null (a
