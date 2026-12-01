@@ -199,10 +199,12 @@ func TestState(t *testing.T) {
 	if _, ok := off.Extra["color_temp"]; ok || off.Extra["color"] != nil {
 		t.Fatalf("off light %+v", off.Extra)
 	}
-	for _, s := range []string{ha.StateUnavailable, ha.StateUnknown} {
-		if adapt.State(state("sensor.a", s, nil)).Available {
-			t.Fatalf("%s is available", s)
-		}
+	if st := adapt.State(state("sensor.a", ha.StateUnavailable, nil)); st.Available {
+		t.Fatalf("unavailable is available: %+v", st)
+	}
+	// unknown is no value, not an outage (HM-P1-consumer-12).
+	if st := adapt.State(state("sensor.a", ha.StateUnknown, nil)); !st.Available || st.Value != ha.StateUnknown {
+		t.Fatalf("unknown %+v", st)
 	}
 	if st := adapt.State(nil); st.Available || st.Value != nil {
 		t.Fatalf("nil state %+v", st)

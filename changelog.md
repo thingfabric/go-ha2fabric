@@ -35,6 +35,10 @@ All notable changes to this project are documented here. The format follows
   INVALID_COMMAND instead of success; it still calls nothing in Home
   Assistant (go-hamapping `v0.11.1`: a command that cannot be handed on is
   refused).
+- **An entity whose state is `unknown` stays reachable** and serves no
+  value (a lock's LockState and a measurement null, an event's last value
+  forgotten); only `unavailable` makes it unreachable, as in matter-hub.
+  Until now `unknown` made the device not responding.
 - go-hamapping `v0.9.0` → `v0.10.0`: the camera row passes the host's
   eviction at the session bounds (`WebRTCSessionEviction`, see Cameras
   below); nothing else changes for a controller.
