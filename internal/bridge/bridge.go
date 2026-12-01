@@ -171,6 +171,12 @@ type Bridge struct {
 	cmds chan model.Command
 
 	connected atomic.Bool
+	// outage is set by Disconnected and cleared by the next sync that
+	// reads Home Assistant: a reconnect within the client's backoff, before
+	// the worker ran the Disconnected's sync, finds the connection back and
+	// never runs unreachable, so that sync forgets the outage itself
+	// (HM-P2-consumer-104).
+	outage atomic.Bool
 	// owed is a sync the worker owes: work that did not fit the queue
 	// (an event, a Connected, a Disconnected, the debounce's sync). The
 	// worker runs it once the queue is drained, so the snapshot it reads
@@ -370,6 +376,7 @@ func (b *Bridge) Disconnected(error) {
 	if !b.connected.Swap(false) {
 		return
 	}
+	b.outage.Store(true)
 	b.setStatus(func(s *Status) { s.HAConnected = false })
 	b.enqueue(func(ctx context.Context) { _ = b.sync(ctx, time.Now()) })
 }
@@ -687,6 +694,17 @@ func (b *Bridge) syncConnected(ctx context.Context, since time.Time) error {
 		b.log.Error("bridge.sync_failed", slog.String("error", err.Error()))
 		b.setStatus(func(s *Status) { s.SyncError = err.Error() })
 		return err
+	}
+	// An outage unreachable did not mark (b.down false): each served
+	// entity gets the unavailable state before the snapshot's, so its
+	// event baselines are forgotten as after a marked outage; the states
+	// below make the devices reachable again.
+	if b.outage.Swap(false) && !b.down {
+		for _, g := range b.groups {
+			for _, e := range g.Entities {
+				b.applyDown(ctx, g, e.Key())
+			}
+		}
 	}
 	b.unit = snap.Config.TemperatureUnit()
 	verdicts, plannedGroups := plan.Assess(snap, in)

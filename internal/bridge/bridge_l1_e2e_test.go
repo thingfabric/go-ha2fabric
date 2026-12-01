@@ -200,3 +200,59 @@ func TestRestoreDuringOutageKeepsUnreachable(t *testing.T) {
 	e.ha.Up()
 	e.eventually("the cover is reachable again", func() bool { return e.reachable(ep) })
 }
+
+// connectedUp answers Connected true throughout: the worker that runs a
+// Disconnected's sync finds the connection back, as after a reconnect
+// within the client's backoff.
+type connectedUp struct{ bridge.Upstream }
+
+func (connectedUp) Connected() bool { return true }
+
+// TestQuickReconnectReplaysNoPress (HM-P2-consumer-104): an outage whose
+// sync never saw Home Assistant away (unreachable did not run) is
+// forgotten by the next sync that reads it: a timestamp moved during the
+// outage is the baseline, not a press.
+func TestQuickReconnectReplaysNoPress(t *testing.T) {
+	const id = "event.hall_remote"
+	e := newEnv(t, expose.Rule{Assist: true}, func(s *setup) {
+		s.wrap = func(up bridge.Upstream) bridge.Upstream { return connectedUp{up} }
+	})
+	e.commission()
+	remote := e.mustEndpoint(id)
+	presses := make(chan struct{}, 16)
+	press := client.EventAt(remote, switchdef.ClusterID, switchdef.EventInitialPress)
+	press.IsUrgent = true
+	sub, err := fabrictest.Subscribe(e.ctx, e.pair, fabrictest.SubscribeRequest{
+		Events: []fabrictest.EventPath{press},
+		Updated: func(r *fabrictest.Report) error {
+			for _, ev := range r.Events {
+				if ev.Path.Endpoint == remote && ev.Path.Event == switchdef.EventInitialPress {
+					presses <- struct{}{}
+				}
+			}
+			return nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sub.Close()
+
+	e.ha.Down()
+	e.eventually("the bridge saw the disconnect", func() bool { return !e.br.Status().HAConnected })
+	if !e.reachable(remote) {
+		t.Fatal("precondition: unreachable ran")
+	}
+	e.ha.SetState(id, "2026-10-31T12:00:00.000+00:00", nil)
+	since := time.Now()
+	e.ha.Up()
+	e.eventually("a sync after the reconnect", func() bool {
+		s := e.br.Status()
+		return s.HAConnected && s.LastSync.After(since)
+	})
+	select {
+	case <-presses:
+		t.Fatal("the timestamp moved during the outage replayed a press")
+	case <-time.After(3 * time.Second): // past the subscription's 1 s floor
+	}
+}

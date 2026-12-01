@@ -160,7 +160,8 @@ All notable changes to this project are documented here. The format follows
   Assistant was away no longer fires a late press after the reconnect:
   the outage reaches each served entity as Home Assistant's `unavailable`
   state through go-hamapping, which forgets the event's last value, so the
-  first state after the reconnect is only the new baseline. A
+  first state after the reconnect is only the new baseline, also after a
+  reconnect quicker than the bridge marked the outage. A
   controller's command that fails while Home Assistant is away no longer
   makes its device reachable again with the state from before the outage.
 - `endpoints_changed` is no longer published after a sync whose batch
