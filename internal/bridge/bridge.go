@@ -375,14 +375,44 @@ func (b *Bridge) Disconnected(error) {
 }
 
 // unreachable marks every served endpoint unreachable, and logs the
-// outage once.
+// outage once. Each served entity — a primary or a rider, on its group's
+// plan or on the plan a refused Replace keeps live (group.live) — gets
+// Home Assistant's unavailable state through its plan's Apply, as a
+// state_changed to unavailable does: Apply sets the device's
+// reachability and forgets the entity's event baselines, so the first
+// state after the outage does not replay a press (go-hamapping
+// plan.go:655-662, events.go:84-89 at v0.11.1; HM-P2-consumer-104). A
+// served device no plan made unreachable that way keeps SetReachable.
 func (b *Bridge) unreachable(ctx context.Context) {
+	down := adapt.State(&ha.State{State: ha.StateUnavailable})
+	reached := map[*device.Device]bool{}
 	for _, g := range b.groups {
-		for i, d := range g.devices {
+		for _, e := range g.Entities {
+			id := e.Key()
+			c := g.live(id)
+			if c.plan == nil || len(c.devices) == 0 {
+				continue
+			}
+			d := c.plan.DeviceFor(id)
+			if d == nil {
+				continue
+			}
 			// A group's devices are top-level, never parts, so go-fabric's
 			// ErrNotBridged cannot come; any error stays a Debug line, as a
-			// reachability patch's does (apply), with the endpoint's
-			// stable key (g.keys runs beside g.devices).
+			// reachability patch's does (apply).
+			for _, p := range c.plan.Apply(ctx, id, down) {
+				if p.Reachable != nil && p.Err == nil {
+					reached[d] = true
+				}
+				if p.Err != nil {
+					b.log.Debug("bridge.unreachable", slog.String("entity", id), slog.String("error", p.Err.Error()))
+				}
+			}
+		}
+		for i, d := range g.devices {
+			if reached[d] {
+				continue
+			}
 			if err := d.SetReachable(ctx, false); err != nil {
 				key := ""
 				if i < len(g.keys) {
@@ -392,6 +422,9 @@ func (b *Bridge) unreachable(ctx context.Context) {
 			}
 		}
 		for _, d := range g.served {
+			if reached[d] {
+				continue
+			}
 			if err := d.SetReachable(ctx, false); err != nil {
 				b.log.Debug("bridge.unreachable", slog.String("error", err.Error()))
 			}

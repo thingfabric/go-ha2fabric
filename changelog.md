@@ -124,6 +124,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- An event entity (a remote, a doorbell) whose timestamp moved while Home
+  Assistant was away no longer fires a late press after the reconnect:
+  the outage reaches each served entity as Home Assistant's `unavailable`
+  state through go-hamapping, which forgets the event's last value, so the
+  first state after the reconnect is only the new baseline.
 - `endpoints_changed` is no longer published after a sync whose batch
   go-fabric refused in part or whose reassembly failed, so the web UI's
   "not in effect" notice stays until a sync applied everything; the change

@@ -7,9 +7,13 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
+	switchdef "thingfabric.dev/go-fabric/cluster/spec/switchcluster"
 	wcdef "thingfabric.dev/go-fabric/cluster/spec/windowcovering"
+	"thingfabric.dev/go-fabric/controller/client"
 	"thingfabric.dev/go-fabric/device"
+	"thingfabric.dev/go-fabric/fabrictest"
 
 	hamapping "sukramj.dev/go-hamapping"
 
@@ -115,5 +119,59 @@ func TestReplacedGroupClosesItsPlan(t *testing.T) {
 	}
 	if calls := e.callsOn(mark, id); len(calls) != 0 {
 		t.Fatalf("the replaced device's StopMotion reached Home Assistant: %v", calls)
+	}
+}
+
+// TestOutageReplaysNoPress (HM-P2-consumer-104): Home Assistant's outage
+// reaches each served entity through its plan as the unavailable state,
+// which forgets an event entity's baseline: a timestamp that moved during
+// the outage is the baseline after the reconnect, not a press.
+func TestOutageReplaysNoPress(t *testing.T) {
+	const id = "event.hall_remote"
+	e := newEnv(t, expose.Rule{Assist: true})
+	e.commission()
+	remote := e.mustEndpoint(id)
+	presses := make(chan struct{}, 16)
+	// Urgent, so a press is reported at once and not with the next
+	// attribute report.
+	press := client.EventAt(remote, switchdef.ClusterID, switchdef.EventInitialPress)
+	press.IsUrgent = true
+	sub, err := fabrictest.Subscribe(e.ctx, e.pair, fabrictest.SubscribeRequest{
+		Events: []fabrictest.EventPath{press},
+		Updated: func(r *fabrictest.Report) error {
+			for _, ev := range r.Events {
+				if ev.Path.Endpoint == remote && ev.Path.Event == switchdef.EventInitialPress {
+					presses <- struct{}{}
+				}
+			}
+			return nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sub.Close()
+
+	e.ha.Down()
+	e.eventually("the remote is unreachable while Home Assistant is gone", func() bool { return !e.reachable(remote) })
+	e.ha.SetState(id, "2026-10-31T12:00:00.000+00:00", nil)
+	since := time.Now()
+	e.ha.Up()
+	e.eventually("a sync after the reconnect", func() bool {
+		s := e.br.Status()
+		return s.HAConnected && s.LastSync.After(since)
+	})
+	e.eventually("the remote is reachable again", func() bool { return e.reachable(remote) })
+	select {
+	case <-presses:
+		t.Fatal("the timestamp moved during the outage replayed a press")
+	case <-time.After(3 * time.Second): // past the subscription's 1 s floor
+	}
+	// The baseline is the new timestamp: the next one is a press.
+	e.ha.SetState(id, "2026-10-31T12:05:00.000+00:00", nil)
+	select {
+	case <-presses:
+	case <-time.After(20 * time.Second):
+		t.Fatal("no press after the reconnect")
 	}
 }
