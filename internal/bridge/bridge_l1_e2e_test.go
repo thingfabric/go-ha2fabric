@@ -175,3 +175,28 @@ func TestOutageReplaysNoPress(t *testing.T) {
 		t.Fatal("no press after the reconnect")
 	}
 }
+
+// TestRestoreDuringOutageKeepsUnreachable (HM-P2-consumer-104): a
+// controller's command during Home Assistant's outage fails for want of a
+// connection; its restore applies the unavailable state, not the one
+// held from before the outage, so the device stays unreachable.
+func TestRestoreDuringOutageKeepsUnreachable(t *testing.T) {
+	const id = "cover.living_blind"
+	e := newEnv(t, expose.Rule{Assist: true})
+	e.commission()
+	ep := e.mustEndpoint(id)
+	e.ha.Down()
+	e.eventually("the cover is unreachable while Home Assistant is gone", func() bool { return !e.reachable(ep) })
+	errs := e.br.Status().CommandErrs
+	e.coverInvoke(ep, wcdef.CmdStopMotion, nil)
+	e.eventually("the command failed", func() bool { return e.br.Status().CommandErrs > errs })
+	// The command loop queues the restore right after it counts the
+	// failure; a read on the worker after a pause runs behind it.
+	time.Sleep(100 * time.Millisecond)
+	bridge.Plans(e.br, id)
+	if e.reachable(ep) {
+		t.Fatal("the failed command's restore made the cover reachable during the outage")
+	}
+	e.ha.Up()
+	e.eventually("the cover is reachable again", func() bool { return e.reachable(ep) })
+}

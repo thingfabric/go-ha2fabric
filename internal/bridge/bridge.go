@@ -384,29 +384,11 @@ func (b *Bridge) Disconnected(error) {
 // plan.go:655-662, events.go:84-89 at v0.11.1; HM-P2-consumer-104). A
 // served device no plan made unreachable that way keeps SetReachable.
 func (b *Bridge) unreachable(ctx context.Context) {
-	down := adapt.State(&ha.State{State: ha.StateUnavailable})
 	reached := map[*device.Device]bool{}
 	for _, g := range b.groups {
 		for _, e := range g.Entities {
-			id := e.Key()
-			c := g.live(id)
-			if c.plan == nil || len(c.devices) == 0 {
-				continue
-			}
-			d := c.plan.DeviceFor(id)
-			if d == nil {
-				continue
-			}
-			// A group's devices are top-level, never parts, so go-fabric's
-			// ErrNotBridged cannot come; any error stays a Debug line, as a
-			// reachability patch's does (apply).
-			for _, p := range c.plan.Apply(ctx, id, down) {
-				if p.Reachable != nil && p.Err == nil {
-					reached[d] = true
-				}
-				if p.Err != nil {
-					b.log.Debug("bridge.unreachable", slog.String("entity", id), slog.String("error", p.Err.Error()))
-				}
+			if d := b.applyDown(ctx, g, e.Key()); d != nil {
+				reached[d] = true
 			}
 		}
 		for i, d := range g.devices {
@@ -434,6 +416,34 @@ func (b *Bridge) unreachable(ctx context.Context) {
 		b.down = true
 		b.log.Warn("bridge.upstream_unusable", slog.String("hint", "every endpoint is unreachable until Home Assistant is back"))
 	}
+}
+
+// applyDown applies Home Assistant's unavailable state to entity id of
+// g on the plan that serves it (group.live), and returns the device
+// whose reachability that set; nil when the entity is not served or its
+// Apply set no reachability (a rider on its primary's device).
+func (b *Bridge) applyDown(ctx context.Context, g *group, id string) *device.Device {
+	c := g.live(id)
+	if c.plan == nil || len(c.devices) == 0 {
+		return nil
+	}
+	d := c.plan.DeviceFor(id)
+	if d == nil {
+		return nil
+	}
+	var reached *device.Device
+	// A group's devices are top-level, never parts, so go-fabric's
+	// ErrNotBridged cannot come; any error stays a Debug line, as a
+	// reachability patch's does (apply).
+	for _, p := range c.plan.Apply(ctx, id, adapt.State(&ha.State{State: ha.StateUnavailable})) {
+		if p.Reachable != nil && p.Err == nil {
+			reached = d
+		}
+		if p.Err != nil {
+			b.log.Debug("bridge.unreachable", slog.String("entity", id), slog.String("error", p.Err.Error()))
+		}
+	}
+	return reached
 }
 
 // Event implements ha.Handler.
