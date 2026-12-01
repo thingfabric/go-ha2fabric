@@ -36,10 +36,21 @@ func (b *Bridge) onCommand(c model.Command) {
 // command that did not reach Home Assistant, or failed there, left the
 // controller's value on the device (HR-P2-err-63; go-hamapping's OnChange
 // runs after the change). A full queue leaves a sync owed instead, which
-// applies every state.
+// applies every state. While Home Assistant is away (the command failed
+// for want of a connection), or back but not read again (Bridge.outage),
+// the held state is the one before the outage:
+// applied, it would make the device reachable again and give an event
+// entity back its earlier value as the baseline, so a timestamp moved
+// during the outage would fire a late press (HM-P2-consumer-104). The
+// unavailable state is applied instead, as unreachable does.
 func (b *Bridge) restore(id string) {
 	b.enqueue(func(ctx context.Context) {
-		if g := b.owner[id]; g != nil {
+		g := b.owner[id]
+		switch {
+		case g == nil:
+		case b.down || b.outage.Load() || !b.up.Connected():
+			b.applyDown(ctx, g, id)
+		default:
 			b.apply(ctx, g, id)
 		}
 	})

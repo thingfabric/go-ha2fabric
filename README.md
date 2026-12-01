@@ -33,8 +33,8 @@ device, is reserved to Alliance members and certified products under the
 *Connectivity Standards Alliance Trademark and Logo Usage Guidelines and
 Terms* (<https://csa-iot.org/resources/governing-documents/>; the terms are
 restated in go-fabric's
-[`licenses/NOTICE-matter.js.txt`](https://github.com/thingfabric/go-fabric/blob/v0.28.0/licenses/NOTICE-matter.js.txt)
-at v0.27.0, shipped in this project's `licenses/` tree:
+[`licenses/NOTICE-matter.js.txt`](https://github.com/thingfabric/go-fabric/blob/v0.31.0/licenses/NOTICE-matter.js.txt)
+at v0.31.0, shipped in this project's `licenses/` tree:
 "Only the Alliance and its members may use Alliance trademarks and logos,
 including, without limitation, the Matter trademarks and logos"). This
 project is neither, so the mark is not part of its name; the word appears
@@ -48,7 +48,7 @@ See go-fabric's README, section "Not certified".
 
 - **One bridge for every exposed entity.** Each Home Assistant device
   becomes bridged endpoints of one go-fabric node; go-hamapping decides the
-  device types and clusters ([go-hamapping v0.10.0](https://github.com/SukramJ/go-hamapping/blob/v0.10.0/docs/rows.md)): lights (on/off, dimmable, colour
+  device types and clusters ([go-hamapping v0.11.1](https://github.com/SukramJ/go-hamapping/blob/v0.11.1/docs/rows.md)): lights (on/off, dimmable, colour
   temperature, extended colour), switches, scenes, scripts, automations
   and buttons, sensors (temperature, humidity, pressure, illuminance,
   power, voltage, current, energy, air quality and more, with a device's
@@ -66,8 +66,10 @@ See go-fabric's README, section "Not certified".
   subscribed controller; a controller's command becomes a `call_service`.
 - **Live topology.** A renamed, disabled, hidden or newly exposed entity
   moves the bridge at run time; the other endpoints keep their numbers.
-- **Reachability.** An `unavailable` or `unknown` entity is unreachable;
-  while Home Assistant is away, every endpoint is.
+- **Reachability.** An `unavailable` entity is unreachable; an `unknown`
+  one stays reachable: its nullable attributes read null, an event forgets
+  its last value, other attributes keep their last value. While Home
+  Assistant is away, every endpoint is unreachable.
 - **The family's web UI** ([go-fabric-ui](https://github.com/thingfabric/go-fabric-ui)
   `v0.14.1`, through Ingress in the add-on): health, the pairing code and the
   commissioning window, the fabrics, the endpoints, diagnostics, and the

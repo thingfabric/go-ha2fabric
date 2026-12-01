@@ -181,7 +181,7 @@ func description(domain string, attrs map[string]any) map[string]any {
 	ex := map[string]any{}
 	if v, ok := toInt(attrs["supported_features"]); ok {
 		// helpers/entity.py:1176; go-hamapping decodes the mask with
-		// go-ha-catalog data/features.json (binding.go features at v0.10.0).
+		// go-ha-catalog data/features.json (binding.go features at v0.11.1).
 		ex["supported_features"] = v
 	}
 	switch domain {
@@ -237,7 +237,9 @@ func description(domain string, attrs map[string]any) map[string]any {
 // State is the model.State of a state object: Value the state string,
 // Extra its attributes with the state keys the rows read under the
 // catalog's names (a light's color_temp and color), Available false for
-// unavailable and unknown (homeassistant/const.py:303,313 at 2026.10.3).
+// unavailable only (homeassistant/const.py:313 at 2026.10.3). An unknown
+// state (:303) stays available with the Value "unknown", which
+// go-hamapping serves as no value (HM-P1-consumer-12).
 func State(st *ha.State) model.State {
 	if st == nil {
 		return model.State{}
@@ -267,7 +269,7 @@ func State(st *ha.State) model.State {
 			delete(ex, "color")
 		}
 	}
-	available := st.State != ha.StateUnavailable && st.State != ha.StateUnknown
+	available := st.State != ha.StateUnavailable
 	return model.State{Value: st.State, Available: available, Extra: ex}
 }
 

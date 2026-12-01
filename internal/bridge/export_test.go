@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"thingfabric.dev/go-fabric/device"
+
 	hamapping "sukramj.dev/go-hamapping"
 	"sukramj.dev/go-hamqtt/model"
 )
@@ -91,4 +93,17 @@ func PlanCloses(t *testing.T) func(*hamapping.Plan) int {
 		defer mu.Unlock()
 		return n[p]
 	}
+}
+
+// AfterBuild hands each plan the bridge builds, with Build's result, to
+// fn, whose result the bridge takes instead, until the test ends. Set it
+// before the bridge runs.
+func AfterBuild(t *testing.T, fn func(ctx context.Context, p *hamapping.Plan, devs []*device.Device, err error) ([]*device.Device, error)) {
+	t.Helper()
+	saved := buildPlan
+	buildPlan = func(p *hamapping.Plan, ctx context.Context) ([]*device.Device, error) {
+		devs, err := saved(p, ctx)
+		return fn(ctx, p, devs, err)
+	}
+	t.Cleanup(func() { buildPlan = saved })
 }

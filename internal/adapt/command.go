@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	hacatalog "sukramj.dev/go-ha-catalog"
 	hamapping "sukramj.dev/go-hamapping"
@@ -208,7 +209,19 @@ func Service(cmd model.Command, cur *ha.State) (ha.ServiceCall, error) {
 		return waterHeaterMode(id, payload, attrs)
 	case domain == "water_heater" && cmd.Method == hamapping.MethodTemperature:
 		// water_heater/services.py:34-37,90-95 set_temperature, temperature.
+		// Home Assistant hands it to the entity without checking its bounds
+		// (services.py:55-70), so it is clamped to the entity's min_temp and
+		// max_temp, the capability attributes in the unit the service's
+		// temperature is converted from (water_heater/__init__.py:164-172,
+		// services.py:62-66); an absent bound clamps nothing (go-hamapping
+		// HM-P2-cmd-51, defence in depth beside the row's limits).
 		if f, ok := number(payload); ok {
+			if lo, ok := toFloat(attrs["min_temp"]); ok {
+				f = max(f, lo)
+			}
+			if hi, ok := toFloat(attrs["max_temp"]); ok {
+				f = min(f, hi)
+			}
 			return call("set_temperature", map[string]any{"temperature": f})
 		}
 	case domain == "media_player" && cmd.Method == hamapping.MethodVolumeMute:
@@ -220,7 +233,7 @@ func Service(cmd model.Command, cur *ha.State) (ha.ServiceCall, error) {
 		// media_player/services.py:182-192 volume_set, volume_level 0 to 1
 		// (cv.small_float): the level 0 to 254 over LevelControl's range,
 		// level / 254 as go-fabric's UnitFromLevel (cluster/spec/
-		// levelcontrol/values.go:21,41-44 at v0.28.0), to two places.
+		// levelcontrol/values.go:21,41-44 at v0.31.0), to two places.
 		if f, ok := number(payload); ok {
 			level := min(max(math.Round(f), 0), float64(levelcontroldef.LevelMax))
 			v := math.Round(level/float64(levelcontroldef.LevelMax)*100) / 100
@@ -280,7 +293,7 @@ func waterHeaterMode(id, payload string, attrs map[string]any) (ha.ServiceCall, 
 
 // mediaKey is row media_player/video_player's SendKey with the CEC key
 // codes it lets through (go-fabric
-// cluster/spec/keypadinput/definition_gen.go:91-94 at v0.28.0): volume up and down (media_player/
+// cluster/spec/keypadinput/definition_gen.go:91-94 at v0.31.0): volume up and down (media_player/
 // services.py:137-148 volume_up, volume_down), mute as the opposite of
 // the current is_volume_muted (:193-203 volume_mute) and power as toggle
 // (:131-136).
@@ -357,14 +370,21 @@ func light(id string, payload []byte) (ha.ServiceCall, error) {
 	return sc, nil
 }
 
+// loadMQTT is go-ha-catalog's MQTT extract, loaded once per process:
+// LoadMQTT returns a deep copy per call (go-ha-catalog hacatalog.go:296 at
+// v0.5.0), which every command would otherwise pay, as go-hamapping loads
+// its catalog tables once (value.go:105-109 at v0.11.1; go-ha-catalog
+// CR-P1-api-155). The extract is only read.
+var loadMQTT = sync.OnceValues(hacatalog.LoadMQTT)
+
 // catalogPayload is the payload the row rendered for a catalog key: the
 // entity's Extra[key], else the catalog's default for the platform
-// (go-hamapping value.go extra/catalogDefault at v0.10.0).
+// (go-hamapping value.go extra/catalogDefault at v0.11.1).
 func catalogPayload(e model.Entity, key string) (string, bool) {
 	if v, ok := e.Desc().Extra[key].(string); ok {
 		return v, true
 	}
-	mqtt, err := hacatalog.LoadMQTT()
+	mqtt, err := loadMQTT()
 	if err != nil {
 		return "", false
 	}
@@ -394,10 +414,10 @@ func integer(s string, lo, hi int) (int, bool) {
 }
 
 // kelvinMin and kelvinMax bound color_temp_kelvin to what go-hamapping
-// renders: 1e6 / ColorTemperatureMireds (go-hamapping rows_gen.go:2412 at
-// v0.10.0, "reciprocal" with scale 1e6) with the mireds 1 to 65279 (the
+// renders: 1e6 / ColorTemperatureMireds (go-hamapping rows_gen.go:2898 at
+// v0.11.1, "reciprocal" with scale 1e6) with the mireds 1 to 65279 (the
 // row's bounds on the same line, Matter's 0xFEFF; 0 is refused by
-// "reciprocal", value.go:282-285 at v0.10.0), so 15 (1e6/65279, rounded) to
+// "reciprocal", value.go:357-360 at v0.11.1), so 15 (1e6/65279, rounded) to
 // 1000000. Home Assistant takes any int from 0 (light/const.py:173,
 // cv.positive_int at helpers/config_validation.py:185, 2026.10.3); both
 // bounds fit an int32.

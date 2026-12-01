@@ -4,11 +4,11 @@ go 1.27.4
 
 require (
 	github.com/coder/websocket v1.8.15
-	sukramj.dev/go-ha-catalog v0.4.0
-	sukramj.dev/go-hamapping v0.10.0
-	sukramj.dev/go-hamqtt v0.41.0
-	thingfabric.dev/go-fabric v0.28.0
-	thingfabric.dev/go-fabric-ui v0.16.0
+	sukramj.dev/go-ha-catalog v0.5.0
+	sukramj.dev/go-hamapping v0.11.1
+	sukramj.dev/go-hamqtt v0.42.0
+	thingfabric.dev/go-fabric v0.31.0
+	thingfabric.dev/go-fabric-ui v0.16.1
 )
 
 require (
@@ -21,10 +21,10 @@ require (
 	github.com/ncruces/go-strftime v1.1.0 // indirect
 	github.com/oapi-codegen/runtime v1.9.1 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
-	golang.org/x/net v0.62.0 // indirect
-	golang.org/x/sys v0.49.0 // indirect
-	modernc.org/libc v1.79.0 // indirect
+	golang.org/x/net v0.63.0 // indirect
+	golang.org/x/sys v0.50.0 // indirect
+	modernc.org/libc v1.80.1 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
-	modernc.org/sqlite v1.61.1 // indirect
+	modernc.org/sqlite v1.63.0 // indirect
 )

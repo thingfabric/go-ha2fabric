@@ -31,6 +31,44 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- A cover without STOP answers a controller's StopMotion with
+  INVALID_COMMAND instead of success; it still calls nothing in Home
+  Assistant (go-hamapping `v0.11.1`: a command that cannot be handed on is
+  refused).
+- **An entity whose state is `unknown` stays reachable**: its nullable
+  attributes read null (a lock's LockState, a measurement), an event
+  forgets its last value, other attributes keep their last value (a
+  switch, a light, a cover, a climate); only `unavailable` makes it
+  unreachable, as in matter-hub. Until now `unknown` made the device not
+  responding.
+- A water heater's `set_temperature` is clamped to the entity's `min_temp`
+  and `max_temp` attributes, which Home Assistant does not check itself;
+  without them the temperature is sent as it came.
+- go-hamapping `v0.10.0` → `v0.11.1` (go-hamapping's changelog 0.11.0 and
+  0.11.1), with go-hamqtt `v0.41.0` → `v0.42.0`, go-ha-catalog `v0.4.0` →
+  `v0.5.0` and, through them, go-mqtt `v1.9.0` (not linked). What a
+  controller sees: a command or write that a row cannot hand on to Home
+  Assistant is refused (INVALID_COMMAND or CONSTRAINT_ERROR) instead of
+  answered success; a thermostat setpoint write outside the limits is
+  refused before it reaches Home Assistant; a fan's FanMode On and Smart
+  read back the resolved mode (High, Auto); a carbon dioxide, PM2.5 or
+  PM10 sensor reports its air quality; a lock whose state is no lock state
+  reports LockState null; RGB lights take a colour temperature; a speaker
+  without `VOLUME_SET` shows its volume and refuses LevelControl commands
+  (new rows `media_player/speaker_fixed_volume`,
+  `…/speaker_mute_fixed_volume`).
+- go-fabric `v0.28.0` → `v0.31.0` (go-fabric's changelog 0.29.0–0.31.0):
+  an InvokeRequest or WriteRequest without the SuppressResponse or
+  TimedRequest flag is no longer refused (matter.js #5047); a camera's End
+  queue for refused SolicitOffers and evicted sessions is bounded per
+  fabric; a bridge's Stop ends a running Identify countdown. go-fabric-ui
+  `v0.16.0` → `v0.16.1`. Indirect: `golang.org/x/net` `v0.63.0`,
+  `golang.org/x/sys` `v0.50.0`, `modernc.org/sqlite` `v1.63.0` with
+  `modernc.org/libc` `v1.80.1`.
+- `make licenses` is an allow-list (Apache-2.0, MIT, BSD-2-Clause,
+  BSD-3-Clause, ISC) instead of a deny-list, so a licence go-licenses
+  cannot classify fails too; `modernc.org/mathutil` (BSD-3-Clause, not
+  classified by its wording) is ignored by name (go-hamapping HM-P3-sup-51).
 - go-hamapping `v0.9.0` → `v0.10.0`: the camera row passes the host's
   eviction at the session bounds (`WebRTCSessionEviction`, see Cameras
   below); nothing else changes for a controller.
@@ -120,6 +158,17 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- An event entity (a remote, a doorbell) whose timestamp moved while Home
+  Assistant was away no longer fires a late press after the reconnect:
+  the outage reaches each served entity as Home Assistant's `unavailable`
+  state through go-hamapping, which forgets the event's last value, so the
+  first state after the reconnect is only the new baseline, also after a
+  reconnect quicker than the bridge marked the outage. A
+  controller's command that fails while Home Assistant is away no longer
+  makes its device reachable again with the state from before the outage.
+  While Home Assistant is away, a riding entity's measurement (a
+  battery, a temperature on another entity's endpoint) reads null, as when
+  Home Assistant reports that entity unavailable.
 - `endpoints_changed` is no longer published after a sync whose batch
   go-fabric refused in part or whose reassembly failed, so the web UI's
   "not in effect" notice stays until a sync applied everything; the change

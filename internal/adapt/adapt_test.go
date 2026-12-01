@@ -199,10 +199,12 @@ func TestState(t *testing.T) {
 	if _, ok := off.Extra["color_temp"]; ok || off.Extra["color"] != nil {
 		t.Fatalf("off light %+v", off.Extra)
 	}
-	for _, s := range []string{ha.StateUnavailable, ha.StateUnknown} {
-		if adapt.State(state("sensor.a", s, nil)).Available {
-			t.Fatalf("%s is available", s)
-		}
+	if st := adapt.State(state("sensor.a", ha.StateUnavailable, nil)); st.Available {
+		t.Fatalf("unavailable is available: %+v", st)
+	}
+	// unknown is no value, not an outage (HM-P1-consumer-12).
+	if st := adapt.State(state("sensor.a", ha.StateUnknown, nil)); !st.Available || st.Value != ha.StateUnknown {
+		t.Fatalf("unknown %+v", st)
 	}
 	if st := adapt.State(nil); st.Available || st.Value != nil {
 		t.Fatalf("nil state %+v", st)
@@ -225,6 +227,8 @@ func TestService(t *testing.T) {
 	heater := state("water_heater.a", "eco", map[string]any{"supported_features": 11.0, "operation_list": []any{"off", "eco", "performance"}})
 	heaterNoOnOff := state("water_heater.a", "off", map[string]any{"supported_features": 3.0, "operation_list": []any{"off", "eco"}})
 	heaterNoOffMode := state("water_heater.a", "eco", map[string]any{"supported_features": 11.0, "operation_list": []any{"eco"}})
+	heaterBounds := state("water_heater.a", "eco", map[string]any{"supported_features": 11.0, "min_temp": 43.5, "max_temp": 60.0})
+	heaterMax := state("water_heater.a", "eco", map[string]any{"supported_features": 11.0, "max_temp": 60.0})
 	muted := state("media_player.a", "on", map[string]any{"is_volume_muted": true})
 	// vacuum/const.py:53-69: STOP 8, RETURN_HOME 16, STATE 4096, START 8192.
 	vacuumHome := state("vacuum.a", "cleaning", map[string]any{"supported_features": 12316.0})
@@ -288,6 +292,12 @@ func TestService(t *testing.T) {
 		{cmd("water_heater.a", hamapping.MethodOperationMode, "on"), heaterNoOnOff, ha.ServiceCall{Domain: "water_heater", Service: "set_operation_mode", EntityID: "water_heater.a", Data: map[string]any{"operation_mode": "eco"}}},
 		{cmd("water_heater.a", hamapping.MethodOperationMode, "off"), heaterNoOffMode, ha.ServiceCall{Domain: "water_heater", Service: "turn_off", EntityID: "water_heater.a"}},
 		{cmd("water_heater.a", hamapping.MethodTemperature, "55.5"), nil, ha.ServiceCall{Domain: "water_heater", Service: "set_temperature", EntityID: "water_heater.a", Data: map[string]any{"temperature": 55.5}}},
+		// Clamped to min_temp and max_temp; an absent bound clamps nothing (HM-P2-cmd-51).
+		{cmd("water_heater.a", hamapping.MethodTemperature, "75"), heaterBounds, ha.ServiceCall{Domain: "water_heater", Service: "set_temperature", EntityID: "water_heater.a", Data: map[string]any{"temperature": 60.0}}},
+		{cmd("water_heater.a", hamapping.MethodTemperature, "20"), heaterBounds, ha.ServiceCall{Domain: "water_heater", Service: "set_temperature", EntityID: "water_heater.a", Data: map[string]any{"temperature": 43.5}}},
+		{cmd("water_heater.a", hamapping.MethodTemperature, "50"), heaterBounds, ha.ServiceCall{Domain: "water_heater", Service: "set_temperature", EntityID: "water_heater.a", Data: map[string]any{"temperature": 50.0}}},
+		{cmd("water_heater.a", hamapping.MethodTemperature, "20"), heaterMax, ha.ServiceCall{Domain: "water_heater", Service: "set_temperature", EntityID: "water_heater.a", Data: map[string]any{"temperature": 20.0}}},
+		{cmd("water_heater.a", hamapping.MethodTemperature, "75"), heaterMax, ha.ServiceCall{Domain: "water_heater", Service: "set_temperature", EntityID: "water_heater.a", Data: map[string]any{"temperature": 60.0}}},
 		{cmd("media_player.a", hamapping.MethodTurnOn, "ON"), nil, ha.ServiceCall{Domain: "media_player", Service: "turn_on", EntityID: "media_player.a"}},
 		{cmd("media_player.a", hamapping.MethodTurnOff, "OFF"), nil, ha.ServiceCall{Domain: "media_player", Service: "turn_off", EntityID: "media_player.a"}},
 		{cmd("media_player.a", hamapping.MethodVolumeMute, "true"), nil, ha.ServiceCall{Domain: "media_player", Service: "volume_mute", EntityID: "media_player.a", Data: map[string]any{"is_volume_muted": true}}},

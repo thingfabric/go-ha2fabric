@@ -55,12 +55,23 @@ UI", and a flag that undoes it is a second switch for the same choice.
 ## Unknown state
 
 matter-hub keeps an entity reachable while its state is `unknown`
-(`matter/behaviors/basic-information-server.ts:93-95`, reachable unless
-`unavailable`), though its entity behaviour treats `unknown` as no data
-(`matter/behaviors/home-assistant-entity-behavior.ts:44-49`). go-ha2fabric
-makes `unknown` unreachable like `unavailable` (`internal/adapt` `State`,
-`homeassistant/const.py:303,313`; H2's decision): a controller shows a
-device that has no value as not responding rather than with a stale one.
+(`matter/behaviors/basic-information-server.ts:94-95`, reachable unless
+`unavailable` or no state), and its entity behaviour treats `unknown` as not
+available (`isAvailable`,
+`matter/behaviors/home-assistant-entity-behavior.ts:44-49`), which each
+cluster reads its own way. go-ha2fabric's reachability is the same since
+the go-hamapping v0.11 lift: only `unavailable` makes
+an entity unreachable (`internal/adapt` `State`,
+`homeassistant/const.py:303,313`), and the value `unknown` reaches
+go-hamapping, which decides what each attribute makes of it: a nullable
+attribute reads null (a lock's LockState, a measurement), an event forgets
+its last value, and every other attribute keeps its last value (most rows
+apply nothing on `unknown`: a switch, a light, a cover or a climate keeps
+what it served). This accepts a last value where H2's decision preferred
+an unreachable device: reachability follows matter-hub's (Home
+Assistant still reports the entity), and what a value means is
+go-hamapping's to decide per row, which the earlier unreachable `unknown`
+hid (go-hamapping HM-P1-consumer-12).
 
 ## Removal grace
 
@@ -122,7 +133,7 @@ alone (`selection-<key>.json`; `docs/operations.md`, Nodes).
 
 A speaker's `volume_level` (0 to 1, `media_player/services.py:182-192` at
 2026.10.3) is LevelControl's CurrentLevel 0 to 254 (go-fabric
-`cluster/spec/levelcontrol/values.go:14-44` at v0.28.0, `LevelFromUnit` and
+`cluster/spec/levelcontrol/values.go:14-44` at v0.31.0, `LevelFromUnit` and
 `UnitFromLevel`), as matter-hub maps it
 (`matter/behaviors/speaker-level-control-server.ts:37-40, 55-59, 85-96,
 165-166`). One difference: matter-hub sends `level / 254` as it is;
@@ -139,7 +150,7 @@ plugin it calls experimental (`backend/src/plugins/builtin/camera/camera-plugin.
 (`camera/const.py:71-75` at 2026.10.3) through go-hamapping's camera row,
 but only with `CAMERA=true`, off by default: go-fabric's ecosystem gate
 keeps camera clusters out of host devices until a live test with Apple Home
-has passed (go-fabric `docs/guides/camera.md:635-657` at v0.28.0). The gate
+has passed (go-fabric `docs/guides/camera.md:658-680` at v0.31.0). The gate
 is go-fabric's rule, and a default that breaks it would ship an unverified
 device type to every user.
 
@@ -168,7 +179,7 @@ answer and candidates go back through go-fabric's `camera.Provider`
 signals, and the controller's peer connection is with Home Assistant's
 provider itself (`camera/webrtc.py:264-273`). The stream declaration is
 therefore nominal — one video, audio and snapshot stream, the values of
-go-hamapping's camera row and its caveat (`rows/camera.yaml` at v0.10.0) —
+go-hamapping's camera row and its caveat (`rows/camera.yaml` at v0.11.1) —
 since Home Assistant names no codec, resolution or frame rate
 (`camera/__init__.py:742-755`). A relay without a media stack needs no
 codec of its own and adds no hop to the stream.
@@ -181,7 +192,7 @@ go-ha2fabric refuses it: Home Assistant's WebRTC API takes the client's
 offer only (`camera/webrtc.py:252-258`), so the bridge has no offer of its
 own to give. The refusal carries INVALID_IN_STATE, which go-fabric's kit
 answers as is since `v0.15.6` (`cluster/camera/chime.go:302-311` at
-v0.28.0, `portError`, `spec.CarriesStatus`; go-fabric #356). chip's camera controller
+v0.31.0, `portError`, `spec.CarriesStatus`; go-fabric #356). chip's camera controller
 starts a live view with `ProvideOffer`
 (`examples/camera-controller/commands/liveview/LiveViewCommands.cpp:40` at
 1dc3b69ed5e), which is served.

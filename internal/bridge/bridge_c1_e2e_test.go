@@ -35,11 +35,19 @@ func (e *env) coverInvoke(ep uint16, cmd uint32, fields spec.Encodable) int {
 // it.
 func (e *env) coverRefused(ep uint16, cmd uint32, fields spec.Encodable) int {
 	e.t.Helper()
+	return e.coverRefusedWith(ep, cmd, fields, contract.StatusFailure)
+}
+
+// coverRefusedWith sends a WindowCovering command to ep that the row must
+// refuse with status, and returns the mark of the calls recorded before
+// it.
+func (e *env) coverRefusedWith(ep uint16, cmd uint32, fields spec.Encodable, status uint8) int {
+	e.t.Helper()
 	mark := len(e.ha.Calls())
 	_, err := fabrictest.Invoke(e.ctx, e.pair, client.CommandAt(ep, wcdef.ClusterID, cmd), fields)
 	var se *fabrictest.StatusError
-	if !errors.As(err, &se) || se.Status != contract.StatusFailure {
-		e.t.Fatalf("endpoint %d command %#x: %v, want FAILURE", ep, cmd, err)
+	if !errors.As(err, &se) || uint8(se.Status) != status {
+		e.t.Fatalf("endpoint %d command %#x: %v, want status %#x", ep, cmd, err, status)
 	}
 	return mark
 }
@@ -80,7 +88,7 @@ func (e *env) noCall(mark int, entityID string) {
 }
 
 // TestCoverCommandGates drives go-hamapping's cover rows
-// (rows/cover.yaml at v0.10.0, the commands of window_covering since
+// (rows/cover.yaml at v0.11.1, the commands of window_covering since
 // v0.4.4, #42, PositionAwareLift on every cover since v0.9.0, #44):
 // StopMotion calls stop_cover only with STOP, GoToLiftPercentage calls
 // set_cover_position only with SET_POSITION, and without it
@@ -119,9 +127,11 @@ func TestCoverCommandGates(t *testing.T) {
 	}
 	mark = e.coverRefused(scene, wcdef.CmdGoToLiftPercentage, wcdef.GoToLiftPercentageRequest{LiftPercent100thsValue: 5000})
 	e.noCall(mark, "cover.scene_blind")
-	// StopMotion without STOP answers success and calls nothing; the
-	// UpOrOpen after it is the next call on the entity.
-	mark = e.coverInvoke(scene, wcdef.CmdStopMotion, nil)
+	// StopMotion without STOP is refused INVALID_COMMAND and calls
+	// nothing (go-hamapping v0.11: a command that cannot be handed on is
+	// not answered success); the UpOrOpen after it is the next call on the
+	// entity.
+	mark = e.coverRefusedWith(scene, wcdef.CmdStopMotion, nil, contract.StatusInvalidCommand)
 	e.noCall(mark, "cover.scene_blind")
 	if c := e.nextCall(e.coverInvoke(scene, wcdef.CmdUpOrOpen, nil), "cover.scene_blind"); c.Service != "open_cover" {
 		t.Fatalf("UpOrOpen: %v", c)
@@ -137,7 +147,7 @@ func TestCoverCommandGates(t *testing.T) {
 	if c := e.nextCall(mark, "cover.position_blind"); c.Service != "set_cover_position" || fmt.Sprint(c.Data["position"]) != "75" {
 		t.Fatalf("GoToLiftPercentage 2500: %v %v", c, c.Data)
 	}
-	mark = e.coverInvoke(pos, wcdef.CmdStopMotion, nil)
+	mark = e.coverRefusedWith(pos, wcdef.CmdStopMotion, nil, contract.StatusInvalidCommand)
 	e.noCall(mark, "cover.position_blind")
 
 	// All four (15): StopMotion stays stop_cover.

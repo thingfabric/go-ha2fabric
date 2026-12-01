@@ -12,15 +12,15 @@
 // carries the controller's offer and candidates to camera/webrtc/offer and
 // camera/webrtc/candidate, and Home Assistant's answer and candidates back
 // to the controller's WebRtcTransportRequestor through the kit's
-// *camera.Provider signals (go-fabric docs/guides/camera.md:93-114 at
-// v0.28.0). It never touches the media: the video, audio and snapshot
+// *camera.Provider signals (go-fabric docs/guides/camera.md:114-135 at
+// v0.31.0). It never touches the media: the video, audio and snapshot
 // streams it allocates are one nominal stream each, and a snapshot is
 // Home Assistant's camera proxy still.
 //
 // It is the one package that imports go-fabric's cluster/camera: the
 // signals are methods of *camera.Provider, and camera.ErrPayloadTooLarge
-// is the one error a signal over UDP returns (docs/guides/camera.md:137-144
-// at v0.28.0).
+// is the one error a signal over UDP returns (docs/guides/camera.md:158-165
+// at v0.31.0).
 package camera
 
 import (
@@ -50,7 +50,7 @@ import (
 // End reasons, WebRTCEndReasonEnum (connectedhomeip
 // data_model/1.7/globals/Enums.xml:225-265 at 1dc3b69ed5e; go-fabric
 // carries the field as a uint8 and checks only the highest value,
-// cluster/camera/provider.go:828-843 at v0.28.0).
+// cluster/camera/provider.go:828-843 at v0.31.0).
 const (
 	// ReasonICEFailed (0, "No media connection could be established to
 	// the other party", Enums.xml:226) ends a session Home Assistant
@@ -69,7 +69,7 @@ const (
 const NominalStreamID uint16 = 1
 
 // statusInvalidInState is the IM status INVALID_IN_STATE (0xCB, Matter
-// Core §8.10.1; go-fabric im/status.go:94 at v0.28.0).
+// Core §8.10.1; go-fabric im/status.go:94 at v0.31.0).
 const statusInvalidInState uint8 = 0xCB
 
 // Errors of the host.
@@ -100,8 +100,8 @@ var (
 // MaxPendingCandidates bounds the controller's ICE candidates a session
 // queues until Home Assistant names its session (HR-P0-bound-28). Neither
 // the command (ProvideICECandidates' list is "min 1" only, go-fabric
-// cluster/spec/webrtctransportprovider/definition_gen.go:721 at v0.28.0)
-// nor the kit (cluster/camera/provider.go:795-813 at v0.28.0) bounds them. An ICE
+// cluster/spec/webrtctransportprovider/definition_gen.go:721 at v0.31.0)
+// nor the kit (cluster/camera/provider.go:795-813 at v0.31.0) bounds them. An ICE
 // agent gathers one host candidate per local address and one server
 // reflexive or relayed candidate per STUN or TURN server and address —
 // with bundling a few dozen at most — so 64 holds any real gathering
@@ -130,7 +130,7 @@ const MaxSessionCandidates = 256
 // host's own, not the specification's: ICECandidateStruct bounds the
 // line not at all and SdpMid only below ("min 1", go-fabric
 // cluster/spec/webrtctransportprovider/definition_gen.go:256-257, 282 at
-// v0.28.0); CONSTRAINT_ERROR is the status of a field out of a server's
+// v0.31.0); CONSTRAINT_ERROR is the status of a field out of a server's
 // range, as chip answers one.
 const MaxCandidateBytes = 1024
 
@@ -138,9 +138,9 @@ const MaxCandidateBytes = 1024
 // Home Assistant's WebRTC provider (a go2rtc consumer, a peer connection)
 // and a relay here. The bound is go-fabric's kit's
 // (ProviderConfig.MaxSessions, cluster/camera/provider.go:70-91 at
-// v0.28.0): go-hamapping's camera row passes it, with
+// v0.31.0): go-hamapping's camera row passes it, with
 // MaxSessionsPerFabric, from a host that implements its
-// WebRTCSessionBounds (go-hamapping ports.go:57-112 at v0.10.0), as this
+// WebRTCSessionBounds (go-hamapping ports.go:57-118 at v0.11.1), as this
 // one does ([Host.WebRTCSessionBounds]). A controller ecosystem opens one
 // live view per viewer, and eight viewers of one camera is beyond any
 // household.
@@ -150,35 +150,35 @@ const MaxSessions = 8
 // ecosystem cannot take every session of the camera. The kit holds it
 // beside MaxSessions and evicts at both with what
 // [Host.WebRTCSessionEviction] hands it (go-fabric
-// cluster/camera/provider.go:92-143 at v0.28.0); eviction is on only with
-// EvictIdle above zero beside a bound (cluster/camera/provider_cap.go:53-55
-// at v0.28.0). At a bound a new offer takes, only at MaxSessions and with
+// cluster/camera/provider.go:92-143 at v0.31.0); eviction is on only with
+// EvictIdle above zero beside a bound (cluster/camera/provider_cap.go:54-56
+// at v0.31.0). At a bound a new offer takes, only at MaxSessions and with
 // EvictAcrossFabrics, the longest-idle session of a fabric over its share
 // for a fabric under its share, else the offering fabric's own
 // longest-idle session; only one idle for EvictIdle; otherwise the kit
-// refuses the offer before the port is asked (provider_cap.go:97-139,
-// provider.go:723-728 at v0.28.0). A fabric's share is
+// refuses the offer before the port is asked (provider_cap.go:98-140,
+// provider.go:723-728 at v0.31.0). A fabric's share is
 // max(1, MaxSessions / n), at most MaxSessionsPerFabric, where n is the
 // fabrics holding a session plus the offering one when it holds none
-// (provider_cap.go:178-188 at v0.28.0): with 8 and 4 two fabrics never
+// (provider_cap.go:179-189 at v0.31.0): with 8 and 4 two fabrics never
 // cross, and a third brings the table to 3, 3 and 2
-// (docs/guides/camera.md:462-464 at v0.28.0). Fabrics cross by decision
+// (docs/guides/camera.md:485-487 at v0.31.0). Fabrics cross by decision
 // 80, which supersedes decision 72's eviction within the offering fabric.
 //
 // The evicted session leaves CurrentSessions, the kit ends it through
 // [Host.EndSession] with OutOfResources, which unsubscribes Home
 // Assistant's session, and then sends its controller End with
-// OutOfResources (provider_cap.go:243-258 at v0.28.0; the End's send as
-// the comment at :234-242 states it). Idle is signalling-idle: the commit,
+// OutOfResources (provider_cap.go:245-260 at v0.31.0; the End's send as
+// the comment at :234-244 states it). Idle is signalling-idle: the commit,
 // an accepted re-offer, ProvideAnswer, an accepted ProvideICECandidates
 // and the camera's Offer, Answer and IceCandidates are activity
-// (provider.go:92-122, provider_peer.go:195-197 at v0.28.0); a view
+// (provider.go:92-122, provider_peer.go:195-197 at v0.31.0); a view
 // someone watches signals nothing, so a session beyond a share may be a
-// watched view (provider.go:131-134 at v0.28.0). A SolicitOffer is
+// watched view (provider.go:131-134 at v0.31.0). A SolicitOffer is
 // admitted, and so evicts, before the port is asked (provider.go:612-618,
-// the port's refusal :628-631 at v0.28.0); this host serves none
+// the port's refusal :628-631 at v0.31.0); this host serves none
 // ([Host.SolicitOffer]), so a solicit at a bound costs a view, and a
-// spent claim holds for EvictIdle (provider_cap.go:145-172 at v0.28.0).
+// spent claim holds for EvictIdle (provider_cap.go:146-173 at v0.31.0).
 // An ecosystem sending SolicitOffer has not been observed.
 const MaxSessionsPerFabric = MaxSessions / 2
 
@@ -227,7 +227,7 @@ func (u client) Image(ctx context.Context, entityID string, width, height int) (
 }
 
 // Signaller is the controller side of a session: *camera.Provider's
-// signals (cluster/camera/provider_peer.go:102-187 at v0.28.0).
+// signals (cluster/camera/provider_peer.go:102-187 at v0.31.0).
 type Signaller interface {
 	Answer(ctx context.Context, sessionID uint16, sdp string) error
 	IceCandidates(ctx context.Context, sessionID uint16, candidates []gfcamera.ProviderICECandidate) error
@@ -242,7 +242,7 @@ type Options struct {
 	Logger *slog.Logger
 	// Retries and RetryInterval bound the wait for a session the kit has
 	// not stored yet — it stores the session after ProvideOffer returned
-	// (cluster/camera/provider.go:734-741 at v0.28.0), and Home Assistant
+	// (cluster/camera/provider.go:734-741 at v0.31.0), and Home Assistant
 	// may answer before — and for the signaller before [Host.Attach].
 	// 0 is 10 and 50 ms.
 	Retries       int
@@ -314,7 +314,7 @@ var dryHost = New("", nil, Options{})
 // DryPorts is go-hamapping's Options.Ports for a plan without a node
 // (--dump-plan, the web UI's previews): a camera entity gets a host that
 // serves nothing, every other entity none. go-hamapping decides a camera
-// row on the ports' interfaces (go-hamapping plan.go:171-179 at v0.10.0),
+// row on the ports' interfaces (go-hamapping plan.go:178-190 at v0.11.1),
 // so the stand-in is a real *Host; the bridge's live hosts take its place
 // when it builds.
 func DryPorts(e model.Entity) any {
@@ -384,7 +384,7 @@ var ErrNoProvider = errors.New("camera: the device has no WebRtcTransportProvide
 
 // AttachDevice attaches the *camera.Provider of the device the plan built
 // on the host's ports — the server the node attaches its signalling route
-// to (go-fabric node/webrtc_provider_peers.go:30-51 at v0.28.0).
+// to (go-fabric node/webrtc_provider_peers.go:30-51 at v0.31.0).
 func (h *Host) AttachDevice(d *device.Device) error {
 	p, ok := d.Server(wpdef.ClusterID).(*gfcamera.Provider)
 	if !ok {
@@ -458,7 +458,7 @@ func (h *Host) Close(ctx context.Context) {
 // SolicitOffer implements wpdef.ProviderPort: not served, since Home
 // Assistant's API takes the client's offer only. The error carries
 // INVALID_IN_STATE, which the kit's server passes through as the answer
-// (cluster/camera/chime.go:302-311 at v0.28.0, spec.CarriesStatus).
+// (cluster/camera/chime.go:302-311 at v0.31.0, spec.CarriesStatus).
 func (h *Host) SolicitOffer(context.Context, wpdef.OfferArgs) (wpdef.WebRTCSessionStruct, bool, error) {
 	return wpdef.WebRTCSessionStruct{}, false, contract.StatusError{Status: statusInvalidInState, Message: ErrSolicitOffer.Error()}
 }
@@ -477,7 +477,7 @@ func (h *Host) ProvideAnswer(context.Context, uint16, string) error { return Err
 //
 // go-fabric runs one command of a camera's provider at a time
 // (cluster/camera/provider.go:253-259 and cluster/camera/state.go:13-26
-// at v0.28.0), so a slow Home Assistant holds the camera's other commands
+// at v0.31.0), so a slow Home Assistant holds the camera's other commands
 // (EndSession, ProvideIceCandidates) until this offer returns (a replaced
 // session's unsubscribe, within SignalTimeout, and the offer's call,
 // within the request's deadline).
@@ -611,14 +611,14 @@ func (h *Host) EndSession(ctx context.Context, sessionID uint16, reason uint8) e
 }
 
 // WebRTCSessionBounds implements go-hamapping's WebRTCSessionBounds
-// (ports.go:57-72 at v0.10.0): the camera row declares MaxSessions and
+// (ports.go:57-77 at v0.11.1): the camera row declares MaxSessions and
 // MaxSessionsPerFabric as the kit's bounds.
 func (h *Host) WebRTCSessionBounds() (total, perFabric int) {
 	return MaxSessions, MaxSessionsPerFabric
 }
 
 // WebRTCSessionEviction implements go-hamapping's WebRTCSessionEviction
-// (ports.go:74-91 at v0.10.0): the kit evicts at the bounds after
+// (ports.go:79-97 at v0.11.1): the kit evicts at the bounds after
 // Options.EvictIdle, across fabrics (decision 80; [MaxSessionsPerFabric]).
 func (h *Host) WebRTCSessionEviction() (idle time.Duration, acrossFabrics bool) {
 	return h.opts.EvictIdle, true
@@ -710,7 +710,7 @@ func (h *Host) relay(ctx context.Context, ss *session) {
 // event handles one event; false ends the relay. The host signals the
 // controller only for an event it acts on, and the kit counts the
 // camera's signals as the session's activity (go-fabric
-// cluster/camera/provider_peer.go:195-197 at v0.28.0), so an event it
+// cluster/camera/provider_peer.go:195-197 at v0.31.0), so an event it
 // ignores or refuses does not keep the session from the eviction at the
 // bounds (HR-P2-bound-40).
 func (h *Host) event(ctx context.Context, ss *session, ev ha.WebRTCEvent) bool {

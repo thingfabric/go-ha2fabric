@@ -101,12 +101,14 @@ cite: ## fail on a go-fabric, go-fabric-ui or go-hamapping citation that does no
 vuln: ## govulncheck ./...
 	govulncheck ./...
 
-# GOROOT explicit: go-licenses tells the standard library by its GOROOT.
-# modernc.org/mathutil's LICENSE is BSD-3-Clause; the classifier does not
-# recognise its wording and logs it without failing the check (go-fabric's
-# cookbook §1).
-licenses: ## fail on a forbidden, restricted or reciprocal dependency licence (go-licenses)
-	GOROOT=$$($(GO) env GOROOT) go-licenses check ./... --disallowed_types=forbidden,restricted,reciprocal
+# GOROOT explicit: go-licenses tells the standard library by its GOROOT. An
+# allow-list, not a deny-list (go-hamapping HM-P3-sup-51): a licence
+# go-licenses cannot classify fails too. modernc.org/mathutil's LICENSE
+# (BSD-3-Clause, in go-fabric's graph) is not classified by its wording, so
+# it is ignored by name; read it again when its version moves.
+licenses: ## fail on a dependency licence other than Apache-2.0, MIT, BSD-2-Clause, BSD-3-Clause or ISC (go-licenses)
+	GOROOT=$$($(GO) env GOROOT) go-licenses check ./... \
+	  --allowed_licenses=Apache-2.0,MIT,BSD-2-Clause,BSD-3-Clause,ISC --ignore modernc.org/mathutil
 
 # The daemon reads a Home Assistant token; the fixtures carry none.
 secrets: ## scan the tracked git history for committed secrets (gitleaks)
