@@ -52,7 +52,8 @@ All notable changes to this project are documented here. The format follows
   read back the resolved mode (High, Auto); a carbon dioxide, PM2.5 or
   PM10 sensor reports its air quality; a lock whose state is no lock state
   reports LockState null; RGB lights take a colour temperature; a speaker
-  without `VOLUME_SET` gets its own rows (`media_player/speaker_fixed_volume`,
+  without `VOLUME_SET` shows its volume and refuses LevelControl commands
+  (new rows `media_player/speaker_fixed_volume`,
   `…/speaker_mute_fixed_volume`).
 - go-fabric `v0.28.0` → `v0.31.0` (go-fabric's changelog 0.29.0–0.31.0):
   an InvokeRequest or WriteRequest without the SuppressResponse or
