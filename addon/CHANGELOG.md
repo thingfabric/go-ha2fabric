@@ -5,6 +5,40 @@ tracks the project release; the project's
 [changelog.md](https://github.com/thingfabric/go-ha2fabric/blob/main/changelog.md)
 has the details.
 
+## 0.8.0
+
+- **Home Assistant 2026.11 and entity names.** Home Assistant 2026.11 no
+  longer says whether an entity is named together with its device; the
+  bridge names such an entity "Device (Entity)" again, as before. On the
+  first sync after Home Assistant moves to 2026.11 the devices whose label
+  changes are replaced once: their endpoint numbers stay, nothing has to be
+  paired again. Older Home Assistant versions keep their names.
+- An entity whose state is `unknown` stays reachable; only `unavailable`
+  makes it not responding in your controller.
+- A command the bridge cannot hand on to Home Assistant is refused instead
+  of answered with success: a cover without stop, a thermostat setpoint
+  outside its limits, a speaker's volume without volume control.
+- Updated libraries (go-fabric 0.31.0, go-fabric-ui 0.16.1,
+  go-hamapping 0.11.1). Carbon dioxide, PM2.5 and PM10 sensors report their
+  air quality; RGB lights take a colour temperature; a fan set to On or
+  Smart reads back High or Auto. A cover without a position reports open
+  or closed and moves to 0 % and 100 % only, **its features change once
+  after the update**; **a battery can move once to another endpoint**.
+- Cameras: at most 8 live views per camera and 4 per controller ecosystem.
+  At the limit a new view ends one that showed no activity for a minute,
+  of the same ecosystem or of one holding more than its share; otherwise
+  it is refused.
+- A remote or doorbell no longer reports a late press after Home Assistant
+  was away, and a command sent while Home Assistant is away no longer
+  shows its device as reachable with the state from before.
+- The add-on's web UI listens only on the address the Supervisor gives the
+  add-on, the label option takes 1 to 32 characters, and a stop gives the
+  bridge its full 25 seconds to end in order.
+- **No armv7 add-on any more**: Home Assistant publishes no armv7 base
+  image; an armv7 installation stays at 0.7.0.
+- The bridge's store is not upgraded this time; a backup before updating
+  is still a good idea.
+
 ## 0.7.0
 
 - **Take a backup before updating.** The add-on's store is upgraded at the
