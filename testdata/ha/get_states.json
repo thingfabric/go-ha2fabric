@@ -219,6 +219,7 @@
      "home"
     ],
     "current_temperature": 20.3,
+    "temperature_unit": "°C",
     "temperature": 21,
     "hvac_action": "heating",
     "preset_mode": "home",
@@ -494,6 +495,7 @@
      "comfort"
     ],
     "current_temperature": 24.5,
+    "temperature_unit": "°C",
     "temperature": 22,
     "fan_mode": "auto",
     "hvac_action": "cooling",
@@ -559,6 +561,7 @@
     "temperature": 55,
     "target_temp_high": null,
     "target_temp_low": null,
+    "temperature_unit": "°C",
     "operation_mode": "eco",
     "friendly_name": "Boiler",
     "supported_features": 11
