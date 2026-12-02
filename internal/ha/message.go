@@ -14,10 +14,10 @@ import (
 )
 
 // The message types of the WebSocket API this client speaks. Home
-// Assistant core at 2026.10.3:
+// Assistant core at 2026.11.3:
 // homeassistant/components/websocket_api/auth.py:25-28 (auth,
 // auth_invalid, auth_ok, auth_required), websocket_api/messages.py:63-65
-// (result), :107-109 (event), websocket_api/commands.py:730-736 (pong).
+// (result), :107-109 (event), websocket_api/commands.py:779-785 (pong).
 const (
 	TypeAuthRequired = "auth_required"
 	TypeAuth         = "auth"
@@ -30,10 +30,10 @@ const (
 )
 
 // The events the daemon subscribes to. homeassistant/const.py:286
-// (state_changed), homeassistant/helpers/entity_registry.py:83-85
-// (entity_registry_updated), homeassistant/helpers/device_registry.py:78-80
+// (state_changed), homeassistant/helpers/entity_registry.py:86-88
+// (entity_registry_updated), homeassistant/helpers/device_registry.py:79-81
 // (device_registry_updated), homeassistant/helpers/label_registry.py:23-26
-// (label_registry_updated), all at 2026.10.3. Each is in the
+// (label_registry_updated), all at 2026.11.3. Each is in the
 // SUBSCRIBE_ALLOWLIST (homeassistant/auth/permissions/events.py:30-50;
 // label_registry_updated at :46), so none needs an administrator.
 const (
@@ -59,7 +59,7 @@ type Message struct {
 }
 
 // Error is a failed result's error object: websocket_api/messages.py:81-104
-// at 2026.10.3 (code and message; translation fields are ignored).
+// at 2026.11.3 (code and message; translation fields are ignored).
 type Error struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
@@ -94,7 +94,7 @@ var ErrFrame = errors.New("ha: frame is not a WebSocket API message")
 
 // Decode reads one WebSocket frame: one message object, or the array Home
 // Assistant sends when it coalesces several messages into one frame
-// (websocket_api/http.py:152-179 at 2026.10.3; the client never enables
+// (websocket_api/http.py:157-184 at 2026.11.3; the client never enables
 // coalescing, the decoder reads it anyway). A message without a type is
 // refused.
 func Decode(frame []byte) ([]Message, error) {
@@ -132,7 +132,7 @@ func Decode(frame []byte) ([]Message, error) {
 }
 
 // Event is one bus event a subscription carries: core.py Event._as_dict
-// (homeassistant/core.py:1397-1412 at 2026.10.3).
+// (homeassistant/core.py:1459-1474 at 2026.11.3).
 type Event struct {
 	EventType string          `json:"event_type"`
 	Data      json.RawMessage `json:"data"`
@@ -141,12 +141,12 @@ type Event struct {
 }
 
 // State is a state object: core.py State._as_dict
-// (homeassistant/core.py:1988-2014 at 2026.10.3). Attributes hold the
+// (homeassistant/core.py:2050-2076 at 2026.11.3). Attributes hold the
 // entity's capability attributes always and its state attributes while it
-// is available (homeassistant/helpers/entity.py:1115-1129), plus
+// is available (homeassistant/helpers/entity.py:1151-1165), plus
 // unit_of_measurement, device_class (the registry's over the
 // integration's), friendly_name and supported_features
-// (entity.py:1131-1176).
+// (entity.py:1167-1212).
 type State struct {
 	EntityID    string         `json:"entity_id"`
 	State       string         `json:"state"`
@@ -192,14 +192,14 @@ func (s *State) UnmarshalJSON(b []byte) error {
 }
 
 // The two states that carry no value: homeassistant/const.py:303,313 at
-// 2026.10.3.
+// 2026.11.3.
 const (
 	StateUnknown     = "unknown"
 	StateUnavailable = "unavailable"
 )
 
-// StateChanged is state_changed's data: homeassistant/core.py:130-143 at
-// 2026.10.3 (entity_id, old_state, new_state; new_state null when the
+// StateChanged is state_changed's data: homeassistant/core.py:132-145 at
+// 2026.11.3 (entity_id, old_state, new_state; new_state null when the
 // entity was removed).
 type StateChanged struct {
 	EntityID string `json:"entity_id"`
@@ -208,9 +208,9 @@ type StateChanged struct {
 }
 
 // RegistryUpdated is the data of entity_registry_updated
-// (homeassistant/helpers/entity_registry.py:171-189: action create, remove
+// (homeassistant/helpers/entity_registry.py:196-214: action create, remove
 // or update, entity_id, changes and old_entity_id for an update) and of
-// device_registry_updated (device_id instead of entity_id), at 2026.10.3.
+// device_registry_updated (device_id instead of entity_id), at 2026.11.3.
 type RegistryUpdated struct {
 	Action      string         `json:"action"`
 	EntityID    string         `json:"entity_id,omitempty"`
@@ -221,7 +221,7 @@ type RegistryUpdated struct {
 
 // LabelRegistryUpdated is the data of label_registry_updated: action
 // create, remove or update and the label's id
-// (homeassistant/helpers/label_registry.py:50-54 at 2026.10.3). A rename
+// (homeassistant/helpers/label_registry.py:50-54 at 2026.11.3). A rename
 // is an update with the same label_id (:183-224).
 type LabelRegistryUpdated struct {
 	Action  string `json:"action"`
@@ -230,7 +230,7 @@ type LabelRegistryUpdated struct {
 
 // Label is one entry of config/label_registry/list: _entry_dict
 // (homeassistant/components/config/label_registry.py:155-166 at
-// 2026.10.3; color, created_at, description, icon, label_id, name,
+// 2026.11.3; color, created_at, description, icon, label_id, name,
 // modified_at). The daemon reads the id and the name.
 type Label struct {
 	LabelID     string `json:"label_id"`
@@ -241,30 +241,34 @@ type Label struct {
 }
 
 // EntityEntry is one entry of config/entity_registry/list: RegistryEntry
-// .as_partial_dict (homeassistant/helpers/entity_registry.py:369-403 at
-// 2026.10.3). The list carries no device_class, unit, capabilities or
-// supported_features (those are extended_dict's, :405-417); the state's
+// .as_partial_dict (homeassistant/helpers/entity_registry.py:393-425 at
+// 2026.11.3). The list carries no device_class, unit, capabilities or
+// supported_features (those are extended_dict's, :427-440); the state's
 // attributes carry them. Platform is the integration, the domain is the
 // entity id's prefix.
 type EntityEntry struct {
-	// ID is the registry entry's id (helpers/entity_registry.py:261-263, a
+	// ID is the registry entry's id (helpers/entity_registry.py:286-288, a
 	// random uuid hex). A rename of the entity id keeps it: the update
-	// evolves the entry with the new entity_id only (:2051-2061, :2104).
-	ID             string                    `json:"id"`
-	EntityID       string                    `json:"entity_id"`
-	UniqueID       string                    `json:"unique_id"`
-	Platform       string                    `json:"platform"`
-	DeviceID       string                    `json:"device_id"`
-	AreaID         string                    `json:"area_id"`
-	DisabledBy     string                    `json:"disabled_by"`
-	HiddenBy       string                    `json:"hidden_by"`
-	EntityCategory string                    `json:"entity_category"`
-	HasEntityName  bool                      `json:"has_entity_name"`
-	Name           string                    `json:"name"`
-	OriginalName   string                    `json:"original_name"`
-	Options        map[string]map[string]any `json:"options"`
-	// Labels are the entry's label ids (helpers/entity_registry.py:264,
-	// :393 in as_partial_dict).
+	// evolves the entry with the new entity_id only (:2134-2144, :2194).
+	ID             string `json:"id"`
+	EntityID       string `json:"entity_id"`
+	UniqueID       string `json:"unique_id"`
+	Platform       string `json:"platform"`
+	DeviceID       string `json:"device_id"`
+	AreaID         string `json:"area_id"`
+	DisabledBy     string `json:"disabled_by"`
+	HiddenBy       string `json:"hidden_by"`
+	EntityCategory string `json:"entity_category"`
+	// HasEntityName is the entry's has_entity_name where the list carries
+	// it, nil where it does not: Home Assistant 2026.11 dropped the key
+	// from the list (helpers/entity_registry.py:393-425 at 2026.11.3).
+	// OriginalName is the name without the device's (:398-402, :421).
+	HasEntityName *bool                     `json:"has_entity_name"`
+	Name          string                    `json:"name"`
+	OriginalName  string                    `json:"original_name"`
+	Options       map[string]map[string]any `json:"options"`
+	// Labels are the entry's label ids (helpers/entity_registry.py:289,
+	// :416 in as_partial_dict).
 	Labels []string `json:"labels"`
 }
 
@@ -278,8 +282,8 @@ func Domain(entityID string) string {
 }
 
 // DeviceEntry is one entry of config/device_registry/list: DeviceEntry
-// .dict_repr (homeassistant/helpers/device_registry.py:589-629 at
-// 2026.10.3); a child device's entry (:739-755) carries no manufacturer,
+// .dict_repr (homeassistant/helpers/device_registry.py:750-790 at
+// 2026.11.3); a child device's entry (:891-910) carries no manufacturer,
 // model or versions.
 type DeviceEntry struct {
 	ID               string `json:"id"`
@@ -297,14 +301,14 @@ type DeviceEntry struct {
 	ConfigurationURL string `json:"configuration_url"`
 	// Identifiers and Connections are the registry's (domain, value) and
 	// (type, value) pairs. The registry declares both as tuple[str, str]
-	// but validates neither element's type (helpers/device_registry.py:411,
-	// :515: attr.ib(converter=set) without a type validator; :373-383
+	// but validates neither element's type (helpers/device_registry.py:574,
+	// :678: attr.ib(converter=set) without a type validator; :536-544
 	// checks only a mac's format), so an integration's int reaches the
 	// wire as a JSON number: Tuple decodes it as its decimal text.
 	Identifiers []Tuple `json:"identifiers"`
 	Connections []Tuple `json:"connections"`
-	// Labels are the device's label ids (helpers/device_registry.py:412,
-	// :616 in dict_repr).
+	// Labels are the device's label ids (helpers/device_registry.py:575,
+	// :777 in dict_repr).
 	Labels []string `json:"labels"`
 }
 
@@ -345,15 +349,15 @@ func (t *Tuple) UnmarshalJSON(b []byte) error {
 }
 
 // Area is one entry of config/area_registry/list: AreaEntry.json_fragment
-// (homeassistant/helpers/area_registry.py:88-98 at 2026.10.3).
+// (homeassistant/helpers/area_registry.py:88-98 at 2026.11.3).
 type Area struct {
 	AreaID string `json:"area_id"`
 	Name   string `json:"name"`
 }
 
 // Config is the part of get_config's result the daemon reads: the core
-// configuration (homeassistant/core_config.py:685-717 at 2026.10.3) with
-// its unit_system (homeassistant/util/unit_system.py:213-224: temperature
+// configuration (homeassistant/core_config.py:687-719 at 2026.11.3) with
+// its unit_system (homeassistant/util/unit_system.py:214-225: temperature
 // and the other units).
 type Config struct {
 	Version      string            `json:"version"`
@@ -371,19 +375,19 @@ func (c *Config) TemperatureUnit() string {
 
 // Exposed is homeassistant/expose_entity/list's result: every entity with
 // the assistants it is exposed to, entities exposed to none left out
-// (homeassistant/components/homeassistant/exposed_entities.py:419-442 at
-// 2026.10.3).
+// (homeassistant/components/homeassistant/exposed_entities.py:454-477 at
+// 2026.11.3).
 type Exposed struct {
 	Entities map[string]map[string]bool `json:"exposed_entities"`
 }
 
 // AssistantConversation is the Assist assistant's id
-// (exposed_entities.py:25 KNOWN_ASSISTANTS at 2026.10.3).
+// (exposed_entities.py:25 KNOWN_ASSISTANTS at 2026.11.3).
 const AssistantConversation = "conversation"
 
 // ServiceCall is one call_service command: domain, service, the service
-// data and the target entity (websocket_api/commands.py:266-275 at
-// 2026.10.3).
+// data and the target entity (websocket_api/commands.py:315-324 at
+// 2026.11.3).
 type ServiceCall struct {
 	Domain   string
 	Service  string

@@ -82,7 +82,7 @@ renamed the same day; GitHub redirects the old name.
   disabled or hidden registry entry never is. Home Assistant has no
   Matter-specific expose flag (its assistants are `conversation`,
   `cloud.alexa` and `cloud.google_assistant`, core
-  `homeassistant/exposed_entities.py:25` at 2026.10.3); Assist's list is
+  `homeassistant/exposed_entities.py:25` at 2026.11.3); Assist's list is
   the one every installation has. The daemon never writes exposure
   settings. `--dump-plan` and the web UI show every candidate's verdict.
 - **The component set** is go-hamapping's table at `v0.1.0`: `light`,

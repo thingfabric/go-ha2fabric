@@ -317,7 +317,8 @@ func deviceName(d *ha.DeviceEntry) string {
 
 // MapOptions are go-hamapping's options for one device: the stable key
 // of an entity is its registry entry id (helpers/entity_registry.py:
-// 261-263), which a rename of the entity id keeps (:2051-2061, :2104),
+// 286-288 at 2026.11.3), which a rename of the entity id keeps
+// (:2134-2144, :2194),
 // so a renamed entity keeps its endpoint number. An entity without a
 // registry entry keeps go-hamapping's default, its entity id.
 //

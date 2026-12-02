@@ -1,5 +1,5 @@
 {
- "_mirrors": "homeassistant/components/config/area_registry.py:23-37 (config/area_registry/list) and homeassistant/helpers/area_registry.py:88-104 (AreaEntry.json_fragment) @2026.10.3",
+ "_mirrors": "homeassistant/components/config/area_registry.py:23-37 (config/area_registry/list) and homeassistant/helpers/area_registry.py:88-104 (AreaEntry.json_fragment) @2026.11.3",
  "result": [
   {
    "aliases": [],

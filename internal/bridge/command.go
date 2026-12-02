@@ -16,8 +16,8 @@ import (
 )
 
 // commandTimeout bounds one call_service; Home Assistant answers a
-// service call when the service has run (websocket_api/commands.py:283-292
-// at 2026.10.3, blocking=True).
+// service call when the service has run (websocket_api/commands.py:332-341
+// at 2026.11.3, blocking=True).
 const commandTimeout = 30 * time.Second
 
 // onCommand is the plans' OnChange: it runs inline in the controller's

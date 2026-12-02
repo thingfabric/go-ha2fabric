@@ -157,7 +157,7 @@ func itoa(n int64) string {
 
 // TestClientReplyShape (HR-P3-ha-09): a reply to a command is a result
 // with success, as core sends every one (websocket_api/messages.py:63-65
-// result_message, :81-104 error_message at 2026.10.3); a reply of another
+// result_message, :81-104 error_message at 2026.11.3); a reply of another
 // type, or a result without success, fails the call with ErrFrame and the
 // connection stays.
 func TestClientReplyShape(t *testing.T) {

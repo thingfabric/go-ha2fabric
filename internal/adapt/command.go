@@ -29,7 +29,7 @@ var ErrCommand = errors.New("adapt: command has no service")
 // The daemon's one service table: a model.Command — the command binding's
 // payload, or a named method with its payload, as go-hamapping's command
 // rows render them — becomes one call_service. Services and data keys are
-// Home Assistant core's at 2026.10.3, cited per entry from the domain's
+// Home Assistant core's at 2026.11.3, cited per entry from the domain's
 // services.yaml (the action's fields) and services.py (its schema).
 
 // payloads are the command binding's raw payloads per domain: the
@@ -54,22 +54,22 @@ var payloads = map[string][]struct{ key, service string }{
 var services = map[string]map[string]string{
 	// button/services.py:11-15 press, no fields; row button/plug.
 	"button": {hamapping.MethodPress: "press"},
-	// climate/services.py:170-181 turn_on, turn_off, no fields;
+	// climate/services.py:171-182 turn_on, turn_off, no fields;
 	// climate/services.yaml:145-151 toggle (TURN_ON and TURN_OFF, which
 	// the row requires); row climate/air_conditioner.
 	"climate": {hamapping.MethodTurnOn: "turn_on", hamapping.MethodTurnOff: "turn_off", hamapping.MethodToggle: "toggle"},
-	// cover/services.py:72-82 open_cover_tilt, close_cover_tilt, no
+	// cover/services.py:58-70 open_cover_tilt, close_cover_tilt, no
 	// fields; row cover/window_covering (a tilt without SET_TILT_POSITION,
-	// HR-P2-adpt-33); stop_cover_tilt, no fields, the StopMotion of a
+	// HR-P2-adpt-33); stop_cover_tilt (:72-77), no fields, the StopMotion of a
 	// cover with STOP_TILT and no STOP.
 	"cover": {hamapping.MethodOpenTilt: "open_cover_tilt", hamapping.MethodCloseTilt: "close_cover_tilt", hamapping.MethodStopTilt: "stop_cover_tilt"},
-	// vacuum/services.py:104-121 start, pause, return_to_base, no fields;
+	// vacuum/services.py:94-111 start, pause, return_to_base, no fields;
 	// row vacuum/robotic_vacuum_cleaner (Resume starts again).
 	"vacuum": {hamapping.MethodPause: "pause", hamapping.MethodResume: "start", hamapping.MethodGoHome: "return_to_base"},
-	// valve/services.py:22-31 open_valve, close_valve, no fields; row
+	// valve/services.py:20-32 open_valve, close_valve, no fields; row
 	// valve/water_valve.
 	"valve": {hamapping.MethodOpenValve: "open_valve", hamapping.MethodCloseValve: "close_valve"},
-	// media_player/services.py:125-130 turn_on, turn_off; :155-163
+	// media_player/services.py:96-107 turn_on, turn_off; :132-149
 	// media_play, media_pause, media_stop; no fields;
 	// media_player/services.yaml:17-24 toggle (TURN_ON and TURN_OFF, which
 	// the rows require). Rows media_player/video_player, speaker.
@@ -143,11 +143,11 @@ func Service(cmd model.Command, cur *ha.State) (ha.ServiceCall, error) {
 			return call("set_temperature", map[string]any{"temperature": f})
 		}
 	case domain == "climate" && cmd.Method == hamapping.MethodTemperatureRange:
-		// climate/services.py:49-62: target_temp_low and target_temp_high
+		// climate/services.py:34-56: target_temp_low and target_temp_high
 		// are Inclusive — both or neither. go-hamapping hands out the pair
 		// the thermostat holds after its deadband adjustment, so one
 		// set_temperature carries both and a low above the high (refused
-		// at :121-131) cannot arise from it.
+		// at :114-131) cannot arise from it.
 		var r struct {
 			Low  *float64 `json:"target_temp_low"`
 			High *float64 `json:"target_temp_high"`
@@ -179,20 +179,20 @@ func Service(cmd model.Command, cur *ha.State) (ha.ServiceCall, error) {
 			return call("set_direction", map[string]any{"direction": payload})
 		}
 	case domain == "climate" && cmd.Method == hamapping.MethodFanMode:
-		// climate/services.py:214-219 set_fan_mode, fan_mode.
+		// climate/services.py:219-224 set_fan_mode, fan_mode.
 		if payload != "" {
 			return call("set_fan_mode", map[string]any{"fan_mode": option})
 		}
 	case domain == "select" && cmd.Method == hamapping.MethodSelectOption:
-		// select/services.py:42-46 select_option, option.
+		// select/services.py:34-38 select_option, option.
 		if payload != "" {
 			return call("select_option", map[string]any{"option": option})
 		}
 	case domain == "vacuum" && cmd.Method == hamapping.MethodRunMode:
 		// Row vacuum/robotic_vacuum_cleaner: run mode 0 Idle, 1 Cleaning;
-		// vacuum/services.py:104-109 start. Idle is return_to_base where
-		// the vacuum has RETURN_HOME (:116-121), else stop where it has
-		// STOP (:144-147); the bits are vacuum/const.py:53-69.
+		// vacuum/services.py:94-99 start. Idle is return_to_base where
+		// the vacuum has RETURN_HOME (:106-111), else stop where it has
+		// STOP (:134-139); the bits are vacuum/const.py:55-71.
 		switch payload {
 		case "0":
 			features, _ := toInt(attrs["supported_features"])
@@ -208,13 +208,14 @@ func Service(cmd model.Command, cur *ha.State) (ha.ServiceCall, error) {
 	case domain == "water_heater" && cmd.Method == hamapping.MethodOperationMode:
 		return waterHeaterMode(id, payload, attrs)
 	case domain == "water_heater" && cmd.Method == hamapping.MethodTemperature:
-		// water_heater/services.py:34-37,90-95 set_temperature, temperature.
+		// water_heater/services.py:30-35,96-101 set_temperature, temperature.
 		// Home Assistant hands it to the entity without checking its bounds
-		// (services.py:55-70), so it is clamped to the entity's min_temp and
-		// max_temp, the capability attributes in the unit the service's
-		// temperature is converted from (water_heater/__init__.py:164-172,
-		// services.py:62-66); an absent bound clamps nothing (go-hamapping
-		// HM-P2-cmd-51, defence in depth beside the row's limits).
+		// (water_heater/services.py:53-70), so it is clamped to the entity's
+		// min_temp and max_temp, the capability attributes in the unit the
+		// service's temperature is converted from (water_heater/entity.py:
+		// 105-114, water_heater/services.py:60-66); an absent bound clamps
+		// nothing (go-hamapping HM-P2-cmd-51, defence in depth beside the
+		// row's limits).
 		if f, ok := number(payload); ok {
 			if lo, ok := toFloat(attrs["min_temp"]); ok {
 				f = max(f, lo)
@@ -225,12 +226,12 @@ func Service(cmd model.Command, cur *ha.State) (ha.ServiceCall, error) {
 			return call("set_temperature", map[string]any{"temperature": f})
 		}
 	case domain == "media_player" && cmd.Method == hamapping.MethodVolumeMute:
-		// media_player/services.py:193-203 volume_mute, is_volume_muted.
+		// media_player/services.py:183-197 volume_mute, is_volume_muted.
 		if mute, err := strconv.ParseBool(payload); err == nil {
 			return call("volume_mute", map[string]any{"is_volume_muted": mute})
 		}
 	case domain == "media_player" && cmd.Method == hamapping.MethodVolumeLevel:
-		// media_player/services.py:182-192 volume_set, volume_level 0 to 1
+		// media_player/services.py:168-182 volume_set, volume_level 0 to 1
 		// (cv.small_float): the level 0 to 254 over LevelControl's range,
 		// level / 254 as go-fabric's UnitFromLevel (cluster/spec/
 		// levelcontrol/values.go:21,41-44 at v0.31.0), to two places.
@@ -245,21 +246,21 @@ func Service(cmd model.Command, cur *ha.State) (ha.ServiceCall, error) {
 	return ha.ServiceCall{}, fmt.Errorf("%w: %s method %q payload %q", ErrCommand, id, cmd.Method, payload)
 }
 
-// VacuumEntityFeature.STOP and RETURN_HOME (vacuum/const.py:53-69).
+// VacuumEntityFeature.STOP and RETURN_HOME (vacuum/const.py:55-71).
 const (
 	vacuumStop       = 8
 	vacuumReturnHome = 16
 )
 
 // waterHeaterOnOff is WaterHeaterEntityFeature.ON_OFF
-// (water_heater/const.py:61-67).
+// (water_heater/const.py:65-71).
 const waterHeaterOnOff = 8
 
 // waterHeaterMode is row water_heater/thermostat's SystemMode write,
-// "off" or "on" (water_heater/services.py:40-42,96-101 set_operation_mode,
-// operation_mode; :78-83 turn_on, turn_off, which need ON_OFF). The
+// "off" or "on" (water_heater/services.py:38-40,102-107 set_operation_mode,
+// operation_mode; :78-89 turn_on, turn_off, which need ON_OFF). The
 // operation mode must be one of the entity's operation_list
-// (water_heater/__init__.py:309-330), so "off" is the operation mode
+// (water_heater/entity.py:316-337), so "off" is the operation mode
 // "off" where the list has it, else turn_off; "on" is turn_on where the
 // heater has ON_OFF, else the first operation mode of the list that is
 // not "off".
@@ -293,10 +294,10 @@ func waterHeaterMode(id, payload string, attrs map[string]any) (ha.ServiceCall, 
 
 // mediaKey is row media_player/video_player's SendKey with the CEC key
 // codes it lets through (go-fabric
-// cluster/spec/keypadinput/definition_gen.go:91-94 at v0.31.0): volume up and down (media_player/
-// services.py:137-148 volume_up, volume_down), mute as the opposite of
-// the current is_volume_muted (:193-203 volume_mute) and power as toggle
-// (:131-136).
+// cluster/spec/keypadinput/definition_gen.go:91-94 at v0.31.0): volume up
+// and down (media_player/services.py:114-125 volume_up, volume_down), mute
+// as the opposite of the current is_volume_muted (:183-197 volume_mute)
+// and power as toggle (:108-113).
 func mediaKey(id, payload string, attrs map[string]any) (ha.ServiceCall, error) {
 	call := func(service string, data map[string]any) (ha.ServiceCall, error) {
 		return ha.ServiceCall{Domain: "media_player", Service: service, EntityID: id, Data: data}, nil
@@ -418,8 +419,8 @@ func integer(s string, lo, hi int) (int, bool) {
 // v0.11.1, "reciprocal" with scale 1e6) with the mireds 1 to 65279 (the
 // row's bounds on the same line, Matter's 0xFEFF; 0 is refused by
 // "reciprocal", value.go:357-360 at v0.11.1), so 15 (1e6/65279, rounded) to
-// 1000000. Home Assistant takes any int from 0 (light/const.py:173,
-// cv.positive_int at helpers/config_validation.py:185, 2026.10.3); both
+// 1000000. Home Assistant takes any int from 0 (light/const.py:172,
+// cv.positive_int at helpers/config_validation.py:184, 2026.11.3); both
 // bounds fit an int32.
 const (
 	kelvinMin = 15

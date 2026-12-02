@@ -23,7 +23,7 @@ import (
 
 // attrsWith is an entity's current attributes in the fake with changes:
 // a state_changed carries the whole attribute set, as Home Assistant's
-// does (core.py State._as_dict at 2026.10.3).
+// does (core.py State._as_dict at 2026.11.3).
 func (e *env) attrsWith(entityID string, changes map[string]any) map[string]any {
 	e.t.Helper()
 	st := e.ha.State(entityID)
@@ -227,7 +227,7 @@ func TestNewDomainsEndToEnd(t *testing.T) {
 	})
 
 	t.Run("event", func(t *testing.T) {
-		// A new timestamp is a press (event/__init__.py:153-168,187-194):
+		// A new timestamp is a press (event/entity.py:101-116,135-142):
 		// go-hamapping's event/generic_switch emits InitialPress, then
 		// ShortRelease.
 		e.ha.SetState("event.hall_remote", "2026-10-31T12:00:00.000+00:00", nil)
