@@ -131,7 +131,7 @@ alone (`selection-<key>.json`; `docs/operations.md`, Nodes).
 
 ## Volume as a level
 
-A speaker's `volume_level` (0 to 1, `media_player/services.py:182-192` at
+A speaker's `volume_level` (0 to 1, `media_player/services.py:168-182` at
 2026.11.3) is LevelControl's CurrentLevel 0 to 254 (go-fabric
 `cluster/spec/levelcontrol/values.go:14-44` at v0.31.0, `LevelFromUnit` and
 `UnitFromLevel`), as matter-hub maps it
@@ -181,7 +181,7 @@ provider itself (`camera/webrtc.py:264-273`). The stream declaration is
 therefore nominal — one video, audio and snapshot stream, the values of
 go-hamapping's camera row and its caveat (`rows/camera.yaml` at v0.11.1) —
 since Home Assistant names no codec, resolution or frame rate
-(`camera/__init__.py:742-755`). A relay without a media stack needs no
+(`camera/entity.py:513-536`). A relay without a media stack needs no
 codec of its own and adds no hop to the stream.
 
 ## SolicitOffer not served
@@ -202,7 +202,7 @@ starts a live view with `ProvideOffer`
 matter-hub uses the controller's ICE servers on its own controller-side
 peer (`backend/src/plugins/builtin/camera/webrtc-bridge.ts:418-444`). go-ha2fabric has no peer and does not
 pass them on: Home Assistant's provider uses its own, the configured ones
-and Home Assistant's STUN default (`camera/__init__.py:708-718`,
+and Home Assistant's STUN default (`camera/entity.py:484-494`,
 `components/web_rtc/__init__.py:99-113`). `camera/webrtc/offer` takes only
 the entity and the SDP (`camera/webrtc.py:252-258`), so there is no field
 to carry them.

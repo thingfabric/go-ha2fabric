@@ -150,8 +150,8 @@ caveats "not mapped in H1".
   turn_off the fan modes stay a caveat.
 - [ ] **AC FanMode Off**: the air conditioner's FanMode Off write sends
   `set_fan_mode off`, which Home Assistant refuses unless `off` is in
-  `fan_modes` (`climate/__init__.py:470-488`, the call with
-  `self.fan_modes` `:511`, at 2026.11.3); the
+  `fan_modes` (`climate/entity.py:448-466`, the call with
+  `self.fan_modes` `:489`, at 2026.11.3); the
   `air_conditioner` row should gate the Off write on `fan_modes`
   containing `off` or map it to `turn_off`. Owner: go-hamapping.
 - [~] **Swing modes**: no Matter counterpart in go-fabric's kit; stays a
@@ -179,8 +179,8 @@ Owner: go-hamapping.
 - [x] **Lock users and PINs**: closed without a code of our own (owner
   decision 2026-10-31). Home Assistant keeps a per-lock default code in
   the entity registry's lock options and inserts it when a `lock`,
-  `unlock` or `open` call carries none (`lock/__init__.py:113-133,
-  280-295` at 2026.11.3); the daemon's calls carry none
+  `unlock` or `open` call carries none (`lock/entity.py:63-83,
+  228-245` at 2026.11.3); the daemon's calls carry none
   (the `lock` entry of `payloads` in `internal/adapt/command.go`), so the operator sets the code
   in Home Assistant. `docs/operations.md` §Locks with a code says where.
   A code never passes through this daemon, its logs or its selection
@@ -244,8 +244,9 @@ only for a convenience default. The facts:
   `camera/webrtc/candidate`, `camera/webrtc/get_client_config`
   (`homeassistant/components/camera/webrtc.py:254, 335, 308`); the
   answer and candidates arrive as subscription messages (`:40-97`).
-  Camera capabilities name only the stream types WEB_RTC and HLS
-  (`camera/__init__.py:744-755`); no codec, resolution or frame rate.
+  Camera capabilities name the stream types WEB_RTC and HLS and a
+  two-way-audio flag (preview feature) (`camera/entity.py:515-536`); no
+  codec, resolution or frame rate.
 - go-hamqtt's model has no camera with a stream; go-ha-catalog's MQTT
   `camera` is an image topic (`data/mqtt.json`, `image_topic`).
 

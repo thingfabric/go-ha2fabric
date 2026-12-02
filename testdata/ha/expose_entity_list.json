@@ -1,5 +1,5 @@
 {
- "_mirrors": "homeassistant/components/homeassistant/exposed_entities.py:414-442 (homeassistant/expose_entity/list) @2026.11.3",
+ "_mirrors": "homeassistant/components/homeassistant/exposed_entities.py:452-477 (homeassistant/expose_entity/list) @2026.11.3",
  "result": {
   "exposed_entities": {
    "light.kitchen": {

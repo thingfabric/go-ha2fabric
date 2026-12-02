@@ -469,7 +469,7 @@ func (b *Bridge) Event(ev ha.Event) {
 		b.enqueue(func(ctx context.Context) { b.stateChanged(ctx, sc) })
 	case ha.EventEntityRegistryUpdated:
 		// A remove takes the entity out of the registry for good
-		// (homeassistant/helpers/entity_registry.py:196-200, :1728-1775 at
+		// (homeassistant/helpers/entity_registry.py:196-200, :1810-1858 at
 		// 2026.11.3): its endpoint number is forgotten, not kept. An
 		// update (disabled, hidden, renamed, unexposed) keeps it.
 		var u struct {
@@ -482,7 +482,7 @@ func (b *Bridge) Event(ev ha.Event) {
 		b.resyncSoon()
 	case ha.EventDeviceRegistryUpdated, ha.EventLabelRegistryUpdated:
 		// A label rename is an update with the same label_id
-		// (helpers/label_registry.py:183-224): the re-sync resolves the
+		// (helpers/label_registry.py:181-223): the re-sync resolves the
 		// names again.
 		b.resyncSoon()
 	}
@@ -495,7 +495,7 @@ func (b *Bridge) Event(ev ha.Event) {
 //
 // Home Assistant keeps a removed entry's id in deleted_entities and gives
 // it back when the entity is created again
-// (homeassistant/helpers/entity_registry.py:1728-1775, :1699 at
+// (homeassistant/helpers/entity_registry.py:1810-1858, :1699 at
 // 2026.11.3), so without Forget a re-added entity would get its old
 // number from go-fabric's store; with it, it gets a fresh one, as a new
 // device would (node.Aggregator.Forget).

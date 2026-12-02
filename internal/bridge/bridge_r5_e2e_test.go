@@ -227,7 +227,7 @@ func TestNewDomainsEndToEnd(t *testing.T) {
 	})
 
 	t.Run("event", func(t *testing.T) {
-		// A new timestamp is a press (event/__init__.py:153-168,187-194):
+		// A new timestamp is a press (event/entity.py:101-116,135-142):
 		// go-hamapping's event/generic_switch emits InitialPress, then
 		// ShortRelease.
 		e.ha.SetState("event.hall_remote", "2026-10-31T12:00:00.000+00:00", nil)

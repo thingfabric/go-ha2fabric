@@ -509,7 +509,7 @@ func (s *Server) RenameEntity(oldID, newID string) {
 }
 
 // UpdateLabel renames a label and fires label_registry_updated with
-// action update (homeassistant/helpers/label_registry.py:183-224 at
+// action update (homeassistant/helpers/label_registry.py:181-223 at
 // 2026.11.3).
 func (s *Server) UpdateLabel(labelID, name string) {
 	s.mu.Lock()
@@ -538,7 +538,7 @@ func (s *Server) UpdateLabelFields(labelID string, changes map[string]any) {
 
 // RemoveLabel deletes a label, clears it from every entity and device
 // that carries it, and fires label_registry_updated with action remove
-// (homeassistant/helpers/label_registry.py:169-180; the registries clear
+// (homeassistant/helpers/label_registry.py:169-179; the registries clear
 // the id, helpers/entity_registry.py:2681-2684, at 2026.11.3).
 func (s *Server) RemoveLabel(labelID string) {
 	s.mu.Lock()
@@ -571,7 +571,7 @@ func (s *Server) SetExposed(entityID string, exposed bool) {
 // RemoveEntity deletes an entity's registry entry and its state and fires
 // entity_registry_updated with action remove; the entry is kept for
 // [Server.RestoreEntity] as Home Assistant keeps it in deleted_entities
-// (homeassistant/helpers/entity_registry.py:196-200, :1728-1775 at
+// (homeassistant/helpers/entity_registry.py:196-200, :1810-1858 at
 // 2026.11.3).
 func (s *Server) RemoveEntity(entityID string) {
 	s.mu.Lock()

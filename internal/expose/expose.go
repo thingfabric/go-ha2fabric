@@ -54,7 +54,7 @@ type Entity struct {
 	// Registered is whether the entity has a registry entry.
 	Registered bool
 	// DisabledBy and HiddenBy are the registry entry's
-	// (homeassistant/helpers/entity_registry.py:137-151 at 2026.11.3).
+	// (homeassistant/helpers/entity_registry.py:140-147, :172-176 at 2026.11.3).
 	DisabledBy, HiddenBy string
 	// ExposedToAssist is the entity's Assist exposure from
 	// homeassistant/expose_entity/list.

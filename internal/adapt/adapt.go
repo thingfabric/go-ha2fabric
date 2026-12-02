@@ -109,7 +109,7 @@ type Input struct {
 // and the registry entry, and a state and a command binding addressed by
 // the device's UID and the entity id. The registry list carries no
 // device_class, unit or supported_features (helpers/entity_registry.py:
-// 369-403 as_partial_dict); the state's attributes do, the registry's
+// 393-425 as_partial_dict); the state's attributes do, the registry's
 // device_class already over the integration's (helpers/entity.py:
 // 1167-1212), so the adapter reads them there.
 func Entity(in Input) *model.Basic {
@@ -129,8 +129,8 @@ func Entity(in Input) *model.Basic {
 		d.Name = model.Localized{Default: n}
 	}
 	if domain == "climate" || domain == "water_heater" {
-		// climate/__init__.py:296-316, water_heater/__init__.py:164-200
-		// (show_temp, :29): the temperatures are shown in the
+		// climate/entity.py:207-239, water_heater/entity.py:105-160
+		// (show_temp, :23): the temperatures are shown in the
 		// installation's unit.
 		d.Unit = model.Unit(in.TemperatureUnit)
 	}
@@ -186,7 +186,7 @@ func description(domain string, attrs map[string]any) map[string]any {
 	}
 	switch domain {
 	case "light":
-		// light/__init__.py:447-469 (capability attributes). Rows
+		// light/entity.py:193-215 (capability attributes). Rows
 		// light/*: extra.supported_color_modes, extra.color_temp_kelvin,
 		// extra.min_kelvin, extra.max_kelvin, extra.brightness_scale.
 		if m := strings_(attrs["supported_color_modes"]); m != nil {
@@ -222,7 +222,7 @@ func description(domain string, attrs map[string]any) map[string]any {
 			ex["preset_modes"] = m
 		}
 	case "water_heater":
-		// water_heater/__init__.py:164-182 (capability attributes min_temp,
+		// water_heater/entity.py:105-124 (capability attributes min_temp,
 		// max_temp, operation_list with OPERATION_MODE). Row
 		// water_heater/thermostat: extra.min_temp, extra.max_temp.
 		copyNum(ex, "min_temp", attrs, "min_temp")
@@ -251,7 +251,7 @@ func State(st *ha.State) model.State {
 	if ha.Domain(st.EntityID) == "light" {
 		// Rows light/*: state.color_temp (kelvin, extra.color_temp_kelvin
 		// true), state.color.h/.s from hs_color, state.color.x/.y from
-		// xy_color (light/__init__.py:609-660, light/const.py:111-116).
+		// xy_color (light/entity.py:355-405, light/const.py:111-116).
 		delete(ex, "color_temp")
 		if k, ok := toFloat(ex["color_temp_kelvin"]); ok {
 			ex["color_temp"] = k

@@ -230,7 +230,7 @@ set the variable (`-v /path/ca.pem:/ca.pem:ro -e SSL_CERT_FILE=/ca.pem`).
 | --- | --- | --- |
 | `auth` | each connection | `websocket_api/auth.py:25-46` |
 | `subscribe_events` `state_changed`, `entity_registry_updated`, `device_registry_updated`, `label_registry_updated` | each connection | `websocket_api/commands.py:185-224`; `helpers/label_registry.py:23-26` |
-| `config/entity_registry/list`, `config/device_registry/list`, `config/area_registry/list`, `config/label_registry/list`, `get_states`, `get_config`, `homeassistant/expose_entity/list` | each connection and each registry change, one read shared by every node on the connection; a sync that failed is retried after 5 s, doubling to 5 minutes | `config/entity_registry.py:38-63`, `config/device_registry.py:75-101`, `config/area_registry.py:23-37`, `config/label_registry.py:53-67`, `websocket_api/commands.py:418-434, 707-715`, `homeassistant/exposed_entities.py:414-442` |
+| `config/entity_registry/list`, `config/device_registry/list`, `config/area_registry/list`, `config/label_registry/list`, `get_states`, `get_config`, `homeassistant/expose_entity/list` | each connection and each registry change, one read shared by every node on the connection; a sync that failed is retried after 5 s, doubling to 5 minutes | `config/entity_registry.py:38-63`, `config/device_registry.py:75-101`, `config/area_registry.py:23-37`, `config/label_registry.py:53-67`, `websocket_api/commands.py:418-434, 707-715`, `homeassistant/exposed_entities.py:452-477` |
 | `call_service` | a controller's command | `websocket_api/commands.py:315-344` |
 | `ping` | every 30 s | `websocket_api/commands.py:779-785` |
 | `camera/webrtc/offer`, `camera/webrtc/candidate`, `unsubscribe_events` | a controller's camera session, with `CAMERA` | `camera/webrtc.py:252-303, 333-348`, `websocket_api/commands.py:295-312` |
@@ -378,8 +378,8 @@ The daemon calls `lock.lock`, `lock.unlock` and `lock.open` without a
 Assistant's own setting: open the lock entity's settings in Home
 Assistant and enter the default code; Home Assistant stores it in the
 entity registry's lock options and inserts it into every call that
-carries none (`homeassistant/components/lock/__init__.py:113-133,
-280-295` at 2026.11.3). Without a stored code such a call fails in Home
+carries none (`homeassistant/components/lock/entity.py:63-83,
+228-245` at 2026.11.3). Without a stored code such a call fails in Home
 Assistant with "The code for <entity> doesn't match pattern
 <code_format>" (`lock/strings.json:106`), and the daemon logs
 `bridge.call_service_failed`. No code passes through the daemon, its
@@ -406,10 +406,10 @@ What the daemon does — signalling only:
   (`camera/webrtc.py:252-303, 333-348`, `websocket_api/commands.py:295-312`).
 - Home Assistant's WebRTC provider — go2rtc, or a camera integration with
   native WebRTC — produces the stream and talks to the controller directly
-  (`camera/__init__.py:742-755`); no media passes through the daemon.
+  (`camera/entity.py:513-536`); no media passes through the daemon.
 - A controller's `CaptureSnapshot` is the camera proxy's still,
   `GET /api/camera_proxy/<entity_id>` with the token as a Bearer header
-  (`camera/__init__.py:335-391`, `http/auth.py:225-229`); a camera that is
+  (`camera/__init__.py:335-391`, `http/auth.py:224-228`); a camera that is
   off answers 503 there and the snapshot fails.
 
 **TCP.** A signal carries an SDP, which rarely fits one UDP message (1178
@@ -439,9 +439,9 @@ Limits:
   offer, then `End` with OutOfResources to the controller, or
   RESOURCE_EXHAUSTED when that `End` cannot be queued.
 - The controller's ICE servers are not relayed; Home Assistant's provider
-  uses its own (`camera/__init__.py:708-718`).
+  uses its own (`camera/entity.py:484-494`).
 - The stream declaration is nominal: Home Assistant names no codec,
-  resolution or frame rate (`camera/__init__.py:742-755`); the daemon
+  resolution or frame rate (`camera/entity.py:513-536`); the daemon
   allocates one video, one audio and one snapshot stream and changes
   nothing on a controller's parameters.
 - A still is at most 64000 bytes (go-fabric's large-message bound) and

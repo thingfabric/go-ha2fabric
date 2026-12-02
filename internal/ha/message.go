@@ -241,9 +241,9 @@ type Label struct {
 }
 
 // EntityEntry is one entry of config/entity_registry/list: RegistryEntry
-// .as_partial_dict (homeassistant/helpers/entity_registry.py:369-403 at
+// .as_partial_dict (homeassistant/helpers/entity_registry.py:393-425 at
 // 2026.11.3). The list carries no device_class, unit, capabilities or
-// supported_features (those are extended_dict's, :405-417); the state's
+// supported_features (those are extended_dict's, :427-440); the state's
 // attributes carry them. Platform is the integration, the domain is the
 // entity id's prefix.
 type EntityEntry struct {

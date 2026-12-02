@@ -133,9 +133,9 @@ func (c *Client) Subscribe(ctx context.Context, msgType string, payload map[stri
 // Assistant is sent unsubscribe_events with the subscription's id, which
 // runs the command's teardown — for camera/webrtc/offer the provider's
 // session close (websocket_api/commands.py:295-312, camera/webrtc.py:
-// 276-278, camera/__init__.py:730-733 at 2026.11.3). On a connection that
+// 276-278, camera/entity.py:506-509 at 2026.11.3). On a connection that
 // already dropped there is nothing to send: Home Assistant ran every
-// teardown when it closed (websocket_api/connection.py:258-268).
+// teardown when it closed (websocket_api/connection.py:332-352).
 func (sub *Subscription) Unsubscribe(ctx context.Context) error {
 	sub.s.dropStream(sub.id, nil)
 	select {

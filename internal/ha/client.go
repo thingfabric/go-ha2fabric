@@ -361,7 +361,7 @@ func (c *Client) serve(ctx context.Context, h Handler) (up time.Duration, authed
 }
 
 // auth runs the handshake: auth_required, auth, auth_ok or auth_invalid
-// (websocket_api/auth.py:25-46, 86-127 at 2026.11.3).
+// (websocket_api/auth.py:25-46, 86-128 at 2026.11.3).
 func (c *Client) auth(ctx context.Context, ws *websocket.Conn) (string, error) {
 	actx, cancel := context.WithTimeout(ctx, c.opts.CallTimeout)
 	defer cancel()
@@ -512,7 +512,7 @@ func (s *session) call(ctx context.Context, cmd map[string]any, sub bool) (Messa
 // taken by Home Assistant, which registers the subscription's teardown
 // before it sends the result (camera/webrtc.py:275-280 at 2026.11.3) and
 // runs it only on unsubscribe_events or when the connection closes
-// (websocket_api/connection.py:258-268): the late result is awaited and
+// (websocket_api/connection.py:332-352): the late result is awaited and
 // a successful one unsubscribed (unsubscribeLate).
 func (s *session) callWith(ctx context.Context, cmd map[string]any, sub bool, stream *Subscription) (Message, error) {
 	if err := ctx.Err(); err != nil {
@@ -728,7 +728,7 @@ func (c *Client) GetConfig(ctx context.Context) (Config, error) {
 
 // ListExposed is homeassistant/expose_entity/list, an administrator's
 // command (homeassistant/components/homeassistant/exposed_entities.py:
-// 414-442 at 2026.11.3).
+// 452-477 at 2026.11.3).
 func (c *Client) ListExposed(ctx context.Context) (Exposed, error) {
 	var out Exposed
 	err := c.Call(ctx, map[string]any{"type": "homeassistant/expose_entity/list"}, &out)
