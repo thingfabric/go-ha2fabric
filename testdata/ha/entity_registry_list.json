@@ -11,14 +11,13 @@
    "disabled_by": null,
    "entity_category": null,
    "entity_id": "light.kitchen",
-   "has_entity_name": true,
    "hidden_by": null,
    "icon": null,
    "id": "reg-light-kitchen",
    "labels": [],
    "modified_at": 1761350400.0,
    "name": null,
-   "next_name_part": null,
+   "next_name_part": "device",
    "options": {
     "conversation": {
      "should_expose": true
@@ -39,14 +38,13 @@
    "disabled_by": null,
    "entity_category": null,
    "entity_id": "sensor.living_temperature",
-   "has_entity_name": true,
    "hidden_by": null,
    "icon": null,
    "id": "reg-sensor-living_temperature",
    "labels": [],
    "modified_at": 1761350400.0,
    "name": null,
-   "next_name_part": null,
+   "next_name_part": "device",
    "options": {
     "conversation": {
      "should_expose": true
@@ -67,14 +65,13 @@
    "disabled_by": null,
    "entity_category": "diagnostic",
    "entity_id": "sensor.living_battery",
-   "has_entity_name": true,
    "hidden_by": null,
    "icon": null,
    "id": "reg-sensor-living_battery",
    "labels": [],
    "modified_at": 1761350400.0,
    "name": null,
-   "next_name_part": null,
+   "next_name_part": "device",
    "options": {},
    "original_name": "Battery",
    "platform": "zha",
@@ -91,14 +88,13 @@
    "disabled_by": null,
    "entity_category": null,
    "entity_id": "switch.coffee",
-   "has_entity_name": true,
    "hidden_by": null,
    "icon": null,
    "id": "reg-switch-coffee",
    "labels": [],
    "modified_at": 1761350400.0,
    "name": null,
-   "next_name_part": null,
+   "next_name_part": "device",
    "options": {
     "conversation": {
      "should_expose": true
@@ -119,14 +115,13 @@
    "disabled_by": null,
    "entity_category": null,
    "entity_id": "binary_sensor.front_door",
-   "has_entity_name": true,
    "hidden_by": null,
    "icon": null,
    "id": "reg-binary_sensor-front_door",
    "labels": [],
    "modified_at": 1761350400.0,
    "name": null,
-   "next_name_part": null,
+   "next_name_part": "device",
    "options": {
     "conversation": {
      "should_expose": true
@@ -147,14 +142,13 @@
    "disabled_by": null,
    "entity_category": null,
    "entity_id": "cover.living_blind",
-   "has_entity_name": true,
    "hidden_by": null,
    "icon": null,
    "id": "reg-cover-living_blind",
    "labels": [],
    "modified_at": 1761350400.0,
    "name": null,
-   "next_name_part": null,
+   "next_name_part": "device",
    "options": {
     "conversation": {
      "should_expose": true
@@ -175,7 +169,6 @@
    "disabled_by": null,
    "entity_category": null,
    "entity_id": "cover.scene_blind",
-   "has_entity_name": true,
    "hidden_by": null,
    "icon": null,
    "id": "reg-cover-scene_blind",
@@ -203,14 +196,13 @@
    "disabled_by": null,
    "entity_category": null,
    "entity_id": "cover.position_blind",
-   "has_entity_name": true,
    "hidden_by": null,
    "icon": null,
    "id": "reg-cover-position_blind",
    "labels": [],
    "modified_at": 1761350400.0,
    "name": null,
-   "next_name_part": null,
+   "next_name_part": "device",
    "options": {
     "conversation": {
      "should_expose": true
@@ -231,7 +223,6 @@
    "disabled_by": null,
    "entity_category": null,
    "entity_id": "cover.tilt_blind",
-   "has_entity_name": true,
    "hidden_by": null,
    "icon": null,
    "id": "reg-cover-tilt_blind",
@@ -259,7 +250,6 @@
    "disabled_by": null,
    "entity_category": null,
    "entity_id": "cover.tilt_slats",
-   "has_entity_name": true,
    "hidden_by": null,
    "icon": null,
    "id": "reg-cover-tilt_slats",
@@ -287,14 +277,13 @@
    "disabled_by": null,
    "entity_category": null,
    "entity_id": "climate.hall",
-   "has_entity_name": true,
    "hidden_by": null,
    "icon": null,
    "id": "reg-climate-hall",
    "labels": [],
    "modified_at": 1761350400.0,
    "name": null,
-   "next_name_part": null,
+   "next_name_part": "device",
    "options": {
     "conversation": {
      "should_expose": true
@@ -315,14 +304,13 @@
    "disabled_by": null,
    "entity_category": null,
    "entity_id": "lock.front",
-   "has_entity_name": true,
    "hidden_by": null,
    "icon": null,
    "id": "reg-lock-front",
    "labels": [],
    "modified_at": 1761350400.0,
    "name": null,
-   "next_name_part": null,
+   "next_name_part": "device",
    "options": {
     "conversation": {
      "should_expose": true
@@ -343,14 +331,13 @@
    "disabled_by": null,
    "entity_category": null,
    "entity_id": "fan.ceiling",
-   "has_entity_name": true,
    "hidden_by": null,
    "icon": null,
    "id": "reg-fan-ceiling",
    "labels": [],
    "modified_at": 1761350400.0,
    "name": null,
-   "next_name_part": null,
+   "next_name_part": "device",
    "options": {
     "conversation": {
      "should_expose": true
@@ -371,14 +358,13 @@
    "disabled_by": "user",
    "entity_category": null,
    "entity_id": "light.cellar",
-   "has_entity_name": true,
    "hidden_by": null,
    "icon": null,
    "id": "reg-light-cellar",
    "labels": [],
    "modified_at": 1761350400.0,
    "name": null,
-   "next_name_part": null,
+   "next_name_part": "device",
    "options": {
     "conversation": {
      "should_expose": true
@@ -399,14 +385,13 @@
    "disabled_by": null,
    "entity_category": null,
    "entity_id": "light.attic",
-   "has_entity_name": true,
    "hidden_by": "user",
    "icon": null,
    "id": "reg-light-attic",
    "labels": [],
    "modified_at": 1761350400.0,
    "name": null,
-   "next_name_part": null,
+   "next_name_part": "device",
    "options": {
     "conversation": {
      "should_expose": true
@@ -427,7 +412,6 @@
    "disabled_by": null,
    "entity_category": null,
    "entity_id": "sensor.processor_use",
-   "has_entity_name": true,
    "hidden_by": null,
    "icon": null,
    "id": "reg-sensor-processor_use",
@@ -451,7 +435,6 @@
    "disabled_by": null,
    "entity_category": null,
    "entity_id": "sensor.outdoor",
-   "has_entity_name": true,
    "hidden_by": null,
    "icon": null,
    "id": "reg-sensor-outdoor",
@@ -477,7 +460,6 @@
    "disabled_by": null,
    "entity_category": null,
    "entity_id": "sensor.office_co2",
-   "has_entity_name": true,
    "hidden_by": null,
    "icon": null,
    "id": "reg-sensor-office-co2",
@@ -505,7 +487,6 @@
    "disabled_by": null,
    "entity_category": null,
    "entity_id": "sensor.mains_frequency",
-   "has_entity_name": true,
    "hidden_by": null,
    "icon": null,
    "id": "reg-sensor-mains-frequency",
@@ -533,7 +514,6 @@
    "disabled_by": null,
    "entity_category": null,
    "entity_id": "sensor.garden_flow",
-   "has_entity_name": true,
    "hidden_by": null,
    "icon": null,
    "id": "reg-sensor-garden-flow",
@@ -561,14 +541,13 @@
    "disabled_by": null,
    "entity_category": null,
    "entity_id": "button.router_restart",
-   "has_entity_name": true,
    "hidden_by": null,
    "icon": null,
    "id": "reg-button-router-restart",
    "labels": [],
    "modified_at": 1761350400.0,
    "name": null,
-   "next_name_part": null,
+   "next_name_part": "device",
    "options": {
     "conversation": {
      "should_expose": true
@@ -589,14 +568,13 @@
    "disabled_by": null,
    "entity_category": null,
    "entity_id": "event.hall_remote",
-   "has_entity_name": true,
    "hidden_by": null,
    "icon": null,
    "id": "reg-event-hall-remote",
    "labels": [],
    "modified_at": 1761350400.0,
    "name": null,
-   "next_name_part": null,
+   "next_name_part": "device",
    "options": {
     "conversation": {
      "should_expose": true
@@ -617,7 +595,6 @@
    "disabled_by": null,
    "entity_category": null,
    "entity_id": "select.hall_scene",
-   "has_entity_name": true,
    "hidden_by": null,
    "icon": null,
    "id": "reg-select-hall-scene",
@@ -645,14 +622,13 @@
    "disabled_by": null,
    "entity_category": null,
    "entity_id": "climate.bedroom_ac",
-   "has_entity_name": true,
    "hidden_by": null,
    "icon": null,
    "id": "reg-climate-bedroom-ac",
    "labels": [],
    "modified_at": 1761350400.0,
    "name": null,
-   "next_name_part": null,
+   "next_name_part": "device",
    "options": {
     "conversation": {
      "should_expose": true
@@ -673,14 +649,13 @@
    "disabled_by": null,
    "entity_category": null,
    "entity_id": "vacuum.robo",
-   "has_entity_name": true,
    "hidden_by": null,
    "icon": null,
    "id": "reg-vacuum-robo",
    "labels": [],
    "modified_at": 1761350400.0,
    "name": null,
-   "next_name_part": null,
+   "next_name_part": "device",
    "options": {
     "conversation": {
      "should_expose": true
@@ -701,14 +676,13 @@
    "disabled_by": null,
    "entity_category": null,
    "entity_id": "valve.garden",
-   "has_entity_name": true,
    "hidden_by": null,
    "icon": null,
    "id": "reg-valve-garden",
    "labels": [],
    "modified_at": 1761350400.0,
    "name": null,
-   "next_name_part": null,
+   "next_name_part": "device",
    "options": {
     "conversation": {
      "should_expose": true
@@ -729,14 +703,13 @@
    "disabled_by": null,
    "entity_category": null,
    "entity_id": "water_heater.boiler",
-   "has_entity_name": true,
    "hidden_by": null,
    "icon": null,
    "id": "reg-water-heater-boiler",
    "labels": [],
    "modified_at": 1761350400.0,
    "name": null,
-   "next_name_part": null,
+   "next_name_part": "device",
    "options": {
     "conversation": {
      "should_expose": true
@@ -757,14 +730,13 @@
    "disabled_by": null,
    "entity_category": null,
    "entity_id": "media_player.kitchen_speaker",
-   "has_entity_name": true,
    "hidden_by": null,
    "icon": null,
    "id": "reg-media-player-kitchen-speaker",
    "labels": [],
    "modified_at": 1761350400.0,
    "name": null,
-   "next_name_part": null,
+   "next_name_part": "device",
    "options": {
     "conversation": {
      "should_expose": true
@@ -785,14 +757,13 @@
    "disabled_by": null,
    "entity_category": null,
    "entity_id": "media_player.living_tv",
-   "has_entity_name": true,
    "hidden_by": null,
    "icon": null,
    "id": "reg-media-player-living-tv",
    "labels": [],
    "modified_at": 1761350400.0,
    "name": null,
-   "next_name_part": null,
+   "next_name_part": "device",
    "options": {
     "conversation": {
      "should_expose": true
@@ -813,7 +784,6 @@
    "disabled_by": null,
    "entity_category": null,
    "entity_id": "camera.front_door",
-   "has_entity_name": true,
    "hidden_by": null,
    "icon": null,
    "id": "reg-camera-front-door",
@@ -841,7 +811,6 @@
    "disabled_by": null,
    "entity_category": null,
    "entity_id": "camera.doorbell_still",
-   "has_entity_name": true,
    "hidden_by": null,
    "icon": null,
    "id": "reg-camera-doorbell-still",
@@ -869,7 +838,6 @@
    "disabled_by": null,
    "entity_category": null,
    "entity_id": "script.markise_einfahren",
-   "has_entity_name": false,
    "hidden_by": null,
    "icon": null,
    "id": "reg-script-markise-einfahren",
@@ -897,7 +865,6 @@
    "disabled_by": null,
    "entity_category": null,
    "entity_id": "scene.abend",
-   "has_entity_name": false,
    "hidden_by": null,
    "icon": null,
    "id": "reg-scene-abend",
@@ -925,7 +892,6 @@
    "disabled_by": null,
    "entity_category": null,
    "entity_id": "automation.nachtlicht",
-   "has_entity_name": false,
    "hidden_by": null,
    "icon": null,
    "id": "reg-automation-nachtlicht",

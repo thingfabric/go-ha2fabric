@@ -99,10 +99,24 @@ merely unexposed entity keeps its number.
 matter-hub names a bridged device by a custom name, then the registry
 name (behind `preferEntityRegistryName`), then `friendly_name`, then the
 entity id, each cut to 32 bytes (`matter/behaviors/basic-information-server.ts:41-48`).
-go-ha2fabric takes the registry name, the integration's name for an
-entity with `has_entity_name`, else `friendly_name` (`internal/adapt`
-`entityName`), the web UI's rename over all of them, and go-hamapping
-composes it with the device name (`device.ComposeNodeLabel`).
+go-ha2fabric takes the registry name, else the registry's
+`original_name`, which the list states without the device name
+(`homeassistant/helpers/entity_registry.py:398-402, :421` at 2026.11.3;
+empty for the device's main feature), else `friendly_name`
+(`internal/adapt` `entityName`), the web UI's rename over all of them, and
+go-hamapping composes it with the device name (`device.ComposeNodeLabel`).
+Where the list still carries `has_entity_name` (Home Assistant before
+2026.11), the rule of those versions holds: `original_name` with it,
+`friendly_name` without.
+
+## Entity without a device or name
+
+A registered entity without a device and with a null `original_name` has
+no own name in Home Assistant: `RegistryEntry.entity_name` is then ""
+(`homeassistant/helpers/entity_registry.py:329-336` at 2026.11.3).
+go-ha2fabric takes its `friendly_name` instead (decision L1b-2), because
+without a device there is no device name to compose with and the label
+would end empty.
 
 ## Composition
 

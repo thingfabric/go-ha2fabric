@@ -5,7 +5,10 @@ package adapt_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"testing"
@@ -129,7 +132,7 @@ func TestEntitiesMeetTheirRows(t *testing.T) {
 }
 
 func TestEntityDescription(t *testing.T) {
-	reg := &ha.EntityEntry{EntityID: "light.kitchen", HasEntityName: true, EntityCategory: "config"}
+	reg := &ha.EntityEntry{EntityID: "light.kitchen", DeviceID: "dev1", EntityCategory: "config"}
 	dev := adapt.Device(&ha.DeviceEntry{
 		ID: "dev1", Name: "Kitchen ceiling", NameByUser: "Ceiling", Manufacturer: "Signify", Model: "LCA001",
 		SWVersion: "1.1", AreaID: "kitchen", Identifiers: []ha.Tuple{{"hue", "abc"}, {"bad"}}, Connections: []ha.Tuple{{"mac", "00:11"}},
@@ -156,8 +159,8 @@ func TestEntityDescription(t *testing.T) {
 	if b, ok := model.Bind(e, model.RoleCommand); !ok || b.Slot.Channel != "light.kitchen" || b.Slot.Address != dev.UID() {
 		t.Fatalf("command binding %+v", b)
 	}
-	// The user's name wins; without has_entity_name the friendly name.
-	if n := adapt.Entity(adapt.Input{EntityID: "x.y", Registry: &ha.EntityEntry{Name: "Mine", HasEntityName: true}, Device: dev}).Desc().Name.Default; n != "Mine" {
+	// The user's name wins; without a registry entry the friendly name.
+	if n := adapt.Entity(adapt.Input{EntityID: "x.y", Registry: &ha.EntityEntry{Name: "Mine", DeviceID: "dev1"}, Device: dev}).Desc().Name.Default; n != "Mine" {
 		t.Fatalf("name %q", n)
 	}
 	if n := adapt.Entity(adapt.Input{EntityID: "x.y", State: state("x.y", "1", map[string]any{"friendly_name": "Friendly"}), Device: dev}).Desc().Name.Default; n != "Friendly" {
@@ -478,7 +481,7 @@ func TestHostileText(t *testing.T) {
 	for name, in := range map[string]adapt.Input{
 		"friendly_name": {EntityID: "select.a", State: st, Device: dev},
 		"registry name": {EntityID: "select.a", State: st, Device: dev, Registry: &ha.EntityEntry{Name: bad}},
-		"original_name": {EntityID: "select.a", State: st, Device: dev, Registry: &ha.EntityEntry{HasEntityName: true, OriginalName: bad}},
+		"original_name": {EntityID: "select.a", State: st, Device: dev, Registry: &ha.EntityEntry{OriginalName: bad}},
 		"web UI name":   {EntityID: "select.a", State: st, Device: dev, Name: bad},
 	} {
 		e := adapt.Entity(in)
@@ -505,11 +508,82 @@ func TestUnsafeOnlyRegistryName(t *testing.T) {
 		want string
 	}{
 		"to friendly_name": {&ha.EntityEntry{Name: "\u202e\x00 "}, "Kaffee"},
-		"to original_name": {&ha.EntityEntry{Name: "\u2066\u2069", HasEntityName: true, OriginalName: "Maschine"}, "Maschine"},
-		"main feature":     {&ha.EntityEntry{Name: "\x1b", HasEntityName: true}, ""},
+		"to original_name": {&ha.EntityEntry{Name: "\u2066\u2069", OriginalName: "Maschine"}, "Maschine"},
+		"main feature":     {&ha.EntityEntry{Name: "\x1b", DeviceID: "d"}, ""},
 	} {
 		if got := adapt.Entity(adapt.Input{EntityID: "switch.a", State: st, Device: dev, Registry: c.reg}).Description.Name.Default; got != c.want {
 			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+	}
+}
+
+// TestEntityNameShapes (decisions L1b-1, L1b-2): Home Assistant 2026.11's
+// registry list carries no has_entity_name and an original_name without
+// the device's name; the older lists carry the key, and without it an
+// original_name the friendly_name holds as well. The device's name is
+// composed by go-hamapping, so the entity's must not carry it again.
+func TestEntityNameShapes(t *testing.T) {
+	yes, no := true, false
+	st := state("switch.a", "on", map[string]any{"friendly_name": "Küche Kaffee"})
+	dev := adapt.OwnDevice("switch.a", "Küche")
+	for name, c := range map[string]struct {
+		reg  *ha.EntityEntry
+		want string
+	}{
+		"2026.11: own name":                 {&ha.EntityEntry{DeviceID: "d", OriginalName: "Kaffee"}, "Kaffee"},
+		"2026.11: main feature":             {&ha.EntityEntry{DeviceID: "d"}, ""},
+		"2026.11: no device, original_name": {&ha.EntityEntry{OriginalName: "Kaffee"}, "Kaffee"},
+		"2026.11: no device, no name":       {&ha.EntityEntry{}, "Küche Kaffee"},
+		"older: has_entity_name":            {&ha.EntityEntry{DeviceID: "d", HasEntityName: &yes, OriginalName: "Kaffee"}, "Kaffee"},
+		"older: main feature":               {&ha.EntityEntry{DeviceID: "d", HasEntityName: &yes}, ""},
+		"older: without has_entity_name":    {&ha.EntityEntry{DeviceID: "d", HasEntityName: &no, OriginalName: "Küche Kaffeemaschine"}, "Küche Kaffee"},
+	} {
+		if got := adapt.Entity(adapt.Input{EntityID: "switch.a", State: st, Device: dev, Registry: c.reg}).Description.Name.Default; got != c.want {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+	}
+}
+
+// TestEntityNameFixture: against the fixtures, which mirror 2026.11.3, an
+// entity of a device takes its own name, not the friendly_name that
+// already carries the device's; the main feature's is empty; a camera
+// without a device and without an original_name keeps its friendly_name.
+func TestEntityNameFixture(t *testing.T) {
+	var regs struct{ Result []ha.EntityEntry }
+	var states struct{ Result []ha.State }
+	for file, v := range map[string]any{"entity_registry_list.json": &regs, "get_states.json": &states} {
+		b, err := os.ReadFile(filepath.Join("..", "..", "testdata", "ha", file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(b, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	name := func(id string) string {
+		in := adapt.Input{EntityID: id, Device: adapt.OwnDevice(id, "x")}
+		for i := range regs.Result {
+			if regs.Result[i].EntityID == id {
+				in.Registry = &regs.Result[i]
+			}
+		}
+		for i := range states.Result {
+			if states.Result[i].EntityID == id {
+				in.State = &states.Result[i]
+			}
+		}
+		if in.Registry == nil || in.State == nil {
+			t.Fatalf("%s not in the fixtures", id)
+		}
+		return adapt.Entity(in).Description.Name.Default
+	}
+	for id, want := range map[string]string{
+		"sensor.living_temperature": "Temperature",
+		"light.kitchen":             "",
+		"camera.front_door":         "Front door",
+	} {
+		if got := name(id); got != want {
+			t.Errorf("%s: %q, want %q", id, got, want)
 		}
 	}
 }

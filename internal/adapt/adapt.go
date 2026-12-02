@@ -156,23 +156,35 @@ func Entity(in Input) *model.Basic {
 }
 
 // entityName is the entity's own name: the user's registry name, else the
-// integration's name for an entity with has_entity_name (empty for the
-// device's main feature, which go-hamapping names after the device), else
-// the friendly_name (helpers/entity_registry.py:369-403, helpers/entity.py
-// :1173). It is cleaned, as Device's text; a registry name that cleans to
-// "" falls through to the others (HR-P2-data-94).
+// registry's original_name, which the list states without the device's
+// name (helpers/entity_registry.py:398-402, :421 at 2026.11.3); for an
+// entry with a device an empty one is the device's main feature, which
+// go-hamapping names after the device. Without a registry entry, and for
+// an entry with neither a device nor an original_name, it is the
+// friendly_name (helpers/entity.py:1189-1209), so the label never ends
+// empty without a device to name it (decision L1b-2). Where the list
+// still carries has_entity_name (Home Assistant before 2026.11) the rule
+// of those versions holds: original_name with it, friendly_name without.
+// It is cleaned, as Device's text; a registry name that cleans to ""
+// falls through to the others (HR-P2-data-94).
 func entityName(reg *ha.EntityEntry, attrs map[string]any) string {
-	if reg != nil {
-		if n := text.Clean(reg.Name); n != "" {
-			return n
+	friendly := text.Clean(str(attrs["friendly_name"]))
+	if reg == nil {
+		return friendly
+	}
+	if n := text.Clean(reg.Name); n != "" {
+		return n
+	}
+	if reg.HasEntityName != nil {
+		if *reg.HasEntityName {
+			return text.Clean(reg.OriginalName)
 		}
+		return friendly
 	}
-	switch {
-	case reg != nil && reg.HasEntityName:
-		return text.Clean(reg.OriginalName)
-	default:
-		return text.Clean(str(attrs["friendly_name"]))
+	if n := text.Clean(reg.OriginalName); n != "" || reg.DeviceID != "" {
+		return n
 	}
+	return friendly
 }
 
 // description is the Description.Extra of an entity: the keys the rows'

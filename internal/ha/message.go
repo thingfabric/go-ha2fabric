@@ -250,19 +250,23 @@ type EntityEntry struct {
 	// ID is the registry entry's id (helpers/entity_registry.py:286-288, a
 	// random uuid hex). A rename of the entity id keeps it: the update
 	// evolves the entry with the new entity_id only (:2051-2061, :2104).
-	ID             string                    `json:"id"`
-	EntityID       string                    `json:"entity_id"`
-	UniqueID       string                    `json:"unique_id"`
-	Platform       string                    `json:"platform"`
-	DeviceID       string                    `json:"device_id"`
-	AreaID         string                    `json:"area_id"`
-	DisabledBy     string                    `json:"disabled_by"`
-	HiddenBy       string                    `json:"hidden_by"`
-	EntityCategory string                    `json:"entity_category"`
-	HasEntityName  bool                      `json:"has_entity_name"`
-	Name           string                    `json:"name"`
-	OriginalName   string                    `json:"original_name"`
-	Options        map[string]map[string]any `json:"options"`
+	ID             string `json:"id"`
+	EntityID       string `json:"entity_id"`
+	UniqueID       string `json:"unique_id"`
+	Platform       string `json:"platform"`
+	DeviceID       string `json:"device_id"`
+	AreaID         string `json:"area_id"`
+	DisabledBy     string `json:"disabled_by"`
+	HiddenBy       string `json:"hidden_by"`
+	EntityCategory string `json:"entity_category"`
+	// HasEntityName is the entry's has_entity_name where the list carries
+	// it, nil where it does not: Home Assistant 2026.11 dropped the key
+	// from the list (helpers/entity_registry.py:393-425 at 2026.11.3).
+	// OriginalName is the name without the device's (:398-402, :421).
+	HasEntityName *bool                     `json:"has_entity_name"`
+	Name          string                    `json:"name"`
+	OriginalName  string                    `json:"original_name"`
+	Options       map[string]map[string]any `json:"options"`
 	// Labels are the entry's label ids (helpers/entity_registry.py:289,
 	// :416 in as_partial_dict).
 	Labels []string `json:"labels"`

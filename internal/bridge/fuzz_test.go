@@ -76,7 +76,7 @@ func FuzzPlanBuild(f *testing.F) {
 		_ = json.Unmarshal(attrs, &a)
 		snap := &ha.Snapshot{
 			States:   []ha.State{{EntityID: id, State: state, Attributes: a}},
-			Entities: []ha.EntityEntry{{ID: "reg1", EntityID: id, DeviceID: "d1", HasEntityName: true, OriginalName: dev}},
+			Entities: []ha.EntityEntry{{ID: "reg1", EntityID: id, DeviceID: "d1", OriginalName: dev}},
 			Devices:  []ha.DeviceEntry{{ID: "d1", Name: dev, Manufacturer: vendor, SerialNumber: serial}},
 		}
 		in := plan.Input{Rule: expose.Rule{Include: []string{"*"}}, Cameras: true, Ports: camera.DryPorts}

@@ -132,3 +132,26 @@ func TestTupleUnmarshal(t *testing.T) {
 		t.Fatalf("device %+v", d)
 	}
 }
+
+// TestEntityEntryHasEntityName (decision L1b-1): the key's absence, as in
+// Home Assistant 2026.11's list, is told apart from false.
+func TestEntityEntryHasEntityName(t *testing.T) {
+	for frame, want := range map[string]string{
+		`{"entity_id":"a.b"}`:                         "absent",
+		`{"entity_id":"a.b","has_entity_name":null}`:  "absent",
+		`{"entity_id":"a.b","has_entity_name":true}`:  "true",
+		`{"entity_id":"a.b","has_entity_name":false}`: "false",
+	} {
+		var e EntityEntry
+		if err := json.Unmarshal([]byte(frame), &e); err != nil {
+			t.Fatal(err)
+		}
+		got := "absent"
+		if e.HasEntityName != nil {
+			got = map[bool]string{true: "true", false: "false"}[*e.HasEntityName]
+		}
+		if got != want {
+			t.Errorf("%s: %s, want %s", frame, got, want)
+		}
+	}
+}
