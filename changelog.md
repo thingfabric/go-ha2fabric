@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-02
+
+The lift wave after the library reviews: go-hamapping `v0.11.1`, go-hamqtt
+`v0.42.0`, go-ha-catalog `v0.5.0`, go-fabric `v0.31.0` and go-fabric-ui
+`v0.16.1`, the Home Assistant reference `home-assistant/core` 2026.11.3 with
+the entity names Home Assistant 2026.11 needs, and the fixes of the
+project's own review. The store's schema is unchanged since 0.7.0 (go-fabric
+`v0.26.0` to `v0.31.0` add no migration). The add-on is built for amd64 and
+aarch64 only (see Removed).
+
 ### Added
 
 - The licence and notice texts of everything linked into the daemon —
