@@ -615,7 +615,7 @@ func (s *session) unsubscribeLate(ctx context.Context, id int64, ch chan Message
 
 // subscribe is subscribe_events for one event type
 // (websocket_api/commands.py:185-224 at 2026.11.3; an event outside
-// SUBSCRIBE_ALLOWLIST needs an administrator, :194).
+// SUBSCRIBE_ALLOWLIST needs an administrator, :199-205).
 func (c *Client) subscribe(ctx context.Context, s *session, eventType string) error {
 	sctx, cancel := context.WithTimeout(ctx, c.opts.CallTimeout)
 	defer cancel()

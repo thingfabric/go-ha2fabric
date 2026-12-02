@@ -161,8 +161,9 @@ func Entity(in Input) *model.Basic {
 // entry with a device an empty one is the device's main feature, which
 // go-hamapping names after the device. Without a registry entry, and for
 // an entry with neither a device nor an original_name, it is the
-// friendly_name (helpers/entity.py:1189-1209), so the label never ends
-// empty without a device to name it (decision L1b-2). Where the list
+// friendly_name (helpers/entity.py:1189-1209), so the description's name
+// is never empty without a device to stand for it (decision L1b-2; the
+// node label is the own device's friendly_name either way). Where the list
 // still carries has_entity_name (Home Assistant before 2026.11) the rule
 // of those versions holds: original_name with it, friendly_name without.
 // It is cleaned, as Device's text; a registry name that cleans to ""

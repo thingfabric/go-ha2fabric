@@ -269,7 +269,7 @@ func (s *Server) cameraCommand(ctx context.Context, c *conn, id int64, typ strin
 // the type its bytes name. It differs from core where no test looks
 // (HR-P4-test-68): core looks the entity up before the authentication
 // and answers 401 for an unknown entity of a request without a header
-// (:784-787), where the fake answers 403 — the client always sends the
+// (:337-340), where the fake answers 403 — the client always sends the
 // header.
 func (s *Server) cameraProxy(w http.ResponseWriter, r *http.Request) {
 	entity := r.PathValue("entity_id")

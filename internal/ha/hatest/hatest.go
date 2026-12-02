@@ -355,7 +355,7 @@ func clone[T any](v T) T {
 }
 
 // fire sends an event to every connection subscribed to its type
-// (websocket_api/messages.py:107-109, core.py Event._as_dict :1397-1412 at
+// (websocket_api/messages.py:107-109, core.py Event._as_dict :1459-1474 at
 // 2026.11.3).
 func (s *Server) fire(eventType string, data any) {
 	ev := map[string]any{

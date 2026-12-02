@@ -249,7 +249,7 @@ type Label struct {
 type EntityEntry struct {
 	// ID is the registry entry's id (helpers/entity_registry.py:286-288, a
 	// random uuid hex). A rename of the entity id keeps it: the update
-	// evolves the entry with the new entity_id only (:2051-2061, :2104).
+	// evolves the entry with the new entity_id only (:2134-2144, :2194).
 	ID             string `json:"id"`
 	EntityID       string `json:"entity_id"`
 	UniqueID       string `json:"unique_id"`
@@ -283,7 +283,7 @@ func Domain(entityID string) string {
 
 // DeviceEntry is one entry of config/device_registry/list: DeviceEntry
 // .dict_repr (homeassistant/helpers/device_registry.py:750-790 at
-// 2026.11.3); a child device's entry (:739-755) carries no manufacturer,
+// 2026.11.3); a child device's entry (:891-910) carries no manufacturer,
 // model or versions.
 type DeviceEntry struct {
 	ID               string `json:"id"`
@@ -302,13 +302,13 @@ type DeviceEntry struct {
 	// Identifiers and Connections are the registry's (domain, value) and
 	// (type, value) pairs. The registry declares both as tuple[str, str]
 	// but validates neither element's type (helpers/device_registry.py:574,
-	// :678: attr.ib(converter=set) without a type validator; :373-383
+	// :678: attr.ib(converter=set) without a type validator; :536-544
 	// checks only a mac's format), so an integration's int reaches the
 	// wire as a JSON number: Tuple decodes it as its decimal text.
 	Identifiers []Tuple `json:"identifiers"`
 	Connections []Tuple `json:"connections"`
 	// Labels are the device's label ids (helpers/device_registry.py:575,
-	// :616 in dict_repr).
+	// :777 in dict_repr).
 	Labels []string `json:"labels"`
 }
 

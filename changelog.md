@@ -163,11 +163,14 @@ All notable changes to this project are documented here. The format follows
 
 - **Entity names against Home Assistant 2026.11**, whose entity registry
   list no longer carries `has_entity_name`: an entity of a device is
-  named by its own name instead of the friendly name, so the device's
-  name is no longer doubled, and a device's main feature is named after
-  the device again; an entity without a device and without a name of its
-  own keeps its friendly name. Older Home Assistant versions keep their
-  names.
+  named by its own name again instead of Home Assistant's friendly name,
+  so it is labelled "Device (Entity)" as before, and a ModeSelect's
+  description loses the device prefix. On the first sync after Home
+  Assistant moves to 2026.11 the devices whose label changes are replaced
+  once (endpoint numbers are kept, nothing is commissioned again); this
+  also covers entities Home Assistant's own migration renamed by dropping
+  the device prefix from a user-set name. Older Home Assistant versions
+  keep their names.
 - An event entity (a remote, a doorbell) whose timestamp moved while Home
   Assistant was away no longer fires a late press after the reconnect:
   the outage reaches each served entity as Home Assistant's `unavailable`

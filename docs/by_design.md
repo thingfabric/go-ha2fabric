@@ -102,7 +102,8 @@ entity id, each cut to 32 bytes (`matter/behaviors/basic-information-server.ts:4
 go-ha2fabric takes the registry name, else the registry's
 `original_name`, which the list states without the device name
 (`homeassistant/helpers/entity_registry.py:398-402, :421` at 2026.11.3;
-empty for the device's main feature), else `friendly_name`
+empty for the device's main feature), else — without a registry entry,
+or without a device and an `original_name` — `friendly_name`
 (`internal/adapt` `entityName`), the web UI's rename over all of them, and
 go-hamapping composes it with the device name (`device.ComposeNodeLabel`).
 Where the list still carries `has_entity_name` (Home Assistant before
@@ -114,9 +115,15 @@ Where the list still carries `has_entity_name` (Home Assistant before
 A registered entity without a device and with a null `original_name` has
 no own name in Home Assistant: `RegistryEntry.entity_name` is then ""
 (`homeassistant/helpers/entity_registry.py:329-336` at 2026.11.3).
-go-ha2fabric takes its `friendly_name` instead (decision L1b-2), because
-without a device there is no device name to compose with and the label
-would end empty.
+go-ha2fabric takes its `friendly_name` instead (decision L1b-2), so the
+entity's own name is never empty where no device stands for it. The node
+label does not change by it: such an entity is grouped under a device of
+its own named by its `friendly_name`, which go-hamapping takes for an
+empty name. What changes is the name the description carries (a
+ModeSelect's description among it), and with it the device's
+signature once. The case is rare: Home Assistant states a
+`friendly_name` only for an entity with a name
+(`homeassistant/helpers/entity.py:1208-1209` at 2026.11.3).
 
 ## Composition
 
