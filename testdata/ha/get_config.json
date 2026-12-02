@@ -1,5 +1,5 @@
 {
- "_mirrors": "homeassistant/components/websocket_api/commands.py:658-666 (get_config) and homeassistant/core_config.py:685-717, homeassistant/util/unit_system.py:213-224 @2026.10.3",
+ "_mirrors": "homeassistant/components/websocket_api/commands.py:707-715 (get_config) and homeassistant/core_config.py:687-719, homeassistant/util/unit_system.py:214-225 @2026.11.3",
  "result": {
   "allowlist_external_dirs": [],
   "allowlist_external_urls": [],
@@ -33,7 +33,7 @@
    "volume": "L",
    "wind_speed": "m/s"
   },
-  "version": "2026.10.3",
+  "version": "2026.11.3",
   "whitelist_external_dirs": []
  }
 }

@@ -151,7 +151,7 @@ caveats "not mapped in H1".
 - [ ] **AC FanMode Off**: the air conditioner's FanMode Off write sends
   `set_fan_mode off`, which Home Assistant refuses unless `off` is in
   `fan_modes` (`climate/__init__.py:470-488`, the call with
-  `self.fan_modes` `:511`, at 2026.10.3); the
+  `self.fan_modes` `:511`, at 2026.11.3); the
   `air_conditioner` row should gate the Off write on `fan_modes`
   containing `off` or map it to `turn_off`. Owner: go-hamapping.
 - [~] **Swing modes**: no Matter counterpart in go-fabric's kit; stays a
@@ -180,7 +180,7 @@ Owner: go-hamapping.
   decision 2026-10-31). Home Assistant keeps a per-lock default code in
   the entity registry's lock options and inserts it when a `lock`,
   `unlock` or `open` call carries none (`lock/__init__.py:113-133,
-  280-295` at 2026.10.3); the daemon's calls carry none
+  280-295` at 2026.11.3); the daemon's calls carry none
   (the `lock` entry of `payloads` in `internal/adapt/command.go`), so the operator sets the code
   in Home Assistant. `docs/operations.md` §Locks with a code says where.
   A code never passes through this daemon, its logs or its selection
@@ -240,7 +240,7 @@ only for a convenience default. The facts:
 - The Camera device type makes CameraAvStreamManagement (VDO, ADO, SNP)
   and WebRtcTransportProvider mandatory (`device/camera_gen.go:34-45` at
   go-fabric v0.27.0).
-- Home Assistant at 2026.10.3 offers `camera/webrtc/offer`,
+- Home Assistant at 2026.11.3 offers `camera/webrtc/offer`,
   `camera/webrtc/candidate`, `camera/webrtc/get_client_config`
   (`homeassistant/components/camera/webrtc.py:254, 335, 308`); the
   answer and candidates arrive as subscription messages (`:40-97`).
@@ -265,7 +265,7 @@ on the go-fabric lines):
   declaration is possible.
 - H264 is the mandatory codec (`CameraAVStreamManagement.xml:173-185`,
   data model 1.7); Home Assistant's go2rtc provider produces it
-  (`homeassistant/components/go2rtc/__init__.py:414`).
+  (`homeassistant/components/go2rtc/__init__.py:431`).
 - **Blocker:** go-fabric has no facade route for the camera to invoke
   `Answer`, `IceCandidates` and `End` on the controller's
   WebRtcTransportRequestor. At go-fabric v0.15.4,
@@ -346,7 +346,7 @@ Owner decision of 2026-11-08 (go-hamapping brief C2).
   `automation/plug`; go-ha2fabric 0.5.6). On calls `script.turn_on`,
   `scene.turn_on` or `automation.trigger` (`script/services.yaml:4-8`,
   `scene/services.yaml:3-14`, `automation/services.yaml:22-30` at
-  2026.10.3); `automation` joins `script` and `scene`, which leave "Not planned".
+  2026.11.3); `automation` joins `script` and `scene`, which leave "Not planned".
   Parity with matter-hub as go-hamapping's `docs/by_design.md` cites it
   (`legacy/script/index.ts:8-14`, `legacy/scene/index.ts:9-19`,
   `legacy/automation/index.ts:8-14` at `664575a`).
@@ -379,5 +379,5 @@ Owner decision of 2026-11-08 (go-hamapping brief C2).
 - go-fabric: `device/*_gen.go`, `cluster/camera/doc.go`,
   `cluster/measurement/`, `cluster/energy/`, `CHANGELOG.md:148-176`
   (milestone 6).
-- Home Assistant `home-assistant/core` at tag 2026.10.3, read with
+- Home Assistant `home-assistant/core` at tag 2026.11.3, read with
   `git show`, never run.

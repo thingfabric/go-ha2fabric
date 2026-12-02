@@ -26,7 +26,7 @@ const SubscriptionBuffer = 64
 
 // Subscription is a command that answers its result and then pushes
 // events on the same id, such as camera/webrtc/offer (camera/webrtc.py:
-// 276-292 at 2026.10.3: the result, then event_message(msg["id"], ...)).
+// 276-292 at 2026.11.3: the result, then event_message(msg["id"], ...)).
 // Its events end when it is unsubscribed or the connection drops; a
 // reconnect does not renew it.
 type Subscription struct {
@@ -45,7 +45,7 @@ type Subscription struct {
 func (sub *Subscription) ID() int64 { return sub.id }
 
 // Events yields the inner "event" object of each event of the
-// subscription (websocket_api/messages.py:107-109 at 2026.10.3). It is
+// subscription (websocket_api/messages.py:107-109 at 2026.11.3). It is
 // closed when the subscription ends; [Subscription.Err] then says why.
 func (sub *Subscription) Events() <-chan json.RawMessage { return sub.ch }
 
@@ -132,8 +132,8 @@ func (c *Client) Subscribe(ctx context.Context, msgType string, payload map[stri
 // Unsubscribe ends the subscription: its channel is closed and Home
 // Assistant is sent unsubscribe_events with the subscription's id, which
 // runs the command's teardown — for camera/webrtc/offer the provider's
-// session close (websocket_api/commands.py:246-263, camera/webrtc.py:
-// 276-278, camera/__init__.py:730-733 at 2026.10.3). On a connection that
+// session close (websocket_api/commands.py:295-312, camera/webrtc.py:
+// 276-278, camera/__init__.py:730-733 at 2026.11.3). On a connection that
 // already dropped there is nothing to send: Home Assistant ran every
 // teardown when it closed (websocket_api/connection.py:258-268).
 func (sub *Subscription) Unsubscribe(ctx context.Context) error {

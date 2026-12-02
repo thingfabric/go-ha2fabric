@@ -222,7 +222,7 @@ func cmd(id, method, payload string) model.Command {
 
 func TestService(t *testing.T) {
 	climate := state("climate.a", "heat_cool", map[string]any{"target_temp_low": 19.0, "target_temp_high": 24.0})
-	// water_heater/const.py:61-67: TARGET_TEMPERATURE 1, OPERATION_MODE 2,
+	// water_heater/const.py:65-71: TARGET_TEMPERATURE 1, OPERATION_MODE 2,
 	// ON_OFF 8.
 	heater := state("water_heater.a", "eco", map[string]any{"supported_features": 11.0, "operation_list": []any{"off", "eco", "performance"}})
 	heaterNoOnOff := state("water_heater.a", "off", map[string]any{"supported_features": 3.0, "operation_list": []any{"off", "eco"}})
@@ -230,7 +230,7 @@ func TestService(t *testing.T) {
 	heaterBounds := state("water_heater.a", "eco", map[string]any{"supported_features": 11.0, "min_temp": 43.5, "max_temp": 60.0})
 	heaterMax := state("water_heater.a", "eco", map[string]any{"supported_features": 11.0, "max_temp": 60.0})
 	muted := state("media_player.a", "on", map[string]any{"is_volume_muted": true})
-	// vacuum/const.py:53-69: STOP 8, RETURN_HOME 16, STATE 4096, START 8192.
+	// vacuum/const.py:55-71: STOP 8, RETURN_HOME 16, STATE 4096, START 8192.
 	vacuumHome := state("vacuum.a", "cleaning", map[string]any{"supported_features": 12316.0})
 	vacuumStop := state("vacuum.a", "cleaning", map[string]any{"supported_features": 12296.0})
 	vacuumBare := state("vacuum.a", "cleaning", map[string]any{"supported_features": 12288.0})

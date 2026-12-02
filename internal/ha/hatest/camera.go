@@ -52,22 +52,22 @@ type camera struct {
 }
 
 // SessionEvent is the session event camera/webrtc/offer pushes first
-// (camera/webrtc.py:56-60, 292 at 2026.10.3).
+// (camera/webrtc.py:56-60, 292 at 2026.11.3).
 func SessionEvent(id string) map[string]any {
 	return map[string]any{"type": "session", "session_id": id}
 }
 
-// AnswerEvent is the answer event (camera/webrtc.py:63-67 at 2026.10.3).
+// AnswerEvent is the answer event (camera/webrtc.py:63-67 at 2026.11.3).
 func AnswerEvent(sdp string) map[string]any { return map[string]any{"type": "answer", "answer": sdp} }
 
 // CandidateEvent is a candidate event (camera/webrtc.py:70-82 at
-// 2026.10.3; the keys are webrtc-models 0.3.0's aliases,
+// 2026.11.3; the keys are webrtc-models 0.3.0's aliases,
 // webrtc_models/__init__.py:76-85).
 func CandidateEvent(candidate, mid string, index int) map[string]any {
 	return map[string]any{"type": "candidate", "candidate": map[string]any{"candidate": candidate, "sdpMid": mid, "sdpMLineIndex": index}}
 }
 
-// ErrorEvent is an error event (camera/webrtc.py:85-90 at 2026.10.3).
+// ErrorEvent is an error event (camera/webrtc.py:85-90 at 2026.11.3).
 func ErrorEvent(code, message string) map[string]any {
 	return map[string]any{"type": "error", "code": code, "message": message}
 }
@@ -98,7 +98,7 @@ func (s *Server) SetImage(entityID string, jpeg []byte) {
 }
 
 // SetCameraOff makes the camera proxy answer 503 for an entity, as for a
-// camera that is off (camera/__init__.py:806-808 at 2026.10.3).
+// camera that is off (camera/__init__.py:359-361 at 2026.11.3).
 func (s *Server) SetCameraOff(entityID string, off bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -111,7 +111,7 @@ func (s *Server) SetCameraOff(entityID string, off bool) {
 // SetWebRTC says whether a camera supports WebRTC (its
 // frontend_stream_types hold web_rtc); every camera does until set. One
 // without it has its offers and candidates refused, as core's
-// require_webrtc_support does (camera/webrtc.py:213-248 at 2026.10.3).
+// require_webrtc_support does (camera/webrtc.py:213-248 at 2026.11.3).
 func (s *Server) SetWebRTC(entityID string, supported bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -123,8 +123,8 @@ func (s *Server) SetWebRTC(entityID string, supported bool) {
 
 // cameraRefusal is core's refusal of a WebRTC command for entity, or nil
 // (camera/webrtc.py:213-248 require_webrtc_support, camera/helper.py:14-26
-// get_camera_from_entity_id, websocket_api/connection.py:303-305 the
-// HomeAssistantError's code, at 2026.10.3): an unknown camera and one
+// get_camera_from_entity_id, websocket_api/connection.py:384-386 the
+// HomeAssistantError's code, at 2026.11.3): an unknown camera and one
 // that is off are home_assistant_error, one without WebRTC failCode.
 func (s *Server) cameraRefusal(entity, failCode string) map[string]any {
 	s.mu.Lock()
@@ -189,7 +189,7 @@ func (s *Server) PushOfferEvent(o Offer, ev map[string]any) {
 }
 
 // cameraCommand answers the camera commands and unsubscribe_events
-// (websocket_api/commands.py:246-263 at 2026.10.3: a known subscription's
+// (websocket_api/commands.py:295-312 at 2026.11.3: a known subscription's
 // result, else not_found).
 func (s *Server) cameraCommand(ctx context.Context, c *conn, id int64, typ string, cmd map[string]any) {
 	switch typ {
@@ -221,7 +221,7 @@ func (s *Server) cameraCommand(ctx context.Context, c *conn, id int64, typ strin
 		// The schema runs first: a candidate that is not an
 		// RTCIceCandidateInit (its "candidate" string is required) is
 		// invalid_format (camera/webrtc.py:325-339,
-		// websocket_api/connection.py:296-298 at 2026.10.3).
+		// websocket_api/connection.py:377-379 at 2026.11.3).
 		if _, ok := cd.Candidate["candidate"].(string); !ok {
 			c.send(ctx, map[string]any{"id": id, "type": "result", "success": false, "error": map[string]any{"code": "invalid_format", "message": "candidate is not an RTCIceCandidateInit"}})
 			return
@@ -264,7 +264,7 @@ func (s *Server) cameraCommand(ctx context.Context, c *conn, id int64, typ strin
 }
 
 // cameraProxy is GET /api/camera_proxy/{entity_id} (camera/__init__.py:
-// 782-838 at 2026.10.3): 401 for a wrong Authorization header, 403
+// 335-391 at 2026.11.3): 401 for a wrong Authorization header, 403
 // without one, 503 for a camera that is off, the image otherwise, with
 // the type its bytes name. It differs from core where no test looks
 // (HR-P4-test-68): core looks the entity up before the authentication

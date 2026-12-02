@@ -137,7 +137,7 @@ func TestClientReadsTheRegistries(t *testing.T) {
 		t.Fatalf("states %v", err)
 	}
 	cfg, err := c.GetConfig(ctx)
-	if err != nil || cfg.TemperatureUnit() != "°C" || cfg.Version != "2026.10.3" {
+	if err != nil || cfg.TemperatureUnit() != "°C" || cfg.Version != "2026.11.3" {
 		t.Fatalf("config %+v %v", cfg, err)
 	}
 	ex, err := c.ListExposed(ctx)

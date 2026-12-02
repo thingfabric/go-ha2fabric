@@ -23,7 +23,7 @@ import (
 
 // attrsWith is an entity's current attributes in the fake with changes:
 // a state_changed carries the whole attribute set, as Home Assistant's
-// does (core.py State._as_dict at 2026.10.3).
+// does (core.py State._as_dict at 2026.11.3).
 func (e *env) attrsWith(entityID string, changes map[string]any) map[string]any {
 	e.t.Helper()
 	st := e.ha.State(entityID)

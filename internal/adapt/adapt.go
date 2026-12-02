@@ -13,7 +13,7 @@
 // WebSocket entity names a few of these differently (hvac_modes,
 // hs_color, min_color_temp_kelvin); the adapter states them under the
 // catalog's names. Every such key is in this file, with the Home
-// Assistant core line it reads (tag 2026.10.3) and the row that reads it.
+// Assistant core line it reads (tag 2026.11.3) and the row that reads it.
 package adapt
 
 import (
@@ -40,7 +40,7 @@ const (
 // Device is the model.Device of a registry device: name (the user's
 // name over the integration's), manufacturer, model, versions, serial,
 // configuration URL, area and identifiers
-// (helpers/device_registry.py:589-629 at 2026.10.3). Its first identifier
+// (helpers/device_registry.py:750-790 at 2026.11.3). Its first identifier
 // is the registry id, so its UID survives a rename. Its free text is
 // cleaned (text.Clean): a controller shows it as it is (HR-P2-data-31).
 func Device(d *ha.DeviceEntry, areas map[string]string) *model.Device {
@@ -111,7 +111,7 @@ type Input struct {
 // device_class, unit or supported_features (helpers/entity_registry.py:
 // 369-403 as_partial_dict); the state's attributes do, the registry's
 // device_class already over the integration's (helpers/entity.py:
-// 1131-1176), so the adapter reads them there.
+// 1167-1212), so the adapter reads them there.
 func Entity(in Input) *model.Basic {
 	domain := ha.Domain(in.EntityID)
 	attrs := map[string]any{}
@@ -180,7 +180,7 @@ func entityName(reg *ha.EntityEntry, attrs map[string]any) string {
 func description(domain string, attrs map[string]any) map[string]any {
 	ex := map[string]any{}
 	if v, ok := toInt(attrs["supported_features"]); ok {
-		// helpers/entity.py:1176; go-hamapping decodes the mask with
+		// helpers/entity.py:1212; go-hamapping decodes the mask with
 		// go-ha-catalog data/features.json (binding.go features at v0.11.1).
 		ex["supported_features"] = v
 	}
@@ -193,15 +193,15 @@ func description(domain string, attrs map[string]any) map[string]any {
 			ex["supported_color_modes"] = m
 		}
 		// The WebSocket light states its colour temperature in kelvin
-		// (light/const.py:115 color_temp_kelvin); the state's color_temp
+		// (light/const.py:116 color_temp_kelvin); the state's color_temp
 		// carries it (State below).
 		ex["color_temp_kelvin"] = true
 		copyNum(ex, "min_kelvin", attrs, "min_color_temp_kelvin")
 		copyNum(ex, "max_kelvin", attrs, "max_color_temp_kelvin")
-		// light/const.py:151 VALID_BRIGHTNESS: brightness is 0 to 255.
+		// light/const.py:152 VALID_BRIGHTNESS: brightness is 0 to 255.
 		ex["brightness_scale"] = 255
 	case "climate":
-		// climate/const.py:114-136 (fan_modes, preset_modes, max_temp,
+		// climate/const.py:119-141 (fan_modes, preset_modes, max_temp,
 		// min_temp, hvac_modes, swing_modes). Rows climate/*:
 		// extra.modes, extra.min_temp, extra.max_temp, and the presence
 		// of fan_modes, preset_modes, swing_modes.
@@ -237,7 +237,7 @@ func description(domain string, attrs map[string]any) map[string]any {
 // State is the model.State of a state object: Value the state string,
 // Extra its attributes with the state keys the rows read under the
 // catalog's names (a light's color_temp and color), Available false for
-// unavailable only (homeassistant/const.py:313 at 2026.10.3). An unknown
+// unavailable only (homeassistant/const.py:313 at 2026.11.3). An unknown
 // state (:303) stays available with the Value "unknown", which
 // go-hamapping serves as no value (HM-P1-consumer-12).
 func State(st *ha.State) model.State {
@@ -251,7 +251,7 @@ func State(st *ha.State) model.State {
 	if ha.Domain(st.EntityID) == "light" {
 		// Rows light/*: state.color_temp (kelvin, extra.color_temp_kelvin
 		// true), state.color.h/.s from hs_color, state.color.x/.y from
-		// xy_color (light/__init__.py:609-660, light/const.py:110-115).
+		// xy_color (light/__init__.py:609-660, light/const.py:111-116).
 		delete(ex, "color_temp")
 		if k, ok := toFloat(ex["color_temp_kelvin"]); ok {
 			ex["color_temp"] = k

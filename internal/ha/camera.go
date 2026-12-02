@@ -16,7 +16,7 @@ import (
 )
 
 // WebRTC event types of camera/webrtc/offer: the lowercased class name
-// after "WebRTC" (camera/webrtc.py:40-53, 56-90 at 2026.10.3).
+// after "WebRTC" (camera/webrtc.py:40-53, 56-90 at 2026.11.3).
 const (
 	WebRTCSession   = "session"
 	WebRTCAnswer    = "answer"
@@ -25,7 +25,7 @@ const (
 )
 
 // WebRTCEvent is one event of camera/webrtc/offer (camera/webrtc.py:
-// 56-90 at 2026.10.3): "session" with session_id, "answer" with the SDP
+// 56-90 at 2026.11.3): "session" with session_id, "answer" with the SDP
 // answer, "candidate" with an ICE candidate, "error" with code and
 // message.
 type WebRTCEvent struct {
@@ -39,7 +39,7 @@ type WebRTCEvent struct {
 
 // ICECandidate is webrtc-models' RTCIceCandidateInit as Home Assistant
 // sends and parses it (webrtc_models/__init__.py:76-85 at 0.3.0, pinned
-// by requirements.txt at 2026.10.3; the aliases are the JSON keys,
+// by requirements.txt at 2026.11.3; the aliases are the JSON keys,
 // default values omitted, :23-25). An empty Candidate is the
 // end-of-candidates indication (:89-92).
 type ICECandidate struct {
@@ -51,14 +51,14 @@ type ICECandidate struct {
 // WebRTCOffer is camera/webrtc/offer: the client's SDP offer for the
 // camera; the subscription's events carry Home Assistant's session id,
 // the answer and the camera's candidates (camera/webrtc.py:252-303 at
-// 2026.10.3). Unsubscribing closes the session.
+// 2026.11.3). Unsubscribing closes the session.
 func (c *Client) WebRTCOffer(ctx context.Context, entityID, offer string) (*Subscription, error) {
 	return c.Subscribe(ctx, "camera/webrtc/offer", map[string]any{"entity_id": entityID, "offer": offer})
 }
 
 // WebRTCCandidate is camera/webrtc/candidate: one ICE candidate of the
 // client for the session Home Assistant named in its session event
-// (camera/webrtc.py:333-348 at 2026.10.3).
+// (camera/webrtc.py:333-348 at 2026.11.3).
 func (c *Client) WebRTCCandidate(ctx context.Context, entityID, sessionID string, candidate ICECandidate) error {
 	return c.Call(ctx, map[string]any{
 		"type": "camera/webrtc/candidate", "entity_id": entityID,
@@ -70,10 +70,10 @@ func (c *Client) WebRTCCandidate(ctx context.Context, entityID, sessionID string
 var (
 	// ErrUnauthorized is the camera proxy's 401 (a token Home Assistant
 	// refused) or 403 (no Authorization header reached it)
-	// (camera/__init__.py:794-804 at 2026.10.3).
+	// (camera/__init__.py:347-357 at 2026.11.3).
 	ErrUnauthorized = errors.New("ha: the camera proxy refused the token")
 	// ErrCameraOff is the camera proxy's 503: the camera is off
-	// (camera/__init__.py:806-808 at 2026.10.3).
+	// (camera/__init__.py:359-361 at 2026.11.3).
 	ErrCameraOff = errors.New("ha: the camera is off")
 	// ErrImageTooLarge is an image over the client's ImageLimit.
 	ErrImageTooLarge = errors.New("ha: the camera image exceeds the limit")
@@ -131,10 +131,10 @@ func HTTPBase(wsURL string) (string, error) {
 }
 
 // Image is the camera proxy's still (GET /api/camera_proxy/<entity_id>,
-// camera/__init__.py:817-838 at 2026.10.3) with the access token as a
-// Bearer header (http/auth.py:226-230, 250). width and height go as query
+// camera/__init__.py:370-391 at 2026.11.3) with the access token as a
+// Bearer header (http/auth.py:225-229, 249). width and height go as query
 // parameters when above 0 (:826-827); with both, Home Assistant scales a
-// JPEG down by a supported factor, never up (camera/__init__.py:169-178,
+// JPEG down by a supported factor, never up (camera/__init__.py:202-211,
 // camera/img_util.py:18-36).
 // The token goes in the header only; no error carries it.
 func (c *Client) Image(ctx context.Context, entityID string, width, height int) (data []byte, contentType string, err error) {

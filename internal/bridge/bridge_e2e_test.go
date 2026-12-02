@@ -203,7 +203,7 @@ func (e *env) reachable(ep uint16) bool {
 
 func TestEndToEnd(t *testing.T) {
 	// The battery is a diagnostic entity Assist does not get by default
-	// (exposed_entities.py:304-312 at 2026.10.3); the include list adds it.
+	// (exposed_entities.py:329-337 at 2026.11.3); the include list adds it.
 	e := newEnv(t, expose.Rule{Assist: true, Include: []string{"sensor.*_battery"}})
 	e.commission()
 

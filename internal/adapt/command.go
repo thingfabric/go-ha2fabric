@@ -29,7 +29,7 @@ var ErrCommand = errors.New("adapt: command has no service")
 // The daemon's one service table: a model.Command — the command binding's
 // payload, or a named method with its payload, as go-hamapping's command
 // rows render them — becomes one call_service. Services and data keys are
-// Home Assistant core's at 2026.10.3, cited per entry from the domain's
+// Home Assistant core's at 2026.11.3, cited per entry from the domain's
 // services.yaml (the action's fields) and services.py (its schema).
 
 // payloads are the command binding's raw payloads per domain: the
@@ -192,7 +192,7 @@ func Service(cmd model.Command, cur *ha.State) (ha.ServiceCall, error) {
 		// Row vacuum/robotic_vacuum_cleaner: run mode 0 Idle, 1 Cleaning;
 		// vacuum/services.py:104-109 start. Idle is return_to_base where
 		// the vacuum has RETURN_HOME (:116-121), else stop where it has
-		// STOP (:144-147); the bits are vacuum/const.py:53-69.
+		// STOP (:144-147); the bits are vacuum/const.py:55-69.
 		switch payload {
 		case "0":
 			features, _ := toInt(attrs["supported_features"])
@@ -245,14 +245,14 @@ func Service(cmd model.Command, cur *ha.State) (ha.ServiceCall, error) {
 	return ha.ServiceCall{}, fmt.Errorf("%w: %s method %q payload %q", ErrCommand, id, cmd.Method, payload)
 }
 
-// VacuumEntityFeature.STOP and RETURN_HOME (vacuum/const.py:53-69).
+// VacuumEntityFeature.STOP and RETURN_HOME (vacuum/const.py:55-71).
 const (
 	vacuumStop       = 8
 	vacuumReturnHome = 16
 )
 
 // waterHeaterOnOff is WaterHeaterEntityFeature.ON_OFF
-// (water_heater/const.py:61-67).
+// (water_heater/const.py:65-71).
 const waterHeaterOnOff = 8
 
 // waterHeaterMode is row water_heater/thermostat's SystemMode write,
@@ -418,8 +418,8 @@ func integer(s string, lo, hi int) (int, bool) {
 // v0.11.1, "reciprocal" with scale 1e6) with the mireds 1 to 65279 (the
 // row's bounds on the same line, Matter's 0xFEFF; 0 is refused by
 // "reciprocal", value.go:357-360 at v0.11.1), so 15 (1e6/65279, rounded) to
-// 1000000. Home Assistant takes any int from 0 (light/const.py:173,
-// cv.positive_int at helpers/config_validation.py:185, 2026.10.3); both
+// 1000000. Home Assistant takes any int from 0 (light/const.py:172,
+// cv.positive_int at helpers/config_validation.py:185, 2026.11.3); both
 // bounds fit an int32.
 const (
 	kelvinMin = 15

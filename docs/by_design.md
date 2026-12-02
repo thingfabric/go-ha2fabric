@@ -30,7 +30,7 @@ slugifies it (NFD, diacritics stripped, lower case, other runs to `_`;
 the slug with the label ids. go-ha2fabric uses an unresolved value as a
 label id exactly as given (`expose.Labels.Resolve`, owner decision D1 of
 2026-10-25) and warns: a slug of a name is Home Assistant's id generation
-(`helpers/label_registry.py:130-132` at 2026.10.3) only for a label created
+(`helpers/label_registry.py:130-132` at 2026.11.3) only for a label created
 under that name, so guessing it can match a different label.
 
 ## Label refresh
@@ -87,8 +87,8 @@ endpoint on the next sync, without a grace (the owner's decision on H3 Q1,
 entity that comes back gets its number again (F1 test `TestWebUI`). The
 exception is an entity deleted from the entity registry
 (`entity_registry_updated` with action `remove`,
-`homeassistant/helpers/entity_registry.py:171-175`, `:1728-1775` at
-2026.10.3): the bridge calls go-fabric's `Forget` for its key on the next
+`homeassistant/helpers/entity_registry.py:196-200`, `:1728-1775` at
+2026.11.3): the bridge calls go-fabric's `Forget` for its key on the next
 sync, so a re-created entity — which Home Assistant gives its old registry
 id (`:1624`) — gets a fresh number (the owner's decision on F1 Q1,
 2026-10-26; F2 test `TestRemovedEntityIsForgotten`). A disabled, hidden or
@@ -132,7 +132,7 @@ alone (`selection-<key>.json`; `docs/operations.md`, Nodes).
 ## Volume as a level
 
 A speaker's `volume_level` (0 to 1, `media_player/services.py:182-192` at
-2026.10.3) is LevelControl's CurrentLevel 0 to 254 (go-fabric
+2026.11.3) is LevelControl's CurrentLevel 0 to 254 (go-fabric
 `cluster/spec/levelcontrol/values.go:14-44` at v0.31.0, `LevelFromUnit` and
 `UnitFromLevel`), as matter-hub maps it
 (`matter/behaviors/speaker-level-control-server.ts:37-40, 55-59, 85-96,
@@ -147,7 +147,7 @@ reaches Home Assistant as the nearest hundredth.
 matter-hub exposes the cameras its camera plugin lists by entity id, a
 plugin it calls experimental (`backend/src/plugins/builtin/camera/camera-plugin.ts:16-20, 28-29,
 131-135`). go-ha2fabric maps every exposed camera with the `STREAM` feature
-(`camera/const.py:71-75` at 2026.10.3) through go-hamapping's camera row,
+(`camera/const.py:78-82` at 2026.11.3) through go-hamapping's camera row,
 but only with `CAMERA=true`, off by default: go-fabric's ecosystem gate
 keeps camera clusters out of host devices until a live test with Apple Home
 has passed (go-fabric `docs/guides/camera.md:658-680` at v0.31.0). The gate
@@ -203,6 +203,6 @@ matter-hub uses the controller's ICE servers on its own controller-side
 peer (`backend/src/plugins/builtin/camera/webrtc-bridge.ts:418-444`). go-ha2fabric has no peer and does not
 pass them on: Home Assistant's provider uses its own, the configured ones
 and Home Assistant's STUN default (`camera/__init__.py:708-718`,
-`components/web_rtc/__init__.py:97-111`). `camera/webrtc/offer` takes only
+`components/web_rtc/__init__.py:99-113`). `camera/webrtc/offer` takes only
 the entity and the SDP (`camera/webrtc.py:252-258`), so there is no field
 to carry them.
