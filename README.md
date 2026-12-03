@@ -33,8 +33,8 @@ device, is reserved to Alliance members and certified products under the
 *Connectivity Standards Alliance Trademark and Logo Usage Guidelines and
 Terms* (<https://csa-iot.org/resources/governing-documents/>; the terms are
 restated in go-fabric's
-[`licenses/NOTICE-matter.js.txt`](https://github.com/thingfabric/go-fabric/blob/v0.31.0/licenses/NOTICE-matter.js.txt)
-at v0.31.0, shipped in this project's `licenses/` tree:
+[`licenses/NOTICE-matter.js.txt`](https://github.com/thingfabric/go-fabric/blob/v0.32.0/licenses/NOTICE-matter.js.txt)
+at v0.32.0, shipped in this project's `licenses/` tree:
 "Only the Alliance and its members may use Alliance trademarks and logos,
 including, without limitation, the Matter trademarks and logos"). This
 project is neither, so the mark is not part of its name; the word appears
@@ -48,7 +48,7 @@ See go-fabric's README, section "Not certified".
 
 - **One bridge for every exposed entity.** Each Home Assistant device
   becomes bridged endpoints of one go-fabric node; go-hamapping decides the
-  device types and clusters ([go-hamapping v0.11.1](https://github.com/SukramJ/go-hamapping/blob/v0.11.1/docs/rows.md)): lights (on/off, dimmable, colour
+  device types and clusters ([go-hamapping v0.11.2](https://github.com/SukramJ/go-hamapping/blob/v0.11.2/docs/rows.md)): lights (on/off, dimmable, colour
   temperature, extended colour), switches, scenes, scripts, automations
   and buttons, sensors (temperature, humidity, pressure, illuminance,
   power, voltage, current, energy, air quality and more, with a device's

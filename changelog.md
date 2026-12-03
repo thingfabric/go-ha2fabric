@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- go-hamapping `v0.11.1` → `v0.11.2` and go-fabric `v0.31.0` → `v0.32.0`.
+  go-fabric reports the OnOff switch a LevelControl "with On/Off" command
+  makes as a command's (thingfabric/go-fabric#658), so go-hamapping drops
+  its workaround for it; what reaches Home Assistant is unchanged (a level
+  command "with On/Off" to the minimum still turns the light off there).
+  go-fabric's `WindowSnapshot` gains `Generation` (#657), unused here.
 - No 32-bit builds any more: the release archives and the image are built
   for linux/amd64 and linux/arm64 only, like the add-on since 0.7.0.
 

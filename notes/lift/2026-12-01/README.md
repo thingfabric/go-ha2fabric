@@ -120,6 +120,8 @@ commit goes public with it):
   go-hamqtt only through go-hamapping/catalog) — verify with a grep.
 - Carried, not in L1: thingfabric/go-fabric#658 (drop go-hamapping's
   `coupledOff` arm and `applying` counter once go-fabric fixes and is lifted).
+  Closed 2026-12-03: go-fabric v0.32.0 carries the fix, go-hamapping v0.11.2
+  (#66) drops the arm and the counter, and this repository lifts both.
 
 **L1b — core pin 2026.10.3 → 2026.11.3** (decision L2, branch `lift/l1-core`
 after L1a merged): 136 lines in 42 files outside `notes/` (internal/ha 14
