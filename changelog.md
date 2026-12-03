@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- No 32-bit builds any more: the release archives and the image are built
+  for linux/amd64 and linux/arm64 only, like the add-on since 0.7.0.
+
 ## [0.8.0] - 2026-12-02
 
 The lift wave after the library reviews: go-hamapping `v0.11.1`, go-hamqtt

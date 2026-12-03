@@ -11,10 +11,10 @@ COMMIT     ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
 BUILD_DATE ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS    := -s -w -X $(PKG_VER).Version=$(VERSION) -X $(PKG_VER).Commit=$(COMMIT) -X $(PKG_VER).BuildDate=$(BUILD_DATE)
 
-# The release matrix: linux/amd64, linux/arm64, linux/arm/v7 (CONCEPT.md,
+# The release matrix: linux/amd64, linux/arm64 (CONCEPT.md,
 # Packaging). RELEASE_VERSION is internal/version's default — bumping it, the
 # changelog section and addon/config.yaml's version happen in one commit.
-RELEASE_TARGETS ?= linux/amd64 linux/arm64 linux/arm/v7
+RELEASE_TARGETS ?= linux/amd64 linux/arm64
 RELEASE_VERSION ?= $(shell awk -F'"' '/^[[:space:]]*Version = /{print $$2; exit}' internal/version/version.go)
 RELEASE_PAYLOAD := README.md LICENSE SECURITY.md changelog.md THIRD-PARTY-NOTICES.md licenses
 
