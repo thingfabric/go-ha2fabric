@@ -1,6 +1,6 @@
 name: "Release: Create from Tag"
-# A tag vX.Y.Z builds the release matrix (linux/amd64, linux/arm64,
-# linux/arm/v7) with `make release` — the same command as a local dry run —
+# A tag vX.Y.Z builds the release matrix (linux/amd64, linux/arm64) with
+# `make release` — the same command as a local dry run —
 # and attaches the archives and SHA256SUMS to a GitHub release whose notes
 # are the changelog.md section. The tag must equal internal/version's
 # Version and addon/config.yaml's version, and changelog.md must have its

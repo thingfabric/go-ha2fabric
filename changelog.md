@@ -14,6 +14,8 @@ All notable changes to this project are documented here. The format follows
   its workaround for it; what reaches Home Assistant is unchanged (a level
   command "with On/Off" to the minimum still turns the light off there).
   go-fabric's `WindowSnapshot` gains `Generation` (#657), unused here.
+- No 32-bit builds any more: the release archives and the image are built
+  for linux/amd64 and linux/arm64 only, like the add-on since 0.7.0.
 
 ## [0.8.0] - 2026-12-02
 

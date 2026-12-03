@@ -56,7 +56,7 @@ Home Assistant core lines it mirrors); no live Home Assistant in CI.
 
 A distroless, non-root image; a Home Assistant add-on (`addon/`,
 `repository.yaml`) in the form of the `go-*2mqtt` family; release
-binaries for linux amd64, arm64 and arm/v7. The add-on runs on the host's
+binaries for linux amd64 and arm64. The add-on runs on the host's
 network (mDNS and UDP 5540) and serves its web UI through Ingress only.
 
 ## Name
