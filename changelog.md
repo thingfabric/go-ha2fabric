@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-05
+
+A library release: go-hamapping `v0.11.2`, go-fabric `v0.34.0` and
+go-fabric-ui `v0.18.1`. The store's schema is unchanged since 0.7.0
+(go-fabric `v0.31.0` to `v0.34.0` add no migration). The release archives
+and the image are built for linux/amd64 and linux/arm64 only.
+
 ### Changed
 
 - go-hamapping `v0.11.1` → `v0.11.2` and go-fabric `v0.31.0` → `v0.32.0`.
@@ -14,6 +21,18 @@ All notable changes to this project are documented here. The format follows
   its workaround for it; what reaches Home Assistant is unchanged (a level
   command "with On/Off" to the minimum still turns the light off there).
   go-fabric's `WindowSnapshot` gains `Generation` (#657), unused here.
+- go-fabric `v0.32.0` → `v0.34.0` and go-fabric-ui `v0.16.1` → `v0.18.1`.
+  No deprecated go-fabric identifier was in use, so v0.34.0's removals
+  change nothing here; the citations are read again at the new versions.
+  What a bridge sees: a host's attribute set is one commit, so a
+  controller hears one change and one DataVersion step per set
+  (thingfabric/go-fabric#695); the batch of a large sync is linear
+  (thingfabric/go-fabric#694); releasing an endpoint-number reservation deletes its store
+  rows instead of keeping an empty one, read as before, so the store
+  needs no migration; an abandoned CASE handshake ends about 44 s after
+  its Sigma2's acknowledgement instead of 60–75 s after its Sigma1
+  (thingfabric/go-fabric#692). go-fabric-ui's new options (`AdminSecret`,
+  `HostSecrets`, `ReplaceOwnWindow`) are opt-in and not used.
 - No 32-bit builds any more: the release archives and the image are built
   for linux/amd64 and linux/arm64 only, like the add-on since 0.7.0.
 

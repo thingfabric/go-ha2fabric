@@ -154,7 +154,7 @@ alone (`selection-<key>.json`; `docs/operations.md`, Nodes).
 
 A speaker's `volume_level` (0 to 1, `media_player/services.py:168-182` at
 2026.11.3) is LevelControl's CurrentLevel 0 to 254 (go-fabric
-`cluster/spec/levelcontrol/values.go:14-44` at v0.32.0, `LevelFromUnit` and
+`cluster/spec/levelcontrol/values.go:14-44` at v0.34.0, `LevelFromUnit` and
 `UnitFromLevel`), as matter-hub maps it
 (`matter/behaviors/speaker-level-control-server.ts:37-40, 55-59, 85-96,
 165-166`). One difference: matter-hub sends `level / 254` as it is;
@@ -171,7 +171,7 @@ plugin it calls experimental (`backend/src/plugins/builtin/camera/camera-plugin.
 (`camera/const.py:78-82` at 2026.11.3) through go-hamapping's camera row,
 but only with `CAMERA=true`, off by default: go-fabric's ecosystem gate
 keeps camera clusters out of host devices until a live test with Apple Home
-has passed (go-fabric `docs/guides/camera.md:658-680` at v0.32.0). The gate
+has passed (go-fabric `docs/guides/camera.md:658-680` at v0.34.0). The gate
 is go-fabric's rule, and a default that breaks it would ship an unverified
 device type to every user.
 
@@ -212,8 +212,8 @@ it does not deliver yet (`backend/src/plugins/builtin/camera/webrtc-provider-ser
 go-ha2fabric refuses it: Home Assistant's WebRTC API takes the client's
 offer only (`camera/webrtc.py:252-258`), so the bridge has no offer of its
 own to give. The refusal carries INVALID_IN_STATE, which go-fabric's kit
-answers as is since `v0.15.6` (`cluster/camera/chime.go:302-311` at
-v0.32.0, `portError`, `spec.CarriesStatus`; go-fabric #356). chip's camera controller
+answers as is since `v0.15.6` (`cluster/camera/chime.go:294-304` at
+v0.34.0, `portError`, `specserver.CarriesStatus`; go-fabric #356). chip's camera controller
 starts a live view with `ProvideOffer`
 (`examples/camera-controller/commands/liveview/LiveViewCommands.cpp:40` at
 1dc3b69ed5e), which is served.

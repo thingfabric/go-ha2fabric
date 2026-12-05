@@ -5,6 +5,15 @@ tracks the project release; the project's
 [changelog.md](https://github.com/thingfabric/go-ha2fabric/blob/main/changelog.md)
 has the details.
 
+## 0.9.0
+
+- Updated libraries (go-fabric 0.34.0, go-fabric-ui 0.18.1,
+  go-hamapping 0.11.2). A large Home Assistant syncs faster, a controller
+  hears one change per state update instead of several, and a level
+  command "with On/Off" to the minimum still turns the light off.
+- The bridge's store is not upgraded this time; a backup before updating
+  is still a good idea.
+
 ## 0.8.0
 
 - **Home Assistant 2026.11 and entity names.** Home Assistant 2026.11 no
