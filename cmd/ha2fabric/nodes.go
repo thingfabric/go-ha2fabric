@@ -179,7 +179,7 @@ func (s *served) install(r nodeRun) {
 	s.live.Store(true)
 	s.fan.Add(r.br)
 	// Set only after the new node started, never on a failed one
-	// (go-fabric-ui fabricui/nodeswitch.go:69-73 at v0.18.1).
+	// (go-fabric-ui fabricui/nodeswitch.go:69-73 at v0.18.2).
 	if s.sw == nil {
 		s.sw = fabricui.NewNodeSwitch(r.n)
 	} else {
@@ -456,7 +456,7 @@ func logMDNSInterfaces(n *node.Node, names []string, logger *slog.Logger) {
 // the administrator's pairing page (decision 16 of the 2026-11-23 review).
 // The log is also the ring behind go-fabric-ui's Operations port, which
 // states that nothing it returns carries a passcode (fabricui/
-// operations.go:25-26 at v0.18.1): the codes reach it only before the
+// operations.go:25-26 at v0.18.2): the codes reach it only before the
 // first pairing.
 func logPairing(n *node.Node, fabrics int, logger *slog.Logger) {
 	if fabrics != 0 {
@@ -643,7 +643,7 @@ func (f *fleet) entry(m *member) fabricui.NodeEntry {
 	if s := m.s; s != nil {
 		// The switch, the provider and the events are the owner's, the
 		// same values across an erase, so the node keeps its handler
-		// (go-fabric-ui fabricui/registry.go:172-199 at v0.18.1). Without
+		// (go-fabric-ui fabricui/registry.go:172-199 at v0.18.2). Without
 		// a run Source is nil: listed not enabled, its routes answer as
 		// without a node.
 		if s.running() {
@@ -821,7 +821,7 @@ func (f *fleet) Erase(ctx context.Context, key string) error {
 
 // Warnings are every registry node's findings, each message under its
 // key: a registry node's handler reports the default's Warnings
-// (go-fabric-ui fabricui/handler.go:650-661 at v0.18.1), so every status page
+// (go-fabric-ui fabricui/handler.go:650-661 at v0.18.2), so every status page
 // shows them.
 func (f *fleet) Warnings(ctx context.Context) []fabricui.Warning {
 	f.mu.RLock()
