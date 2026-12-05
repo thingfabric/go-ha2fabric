@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-05
+
+A library release: go-hamapping `v0.11.2`, go-fabric `v0.34.0` and
+go-fabric-ui `v0.18.1`. The store's schema is unchanged since 0.7.0
+(go-fabric `v0.31.0` to `v0.34.0` add no migration). The release archives
+and the image are built for linux/amd64 and linux/arm64 only.
+
 ### Changed
 
 - go-hamapping `v0.11.1` → `v0.11.2` and go-fabric `v0.31.0` → `v0.32.0`.
