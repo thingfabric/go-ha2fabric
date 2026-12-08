@@ -140,7 +140,7 @@ const MaxCandidateBytes = 1024
 // (ProviderConfig.MaxSessions, cluster/camera/provider.go:57-78 at
 // v0.36.0): go-hamapping's camera row passes it, with
 // MaxSessionsPerFabric, from a host that implements its
-// WebRTCSessionBounds (go-hamapping ports.go:57-118 at v0.11.2), as this
+// WebRTCSessionBounds (go-hamapping ports.go:57-118 at v0.12.1), as this
 // one does ([Host.WebRTCSessionBounds]). A controller ecosystem opens one
 // live view per viewer, and eight viewers of one camera is beyond any
 // household.
@@ -157,7 +157,7 @@ const MaxSessions = 8
 // for a fabric under its share, else the offering fabric's own
 // longest-idle session; only one idle for EvictIdle; otherwise the kit
 // refuses the offer before the port is asked (provider_cap.go:100-144,
-// provider.go:723-728 at v0.36.0). A fabric's share is
+// provider.go:718-728 at v0.36.0). A fabric's share is
 // max(1, MaxSessions / n), at most MaxSessionsPerFabric, where n is the
 // fabrics holding a session plus the offering one when it holds none
 // (provider_cap.go:183-193 at v0.36.0): with 8 and 4 two fabrics never
@@ -172,11 +172,11 @@ const MaxSessions = 8
 // the comment at :238-248 states it). Idle is signalling-idle: the commit,
 // an accepted re-offer, ProvideAnswer, an accepted ProvideICECandidates
 // and the camera's Offer, Answer and IceCandidates are activity
-// (provider.go:92-122, provider_peer.go:192-194 at v0.36.0); a view
+// (provider.go:79-109, provider_peer.go:192-194 at v0.36.0); a view
 // someone watches signals nothing, so a session beyond a share may be a
-// watched view (provider.go:131-134 at v0.36.0). A SolicitOffer is
-// admitted, and so evicts, before the port is asked (provider.go:612-618,
-// the port's refusal :628-631 at v0.36.0); this host serves none
+// watched view (provider.go:118-121 at v0.36.0). A SolicitOffer is
+// admitted, and so evicts, before the port is asked (provider.go:607-622,
+// the port's refusal :622-626 at v0.36.0); this host serves none
 // ([Host.SolicitOffer]), so a solicit at a bound costs a view, and a
 // spent claim holds for EvictIdle (provider_cap.go:150-177 at v0.36.0).
 // An ecosystem sending SolicitOffer has not been observed.
@@ -314,7 +314,7 @@ var dryHost = New("", nil, Options{})
 // DryPorts is go-hamapping's Options.Ports for a plan without a node
 // (--dump-plan, the web UI's previews): a camera entity gets a host that
 // serves nothing, every other entity none. go-hamapping decides a camera
-// row on the ports' interfaces (go-hamapping plan.go:178-190 at v0.11.2),
+// row on the ports' interfaces (go-hamapping plan.go:177-189 at v0.12.1),
 // so the stand-in is a real *Host; the bridge's live hosts take its place
 // when it builds.
 func DryPorts(e model.Entity) any {
@@ -611,14 +611,14 @@ func (h *Host) EndSession(ctx context.Context, sessionID uint16, reason uint8) e
 }
 
 // WebRTCSessionBounds implements go-hamapping's WebRTCSessionBounds
-// (ports.go:57-77 at v0.11.2): the camera row declares MaxSessions and
+// (ports.go:57-77 at v0.12.1): the camera row declares MaxSessions and
 // MaxSessionsPerFabric as the kit's bounds.
 func (h *Host) WebRTCSessionBounds() (total, perFabric int) {
 	return MaxSessions, MaxSessionsPerFabric
 }
 
 // WebRTCSessionEviction implements go-hamapping's WebRTCSessionEviction
-// (ports.go:79-97 at v0.11.2): the kit evicts at the bounds after
+// (ports.go:79-97 at v0.12.1): the kit evicts at the bounds after
 // Options.EvictIdle, across fabrics (decision 80; [MaxSessionsPerFabric]).
 func (h *Host) WebRTCSessionEviction() (idle time.Duration, acrossFabrics bool) {
 	return h.opts.EvictIdle, true

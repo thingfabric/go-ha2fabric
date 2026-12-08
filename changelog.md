@@ -8,7 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ## [0.10.0] - 2026-12-08
 
-A library release: go-hamapping `v0.12.0`, go-fabric `v0.36.0` and
+A library release: go-hamapping `v0.12.1`, go-fabric `v0.36.0` and
 go-fabric-ui `v0.20.0`. The Matter identifiers are typed across the three;
 what Home Assistant, a controller and the web UI see is unchanged. The
 release archives and the image are built for linux/amd64 and linux/arm64
@@ -35,7 +35,7 @@ only.
   identifiers (`NodeConfigView.VendorID`); the controller family's Updates
   tab and live transfer progress (0.19.0, 0.20.0) are not used here. No
   route or setting of the bridge changes.
-- go-hamapping `v0.11.2` → `v0.12.0`: go-hamapping follows go-fabric
+- go-hamapping `v0.11.2` → `v0.12.1`: go-hamapping follows go-fabric
   `v0.36.0`; its `Verdict` embeds `contract.EligibilityVerdict`. What
   reaches Home Assistant is unchanged.
 
