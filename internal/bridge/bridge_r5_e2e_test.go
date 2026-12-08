@@ -15,6 +15,7 @@ import (
 	switchdef "thingfabric.dev/go-fabric/cluster/spec/switchcluster"
 	valvedef "thingfabric.dev/go-fabric/cluster/spec/valveconfigurationandcontrol"
 	"thingfabric.dev/go-fabric/controller/client"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/fabrictest"
 
 	"thingfabric.dev/go-ha2fabric/internal/expose"
@@ -37,7 +38,7 @@ func (e *env) attrsWith(entityID string, changes map[string]any) map[string]any 
 	return attrs
 }
 
-func (e *env) mustEndpoint(entityID string) uint16 {
+func (e *env) mustEndpoint(entityID string) datatype.EndpointNumber {
 	e.t.Helper()
 	ep, ok := e.endpoint(entityID)
 	if !ok {
@@ -101,7 +102,7 @@ func TestNewDomainsEndToEnd(t *testing.T) {
 		t.Fatalf("valve %+v", st)
 	}
 	// volume_level 0.5 is CurrentLevel 127 (go-fabric
-	// cluster/spec/levelcontrol/values.go:34-39 at v0.34.0, LevelFromUnit).
+	// cluster/spec/levelcontrol/values.go:34-39 at v0.36.0, LevelFromUnit).
 	values, err = fabrictest.ReadCluster(e.ctx, e.pair, speaker, levelcontroldef.ClusterID)
 	if err != nil {
 		t.Fatal(err)
@@ -118,20 +119,20 @@ func TestNewDomainsEndToEnd(t *testing.T) {
 	}
 
 	// One subscription for every state change below.
-	reports := make(chan *fabrictest.Report, 64)
-	sub, err := fabrictest.Subscribe(e.ctx, e.pair, fabrictest.SubscribeRequest{
-		Attributes: []fabrictest.AttributePath{
+	reports := make(chan *client.Report, 64)
+	sub, err := fabrictest.Subscribe(e.ctx, e.pair, client.SubscribePaths{
+		Attributes: []client.AttributePath{
 			client.AttributeAt(sel, modeselectdef.ClusterID, modeselectdef.AttrCurrentMode),
 			client.AttributeAt(vacuum, rvcopdef.ClusterID, rvcopdef.AttrOperationalState),
 			client.AttributeAt(valve, valvedef.ClusterID, valvedef.AttrCurrentState),
 			client.AttributeAt(speaker, levelcontroldef.ClusterID, levelcontroldef.AttrCurrentLevel),
 			client.AttributeAt(ac, fancontroldef.ClusterID, fancontroldef.AttrFanMode),
 		},
-		Events: []fabrictest.EventPath{
+		Events: []client.EventPath{
 			client.EventAt(remote, switchdef.ClusterID, switchdef.EventInitialPress),
 			client.EventAt(remote, switchdef.ClusterID, switchdef.EventShortRelease),
 		},
-		Updated: func(r *fabrictest.Report) error { reports <- r; return nil },
+		Updated: func(r *client.Report) error { reports <- r; return nil },
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -140,7 +141,7 @@ func TestNewDomainsEndToEnd(t *testing.T) {
 
 	t.Run("select", func(t *testing.T) {
 		e.ha.SetState("select.hall_scene", "Movie night", nil)
-		e.waitReport(reports, "CurrentMode 2", func(r *fabrictest.Report) bool {
+		e.waitReport(reports, "CurrentMode 2", func(r *client.Report) bool {
 			_, ok := r.Value(sel, modeselectdef.ClusterID, modeselectdef.AttrCurrentMode)
 			st, _ := modeselectdef.StateFrom(r.Values(sel, modeselectdef.ClusterID))
 			return ok && st.CurrentMode == 2
@@ -164,7 +165,7 @@ func TestNewDomainsEndToEnd(t *testing.T) {
 
 	t.Run("vacuum", func(t *testing.T) {
 		e.ha.SetState("vacuum.robo", "cleaning", nil)
-		e.waitReport(reports, "OperationalState Running", func(r *fabrictest.Report) bool {
+		e.waitReport(reports, "OperationalState Running", func(r *client.Report) bool {
 			_, ok := r.Value(vacuum, rvcopdef.ClusterID, rvcopdef.AttrOperationalState)
 			st, _ := rvcopdef.StateFrom(r.Values(vacuum, rvcopdef.ClusterID))
 			return ok && st.OperationalState == rvcopdef.OperationalStateRunning
@@ -179,7 +180,7 @@ func TestNewDomainsEndToEnd(t *testing.T) {
 
 	t.Run("valve", func(t *testing.T) {
 		e.ha.SetState("valve.garden", "open", e.attrsWith("valve.garden", map[string]any{"is_closed": false}))
-		e.waitReport(reports, "CurrentState Open", func(r *fabrictest.Report) bool {
+		e.waitReport(reports, "CurrentState Open", func(r *client.Report) bool {
 			_, ok := r.Value(valve, valvedef.ClusterID, valvedef.AttrCurrentState)
 			st, _ := valvedef.StateFrom(r.Values(valve, valvedef.ClusterID))
 			return ok && st.CurrentState != nil && *st.CurrentState == valvedef.ValveStateOpen
@@ -195,7 +196,7 @@ func TestNewDomainsEndToEnd(t *testing.T) {
 	t.Run("speaker", func(t *testing.T) {
 		// volume_level 0.2 is CurrentLevel round(50.8) = 51.
 		e.ha.SetState("media_player.kitchen_speaker", "playing", e.attrsWith("media_player.kitchen_speaker", map[string]any{"volume_level": 0.2}))
-		e.waitReport(reports, "CurrentLevel 51", func(r *fabrictest.Report) bool {
+		e.waitReport(reports, "CurrentLevel 51", func(r *client.Report) bool {
 			_, ok := r.Value(speaker, levelcontroldef.ClusterID, levelcontroldef.AttrCurrentLevel)
 			st, _ := levelcontroldef.StateFrom(r.Values(speaker, levelcontroldef.ClusterID))
 			return ok && st.CurrentLevel != nil && *st.CurrentLevel == 51
@@ -213,7 +214,7 @@ func TestNewDomainsEndToEnd(t *testing.T) {
 
 	t.Run("air conditioner", func(t *testing.T) {
 		e.ha.SetState("climate.bedroom_ac", "cool", e.attrsWith("climate.bedroom_ac", map[string]any{"fan_mode": "low"}))
-		e.waitReport(reports, "FanMode Low", func(r *fabrictest.Report) bool {
+		e.waitReport(reports, "FanMode Low", func(r *client.Report) bool {
 			_, ok := r.Value(ac, fancontroldef.ClusterID, fancontroldef.AttrFanMode)
 			st, _ := fancontroldef.StateFrom(r.Values(ac, fancontroldef.ClusterID))
 			return ok && st.FanMode == fancontroldef.FanModeLow
@@ -232,7 +233,7 @@ func TestNewDomainsEndToEnd(t *testing.T) {
 		// ShortRelease.
 		e.ha.SetState("event.hall_remote", "2026-10-31T12:00:00.000+00:00", nil)
 		var initial, release bool
-		e.waitReport(reports, "InitialPress and ShortRelease", func(r *fabrictest.Report) bool {
+		e.waitReport(reports, "InitialPress and ShortRelease", func(r *client.Report) bool {
 			for _, ev := range r.Events {
 				if ev.Path.Endpoint != remote || ev.Path.Cluster != switchdef.ClusterID {
 					continue

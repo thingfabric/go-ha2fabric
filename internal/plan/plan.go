@@ -23,8 +23,9 @@ import (
 
 	hamapping "sukramj.dev/go-hamapping"
 	"sukramj.dev/go-hamqtt/model"
+	"thingfabric.dev/go-fabric/contract"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/device"
-	"thingfabric.dev/go-fabric/eligibility"
 
 	"thingfabric.dev/go-ha2fabric/internal/adapt"
 	"thingfabric.dev/go-ha2fabric/internal/expose"
@@ -42,15 +43,15 @@ type Verdict struct {
 	// Source is the exposure rule's layer that decided (expose.Source…).
 	Source string `json:"source"`
 	// Labels are the names of the entity's and its device's labels.
-	Labels     []string `json:"labels,omitempty"`
-	Row        string   `json:"row,omitempty"`
-	State      string   `json:"state,omitempty"`
-	Reason     string   `json:"reason,omitempty"`
-	DeviceType uint16   `json:"device_type,omitempty"`
-	Endpoint   uint16   `json:"endpoint,omitempty"`
+	Labels     []string                `json:"labels,omitempty"`
+	Row        string                  `json:"row,omitempty"`
+	State      string                  `json:"state,omitempty"`
+	Reason     string                  `json:"reason,omitempty"`
+	DeviceType datatype.DeviceTypeID   `json:"device_type,omitempty"`
+	Endpoint   datatype.EndpointNumber `json:"endpoint,omitempty"`
 	// Full is go-hamapping's verdict in full (with the clusters), as the
 	// web UI shows it.
-	Full eligibility.Verdict `json:"-"`
+	Full contract.EligibilityVerdict `json:"-"`
 }
 
 // Group is one Home Assistant device's exposed entities, ready for
@@ -268,8 +269,8 @@ func Assess(s *ha.Snapshot, in Input) ([]Verdict, []*Group) {
 // summary and the full verdict, which the web UI reads, both carry it
 // (HR-P4-err-41, decision 52).
 func (v *Verdict) unmappable(reason string) {
-	v.State, v.Reason = eligibility.StateUnmappable.String(), reason
-	v.Full = eligibility.Verdict{State: eligibility.StateUnmappable, Reason: reason}
+	v.State, v.Reason = contract.EligibilityUnmappable.String(), reason
+	v.Full = contract.EligibilityVerdict{State: contract.EligibilityUnmappable, Reason: reason}
 }
 
 // Describe is an entity's description as a comparable string: a change
@@ -302,7 +303,7 @@ func MergeVerdicts(verdicts []Verdict, mv []hamapping.Verdict) {
 			continue
 		}
 		verdicts[i].Row, verdicts[i].State, verdicts[i].Reason, verdicts[i].DeviceType = m.Row, m.State.String(), m.Reason, m.DeviceType
-		verdicts[i].Full = m.Verdict
+		verdicts[i].Full = m.EligibilityVerdict
 	}
 }
 

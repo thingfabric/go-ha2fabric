@@ -13,6 +13,7 @@ import (
 	wcdef "thingfabric.dev/go-fabric/cluster/spec/windowcovering"
 	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/controller/client"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/fabrictest"
 
 	"thingfabric.dev/go-ha2fabric/internal/expose"
@@ -21,7 +22,7 @@ import (
 
 // coverInvoke sends a WindowCovering command to ep and returns the mark
 // of the calls recorded before it; the invoke must succeed.
-func (e *env) coverInvoke(ep uint16, cmd uint32, fields spec.Encodable) int {
+func (e *env) coverInvoke(ep datatype.EndpointNumber, cmd datatype.CommandID, fields spec.Encodable) int {
 	e.t.Helper()
 	mark := len(e.ha.Calls())
 	if _, err := fabrictest.Invoke(e.ctx, e.pair, client.CommandAt(ep, wcdef.ClusterID, cmd), fields); err != nil {
@@ -33,7 +34,7 @@ func (e *env) coverInvoke(ep uint16, cmd uint32, fields spec.Encodable) int {
 // coverRefused sends a WindowCovering command to ep that the row must
 // refuse with FAILURE, and returns the mark of the calls recorded before
 // it.
-func (e *env) coverRefused(ep uint16, cmd uint32, fields spec.Encodable) int {
+func (e *env) coverRefused(ep datatype.EndpointNumber, cmd datatype.CommandID, fields spec.Encodable) int {
 	e.t.Helper()
 	return e.coverRefusedWith(ep, cmd, fields, contract.StatusFailure)
 }
@@ -41,11 +42,11 @@ func (e *env) coverRefused(ep uint16, cmd uint32, fields spec.Encodable) int {
 // coverRefusedWith sends a WindowCovering command to ep that the row must
 // refuse with status, and returns the mark of the calls recorded before
 // it.
-func (e *env) coverRefusedWith(ep uint16, cmd uint32, fields spec.Encodable, status uint8) int {
+func (e *env) coverRefusedWith(ep datatype.EndpointNumber, cmd datatype.CommandID, fields spec.Encodable, status uint8) int {
 	e.t.Helper()
 	mark := len(e.ha.Calls())
 	_, err := fabrictest.Invoke(e.ctx, e.pair, client.CommandAt(ep, wcdef.ClusterID, cmd), fields)
-	var se *fabrictest.StatusError
+	var se *client.StatusError
 	if !errors.As(err, &se) || uint8(se.Status) != status {
 		e.t.Fatalf("endpoint %d command %#x: %v, want status %#x", ep, cmd, err, status)
 	}
@@ -88,7 +89,7 @@ func (e *env) noCall(mark int, entityID string) {
 }
 
 // TestCoverCommandGates drives go-hamapping's cover rows
-// (rows/cover.yaml at v0.11.2, the commands of window_covering since
+// (rows/cover.yaml at v0.12.1, the commands of window_covering since
 // v0.4.4, #42, PositionAwareLift on every cover since v0.9.0, #44):
 // StopMotion calls stop_cover only with STOP, GoToLiftPercentage calls
 // set_cover_position only with SET_POSITION, and without it

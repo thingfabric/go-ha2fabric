@@ -25,7 +25,7 @@ const (
 // window each draw a fresh 32-byte salt when they open, as matter.js
 // (go-fabric CHANGELOG 0.23.0, review II decision 251; node.Commissioning
 // Salt's godoc at v0.25.0). node.Config.Validate still checks it — a salt
-// outside the bounds fails (node/config.go:931-940 at v0.34.0) — so it
+// outside the bounds fails (node/config.go:1070-1079 at v0.36.0) — so it
 // stays.
 var spake2Salt = []byte("go-ha2fabric-spake2p-salt")
 
@@ -42,13 +42,13 @@ const spake2Iterations = 1000
 // over TCP: a camera's signals carry an SDP, which rarely fits one UDP
 // message, and the node sends them over the controller's TCP session
 // (go-fabric docs/guides/camera.md:158-165, bridge/tcp_listen.go:18-31 at
-// v0.34.0). The configured node and every registry node get theirs here.
+// v0.36.0). The configured node and every registry node get theirs here.
 func (c *Config) Node(logger *slog.Logger) node.Config {
 	return node.Config{
 		Network: node.Network{
 			Listen: c.Listen,
 			TCP:    node.TCPConfig{Incoming: c.Camera},
-			MDNS:   node.MDNS{Interfaces: slices.Clone(c.MDNSInterfaces)},
+			MDNS:   node.MDNSResponder{Interfaces: slices.Clone(c.MDNSInterfaces)},
 		},
 		Commissioning: node.Commissioning{
 			Passcode:        c.Passcode,
@@ -60,7 +60,7 @@ func (c *Config) Node(logger *slog.Logger) node.Config {
 		// (owner, 2026-11-22): go-fabric infers DT from the first bridged
 		// device otherwise (node.ProductDescription.DeviceType, v0.23.0), so
 		// a commissioner's icon would follow whichever entity came first.
-		ProductDescription: node.ProductDescription{DeviceType: uint16(device.AggregatorType().ID), VendorID: c.VendorID, ProductID: c.ProductID},
+		ProductDescription: node.ProductDescription{DeviceType: device.AggregatorType().ID, VendorID: c.VendorID, ProductID: c.ProductID},
 		BasicInformation: node.BasicInformation{
 			VendorName:            VendorName,
 			ProductName:           ProductName,
@@ -68,7 +68,7 @@ func (c *Config) Node(logger *slog.Logger) node.Config {
 			SoftwareVersion:       version.Software(),
 			SoftwareVersionString: version.Version,
 		},
-		Store:  node.Store{Path: c.StorePath},
+		Store:  node.StorePath{Path: c.StorePath},
 		Health: &node.Health{Interval: node.DefaultProbeInterval},
 		Logger: logger,
 	}

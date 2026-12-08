@@ -29,11 +29,11 @@ func TestRefusedReplaceKeepsServedEndpointLive(t *testing.T) {
 	key := "ha:dev-zha-2/" + e.regID(id)
 	e.eventually("served", func() bool { return e.served(key) != nil })
 	p0, _ := bridge.Plans(e.br, id)
-	host, err := device.NewBridgedNode(device.Options{StableKey: device.StringKey("foreign"), Name: "foreign"})
+	host, err := device.NewBridgedNode(e.ctx, device.Options{StableKey: device.StringKey("foreign"), Name: "foreign"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	part, err := device.NewOnOffPlugInUnit(device.Options{StableKey: device.StringKey(key + "#1"), Name: "foreign part"})
+	part, err := device.NewOnOffPlugInUnit(e.ctx, device.Options{StableKey: device.StringKey(key + "#1"), Name: "foreign part"})
 	if err != nil {
 		t.Fatal(err)
 	}

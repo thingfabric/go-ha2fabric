@@ -21,6 +21,7 @@ import (
 	wpdef "thingfabric.dev/go-fabric/cluster/spec/webrtctransportprovider"
 	wrdef "thingfabric.dev/go-fabric/cluster/spec/webrtctransportrequestor"
 	"thingfabric.dev/go-fabric/contract"
+	"thingfabric.dev/go-fabric/datatype"
 
 	"thingfabric.dev/go-ha2fabric/internal/camera"
 	"thingfabric.dev/go-ha2fabric/internal/ha"
@@ -50,7 +51,7 @@ func fill(i int) wpdef.OfferArgs {
 // offerOf is offer(id) from fabric's controller.
 func offerOf(id uint16, fabric uint8) wpdef.OfferArgs {
 	o := offer(id)
-	o.FabricIndex, o.PeerNodeID = fabric, 0x70+uint64(fabric)
+	o.FabricIndex, o.PeerNodeID = datatype.FabricIndex(fabric), datatype.NodeID(0x70+uint64(fabric))
 	return o
 }
 

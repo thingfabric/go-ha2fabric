@@ -19,7 +19,7 @@ import (
 	"strings"
 
 	fabricui "thingfabric.dev/go-fabric-ui/fabricui"
-	"thingfabric.dev/go-fabric/eligibility"
+	"thingfabric.dev/go-fabric/contract"
 
 	"thingfabric.dev/go-ha2fabric/internal/bridge"
 	"thingfabric.dev/go-ha2fabric/internal/expose"
@@ -47,7 +47,7 @@ type Options struct {
 }
 
 // Provider is the web UI's selection over one node's bridge
-// (go-fabric-ui docs/provider.md at v0.18.2). The handler calls the
+// (go-fabric-ui docs/provider.md at v0.20.0). The handler calls the
 // bridge's Resync (fabricui.Options.Reassemble) after every apply, so the
 // endpoints follow before the response.
 type Provider struct {
@@ -98,9 +98,9 @@ var schema = fabricui.Schema{
 	Groups: true,
 	Filters: []fabricui.Filter{
 		{Field: fieldVerdict, Label: "Verdict", Options: []fabricui.FilterOption{
-			{Value: eligibility.StateMappable.String(), Label: "Mappable"},
-			{Value: eligibility.StatePartial.String(), Label: "Partially mappable"},
-			{Value: eligibility.StateUnmappable.String(), Label: "Unmappable"},
+			{Value: contract.EligibilityMappable.String(), Label: "Mappable"},
+			{Value: contract.EligibilityPartial.String(), Label: "Partially mappable"},
+			{Value: contract.EligibilityUnmappable.String(), Label: "Unmappable"},
 		}},
 		{Field: fieldSource, Label: "Decided by", Options: []fabricui.FilterOption{
 			{Value: expose.SourceAssist, Label: "Assist"},
@@ -175,7 +175,7 @@ func (v *view) item(c *plan.Verdict) fabricui.Item {
 		if reason == "" {
 			reason = c.ExposeReason
 		}
-		it.Verdict = eligibility.Verdict{State: eligibility.StateUnmappable, Reason: reason}
+		it.Verdict = contract.EligibilityVerdict{State: contract.EligibilityUnmappable, Reason: reason}
 	}
 	var platform, area string
 	if r := v.reg[id]; r != nil {
@@ -227,7 +227,7 @@ func (v *view) check(updates []fabricui.Update) (map[string]fabricui.Item, error
 		if !ok {
 			return nil, fmt.Errorf("%w: %q", fabricui.ErrUnknownItem, u.Key)
 		}
-		if u.Enabled && it.Verdict.State == eligibility.StateUnmappable {
+		if u.Enabled && it.Verdict.State == contract.EligibilityUnmappable {
 			return nil, fmt.Errorf("%w: %q cannot be exposed: %s", fabricui.ErrInvalidUpdate, u.Key, it.Verdict.Reason)
 		}
 	}

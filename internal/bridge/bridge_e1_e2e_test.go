@@ -10,6 +10,7 @@ import (
 
 	"thingfabric.dev/go-fabric/clock"
 	onoffdef "thingfabric.dev/go-fabric/cluster/spec/onoff"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/fabrictest"
 
 	"thingfabric.dev/go-ha2fabric/internal/bridge"
@@ -35,9 +36,9 @@ func TestEraseBringsAFreshNode(t *testing.T) {
 	t.Cleanup(cancel)
 	srv := hatest.New(t)
 	site := fabrictest.NewSite(t, fabrictest.Options{Clock: clock.System{}, Logger: logger()})
-	dev := site.AddNode((&config.Config{
+	dev := site.AddNode(siteNode(&config.Config{
 		Passcode: 20202021, Discriminator: 3840, VendorID: 0xFFF1, ProductID: 0x8000, Label: "go-ha2fabric",
-	}).Node(logger()))
+	}))
 	cl := ha.New(ha.Options{
 		URL: srv.URL(), Token: hatest.Token, Logger: logger(),
 		Events:     []string{ha.EventStateChanged, ha.EventEntityRegistryUpdated, ha.EventDeviceRegistryUpdated, ha.EventLabelRegistryUpdated},
@@ -80,7 +81,7 @@ func TestEraseBringsAFreshNode(t *testing.T) {
 	}
 	e := &env{t: t, ctx: ctx, ha: srv, site: site, dev: dev, br: br1, cl: cl}
 	e.commission()
-	before := map[string]uint16{}
+	before := map[string]datatype.EndpointNumber{}
 	for _, id := range []string{"light.kitchen", "sensor.living_temperature"} {
 		ep, ok := e.endpoint(id)
 		if !ok {
@@ -88,7 +89,7 @@ func TestEraseBringsAFreshNode(t *testing.T) {
 		}
 		before[id] = ep
 	}
-	high := func(br *bridge.Bridge) (lo, hi uint16) {
+	high := func(br *bridge.Bridge) (lo, hi datatype.EndpointNumber) {
 		vs := br.Plan()
 		for i := range vs {
 			if ep := vs[i].Endpoint; ep != 0 {
@@ -133,7 +134,7 @@ func TestEraseBringsAFreshNode(t *testing.T) {
 		t.Fatalf("the erased node's window is not open: %+v", win)
 	}
 	e.br = br2
-	after := map[string]uint16{}
+	after := map[string]datatype.EndpointNumber{}
 	for id := range before {
 		ep, ok := e.endpoint(id)
 		if !ok {
