@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"thingfabric.dev/go-fabric/node"
 )
 
 func TestDefaultsStandAlone(t *testing.T) {
@@ -191,7 +193,7 @@ func TestNodeConfig(t *testing.T) {
 	if err := nc.Validate(); err != nil {
 		t.Fatalf("node.Config: %v", err)
 	}
-	if nc.BasicInformation.NodeLabel != DefaultLabel || nc.Network.Listen != DefaultListen || nc.Store.Path != c.StorePath || nc.BasicInformation.SoftwareVersion == 0 {
+	if nc.BasicInformation.NodeLabel != DefaultLabel || nc.Network.Listen != DefaultListen || nc.Store.(node.StorePath).Path != c.StorePath || nc.BasicInformation.SoftwareVersion == 0 {
 		t.Fatalf("node config %+v", nc)
 	}
 	if nc.ProductDescription.DeviceType != 0x000E {
@@ -214,7 +216,7 @@ func TestMDNSInterfaces(t *testing.T) {
 	base := map[string]string{"HA_URL": "ws://a/api/websocket", "HA_TOKEN": "t", "PASSCODE": "34567890"}
 	store := func() string { return t.TempDir() + "/s.db" }
 	c, err := Load([]string{"--store-path", store()}, MapEnv(base), io.Discard)
-	if err != nil || c.MDNSInterfaces != nil || c.Node(nil).Network.MDNS.Interfaces != nil {
+	if err != nil || c.MDNSInterfaces != nil || c.Node(nil).Network.MDNS.(node.MDNSResponder).Interfaces != nil {
 		t.Fatalf("default: %+v %v", c, err)
 	}
 	base["MDNS_INTERFACES"] = "eth0\nbr30 "
@@ -223,7 +225,7 @@ func TestMDNSInterfaces(t *testing.T) {
 		t.Fatalf("env: %+v %v", c, err)
 	}
 	nc := c.Node(nil)
-	if err := nc.Validate(); err != nil || !slices.Equal(nc.Network.MDNS.Interfaces, []string{"eth0", "br30"}) {
+	if err := nc.Validate(); err != nil || !slices.Equal(nc.Network.MDNS.(node.MDNSResponder).Interfaces, []string{"eth0", "br30"}) {
 		t.Fatalf("node config: %+v %v", nc.Network.MDNS, err)
 	}
 	c, err = Load([]string{"--store-path", store(), "--mdns-interfaces", "enp1s0"}, MapEnv(base), io.Discard)

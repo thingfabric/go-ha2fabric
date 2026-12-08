@@ -17,6 +17,7 @@ import (
 	wpdef "thingfabric.dev/go-fabric/cluster/spec/webrtctransportprovider"
 	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/controller/client"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/fabrictest"
 
 	"thingfabric.dev/go-ha2fabric/internal/bridge"
@@ -26,7 +27,7 @@ import (
 	"thingfabric.dev/go-ha2fabric/internal/plan"
 )
 
-const cameraDeviceType = 0x0142 // go-fabric device/camera_gen.go:20-24 at v0.34.0
+const cameraDeviceType = 0x0142 // go-fabric device/camera_gen.go:22-26 at v0.36.0
 
 func (e *env) verdict(entityID string) plan.Verdict {
 	e.t.Helper()
@@ -40,7 +41,7 @@ func (e *env) verdict(entityID string) plan.Verdict {
 	return plan.Verdict{}
 }
 
-func (e *env) sessions(ep uint16) []wpdef.WebRTCSessionStruct {
+func (e *env) sessions(ep datatype.EndpointNumber) []wpdef.WebRTCSessionStruct {
 	e.t.Helper()
 	vals, err := fabrictest.ReadCluster(e.ctx, e.pair, ep, wpdef.ClusterID)
 	if err != nil {
@@ -58,7 +59,7 @@ func (e *env) sessions(ep uint16) []wpdef.WebRTCSessionStruct {
 // controller of fabrictest has no WebRtcTransportRequestor, so the
 // camera's Answer and IceCandidates reaching a requestor are held by
 // internal/camera's tests and by go-fabric's
-// node/webrtc_provider_peers_test.go at v0.34.0; here a scripted answer shows the
+// node/webrtc_provider_peers_test.go at v0.36.0; here a scripted answer shows the
 // signal goes out and, refused, ends the session.
 func TestCameraEndToEnd(t *testing.T) {
 	e := newEnv(t, expose.Rule{Assist: true}, func(o *setup) { o.camera = true })
@@ -71,7 +72,7 @@ func TestCameraEndToEnd(t *testing.T) {
 		t.Fatalf("a camera without STREAM %+v", v)
 	}
 
-	invoke := func(cluster, cmd uint32, fields spec.Encodable) fabrictest.Result {
+	invoke := func(cluster datatype.ClusterID, cmd datatype.CommandID, fields spec.Encodable) client.Result {
 		t.Helper()
 		res, err := fabrictest.Invoke(e.ctx, e.pair, client.CommandAt(cam, cluster, cmd), fields)
 		if err != nil {
@@ -91,7 +92,7 @@ func TestCameraEndToEnd(t *testing.T) {
 
 	e.ha.SetWebRTCScript(func(o hatest.Offer) []map[string]any { return []map[string]any{hatest.SessionEvent(o.SessionID)} })
 	usage := wpdef.StreamUsageLiveView
-	origin := uint16(1)
+	origin := datatype.EndpointNumber(1)
 	offer := "v=0\r\no=- 1 1 IN IP4 192.0.2.1\r\ns=controller\r\n"
 	res = invoke(wpdef.ClusterID, wpdef.CmdProvideOffer, wpdef.ProvideOfferRequest{
 		WebRtcSessionId: spec.NullOf[uint16](), Sdp: offer, StreamUsage: &usage, OriginatingEndpointId: &origin,
@@ -199,12 +200,12 @@ func TestCameraOfferRefusedEndToEnd(t *testing.T) {
 		t.Fatalf("VideoStreamAllocate: %v", err)
 	}
 	e.ha.SetWebRTC("camera.front_door", false)
-	usage, origin := wpdef.StreamUsageLiveView, uint16(1)
+	usage, origin := wpdef.StreamUsageLiveView, datatype.EndpointNumber(1)
 	_, err = fabrictest.Invoke(e.ctx, e.pair, client.CommandAt(cam, wpdef.ClusterID, wpdef.CmdProvideOffer), wpdef.ProvideOfferRequest{
 		WebRtcSessionId: spec.NullOf[uint16](), Sdp: "v=0\r\no=- 1 1 IN IP4 192.0.2.1\r\ns=controller\r\n", StreamUsage: &usage, OriginatingEndpointId: &origin,
 		VideoStreams: &[]uint16{video.VideoStreamId},
 	})
-	var se *fabrictest.StatusError
+	var se *client.StatusError
 	if !errors.As(err, &se) {
 		t.Fatalf("a refused offer answered %v, want a status", err)
 	}
@@ -220,9 +221,9 @@ func TestCameraOfferRefusedEndToEnd(t *testing.T) {
 // controller: a video stream, then ProvideOffer; Home Assistant names its
 // session and answers nothing, so the view stands without signalling.
 // It returns the session's id and the command's error.
-func (e *env) cameraSession(ep, video uint16) (uint16, error) {
+func (e *env) cameraSession(ep datatype.EndpointNumber, video uint16) (uint16, error) {
 	e.t.Helper()
-	usage, origin := wpdef.StreamUsageLiveView, uint16(1)
+	usage, origin := wpdef.StreamUsageLiveView, datatype.EndpointNumber(1)
 	res, err := fabrictest.Invoke(e.ctx, e.pair, client.CommandAt(ep, wpdef.ClusterID, wpdef.CmdProvideOffer), wpdef.ProvideOfferRequest{
 		WebRtcSessionId: spec.NullOf[uint16](), Sdp: "v=0\r\no=- 1 1 IN IP4 192.0.2.1\r\ns=controller\r\n", StreamUsage: &usage, OriginatingEndpointId: &origin,
 		VideoStreams: &[]uint16{video},
@@ -238,7 +239,7 @@ func (e *env) cameraSession(ep, video uint16) (uint16, error) {
 }
 
 // cameraVideo allocates the camera's live view stream on ep.
-func (e *env) cameraVideo(ep uint16) uint16 {
+func (e *env) cameraVideo(ep datatype.EndpointNumber) uint16 {
 	e.t.Helper()
 	res, err := fabrictest.Invoke(e.ctx, e.pair, client.CommandAt(ep, csdef.ClusterID, csdef.CmdVideoStreamAllocate), csdef.VideoStreamAllocateRequest{
 		StreamUsage: csdef.StreamUsageLiveView, VideoCodec: csdef.VideoCodecH264, MinFrameRate: 15, MaxFrameRate: 30,
@@ -268,7 +269,7 @@ func TestCameraFabricBoundEndToEnd(t *testing.T) {
 		}
 	}
 	_, err := e.cameraSession(cam, video)
-	var se *fabrictest.StatusError
+	var se *client.StatusError
 	if !errors.As(err, &se) || se.Status != contract.StatusResourceExhausted {
 		t.Fatalf("an offer beyond the fabric's bound answered %v, want RESOURCE_EXHAUSTED", err)
 	}

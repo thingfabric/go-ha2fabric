@@ -12,7 +12,8 @@ import (
 	hamapping "sukramj.dev/go-hamapping"
 	"thingfabric.dev/go-fabric/cluster/spec"
 	wcdef "thingfabric.dev/go-fabric/cluster/spec/windowcovering"
-	"thingfabric.dev/go-fabric/eligibility"
+	"thingfabric.dev/go-fabric/contract"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/fabrictest"
 
 	"thingfabric.dev/go-ha2fabric/internal/bridge"
@@ -23,7 +24,7 @@ import (
 )
 
 // coverAttr reads one uint attribute of ep's WindowCovering.
-func (e *env) coverAttr(ep uint16, attr uint32, bits int) uint64 {
+func (e *env) coverAttr(ep datatype.EndpointNumber, attr datatype.AttributeID, bits int) uint64 {
 	e.t.Helper()
 	values, err := fabrictest.ReadCluster(e.ctx, e.pair, ep, wcdef.ClusterID)
 	if err != nil {
@@ -42,7 +43,7 @@ func (e *env) coverAttr(ep uint16, attr uint32, bits int) uint64 {
 
 // coverTiltNull reports whether ep's CurrentPositionTiltPercent100ths is
 // null (unknown).
-func (e *env) coverTiltNull(ep uint16) bool {
+func (e *env) coverTiltNull(ep datatype.EndpointNumber) bool {
 	e.t.Helper()
 	values, err := fabrictest.ReadCluster(e.ctx, e.pair, ep, wcdef.ClusterID)
 	if err != nil {
@@ -142,7 +143,7 @@ func TestCoverShapesBuild(t *testing.T) {
 			for _, g := range groups {
 				hp, mv := hamapping.Map(g.Device, g.Entities, plan.MapOptions(g.Regs, g.Names, in.Ports))
 				_, err := hp.Build(context.Background())
-				if err != nil && mv[0].State != eligibility.StateUnmappable {
+				if err != nil && mv[0].State != contract.EligibilityUnmappable {
 					t.Errorf("device_class %v features %d: %s and refused: %v", dc, feat, mv[0].State, err)
 				}
 				hp.Close()

@@ -12,6 +12,7 @@ import (
 	"sukramj.dev/go-hamqtt/model"
 	onoffdef "thingfabric.dev/go-fabric/cluster/spec/onoff"
 	"thingfabric.dev/go-fabric/controller/client"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/fabrictest"
 
 	"thingfabric.dev/go-ha2fabric/internal/adapt"
@@ -104,7 +105,7 @@ func TestDroppedCommandAttributeBack(t *testing.T) {
 	if e.onOff(ep) {
 		t.Fatal("switch.coffee reads on before the commands")
 	}
-	invoke := func(cmd uint32) error {
+	invoke := func(cmd datatype.CommandID) error {
 		_, err := fabrictest.Invoke(e.ctx, e.pair, client.CommandAt(ep, onoffdef.ClusterID, cmd), nil)
 		return err
 	}
@@ -118,7 +119,7 @@ func TestDroppedCommandAttributeBack(t *testing.T) {
 	bridge.FillCommands(e.br, model.Command{Entity: gone, Method: hamapping.MethodTurnOn})
 	// Off, then On (an On on an on plug is no command): both dropped.
 	errs := e.br.Status().CommandErrs
-	for _, cmd := range []uint32{onoffdef.CmdOff, onoffdef.CmdOn} {
+	for _, cmd := range []datatype.CommandID{onoffdef.CmdOff, onoffdef.CmdOn} {
 		if err := invoke(cmd); err != nil {
 			t.Fatal(err)
 		}

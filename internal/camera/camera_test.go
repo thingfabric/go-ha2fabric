@@ -167,7 +167,7 @@ func (s *signaller) Answer(_ context.Context, id uint16, sdp string) error {
 	return nil
 }
 
-func (s *signaller) IceCandidates(_ context.Context, id uint16, cs []gfcamera.ProviderICECandidate) error {
+func (s *signaller) IceCandidates(_ context.Context, id uint16, cs []wpdef.ICECandidateStruct) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.candErr != nil {

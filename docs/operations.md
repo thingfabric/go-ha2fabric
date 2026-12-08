@@ -115,7 +115,7 @@ again on every connection.
 | --- | --- | --- |
 | UDP `LISTEN` | `:5540` | Every Matter message. The add-on's `port` option sets it; change it when another Matter node on the same host uses 5540. |
 | UDP each node's `listen` | the next free port above `LISTEN`'s | A node created in the web UI (Nodes, below); the add-on's host networking needs no mapping. |
-| TCP `LISTEN` | off; on with `CAMERA` | Matter over TCP on the same port, for a camera's signals (Cameras, below; go-fabric `docs/guides/operations.md:72, 76` at v0.34.0). |
+| TCP `LISTEN` | off; on with `CAMERA` | Matter over TCP on the same port, for a camera's signals (Cameras, below; go-fabric `docs/guides/operations.md:72, 76` at v0.36.0). |
 | UDP 5353, `224.0.0.251`, `ff02::fb` | — | mDNS, below. |
 | IPv6 on the LAN | required | Matter's operational network is IPv6. |
 | TCP `WEB_LISTEN` | `127.0.0.1:8099`, the image's too; add-on `0.0.0.0:8486` | The web UI. Empty disables it. The image keeps it on loopback: `-e WEB_LISTEN=0.0.0.0:8099` (with `WEB_ALLOW` for `WEB_ADMIN`) opens it to the network. Reached by a DNS name, the name must be in `WEB_ALLOWED_HOSTS` (The web UI, below). |
@@ -159,7 +159,8 @@ bridge.
 **Interfaces** (`MDNS_INTERFACES`, the add-on's `mdns_interfaces`; empty is
 every multicast-capable interface). The responder announces and answers on
 the named host interfaces alone, with their addresses (go-fabric
-`node.MDNS.Interfaces` at v0.19.1); every node of the daemon, the
+`node.MDNS.Interfaces` since v0.19.1, `node.MDNSResponder.Interfaces` since
+v0.36.0); every node of the daemon, the
 configured one and the registry's, uses the same list. The UDP listen
 socket is not scoped by it. The case is a dual-homed host behind an mDNS
 reflector (go-ha2fabric#40: a Home Assistant OS host on a home VLAN and an
@@ -391,8 +392,8 @@ With `CAMERA=true` (the add-on option `camera`) a camera entity with the
 Camera (device type 0x0142) through go-hamapping's camera row; a camera
 without it stays unmapped. The option is **off by default**: go-fabric's
 ecosystem gate keeps camera clusters out of host devices until a live test
-with Apple Home has passed (go-fabric `docs/guides/camera.md:658-680` at
-v0.34.0), and the daemon follows it until that test is recorded.
+with Apple Home has passed (go-fabric `docs/guides/camera.md:659-681` at
+v0.36.0), and the daemon follows it until that test is recorded.
 
 What the daemon does — signalling only:
 
@@ -414,7 +415,7 @@ What the daemon does — signalling only:
 **TCP.** A signal carries an SDP, which rarely fits one UDP message (1178
 bytes of payload); go-fabric sends it over the controller's TCP session
 and refuses it on a UDP session (go-fabric `docs/guides/camera.md:158-165`
-at v0.34.0).
+at v0.36.0).
 With `CAMERA` on, the node therefore accepts Matter over TCP on its port;
 let TCP 5540 through a firewall. A controller that reached the bridge over
 UDP cannot receive the answer: the log says `camera.signal_too_large` and

@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	hamapping "sukramj.dev/go-hamapping"
-	"thingfabric.dev/go-fabric/eligibility"
+	"thingfabric.dev/go-fabric/contract"
 
 	"thingfabric.dev/go-ha2fabric/internal/adapt"
 	"thingfabric.dev/go-ha2fabric/internal/camera"
@@ -86,7 +86,7 @@ func FuzzPlanBuild(f *testing.F) {
 			plan.MergeVerdicts(verdicts, mv)
 			if _, err := hp.Build(context.Background()); err != nil {
 				for _, v := range mv {
-					if v.State != eligibility.StateUnmappable && !knownRefusal(v.Key, a, err) {
+					if v.State != contract.EligibilityUnmappable && !knownRefusal(v.Key, a, err) {
 						t.Fatalf("%s is %s and does not build: %v", v.Key, v.State, err)
 					}
 				}

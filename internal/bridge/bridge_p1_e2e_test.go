@@ -42,7 +42,7 @@ func TestFailedBatchOperationIsRetried(t *testing.T) {
 	e.eventually("the light left", func() bool { return e.served(key) == nil })
 
 	// Something else holds the light's key when it comes back.
-	plug, err := device.NewOnOffPlugInUnit(device.Options{StableKey: device.StringKey(key), Name: "foreign"})
+	plug, err := device.NewOnOffPlugInUnit(e.ctx, device.Options{StableKey: device.StringKey(key), Name: "foreign"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +128,7 @@ func TestEndpointsChangedAfterAppliedBatch(t *testing.T) {
 	e.ha.SetExposed("light.kitchen", false)
 	e.eventually("the light left", func() bool { return e.served(key) == nil })
 
-	plug, err := device.NewOnOffPlugInUnit(device.Options{StableKey: device.StringKey(key), Name: "foreign"})
+	plug, err := device.NewOnOffPlugInUnit(e.ctx, device.Options{StableKey: device.StringKey(key), Name: "foreign"})
 	if err != nil {
 		t.Fatal(err)
 	}

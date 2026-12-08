@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	gfcamera "thingfabric.dev/go-fabric/cluster/camera"
+	wpdef "thingfabric.dev/go-fabric/cluster/spec/webrtctransportprovider"
 
 	"thingfabric.dev/go-ha2fabric/internal/camera"
 )
@@ -24,7 +24,7 @@ func (goneController) Answer(ctx context.Context, _ uint16, _ string) error {
 	return ctx.Err()
 }
 
-func (goneController) IceCandidates(ctx context.Context, _ uint16, _ []gfcamera.ProviderICECandidate) error {
+func (goneController) IceCandidates(ctx context.Context, _ uint16, _ []wpdef.ICECandidateStruct) error {
 	<-ctx.Done()
 	return ctx.Err()
 }

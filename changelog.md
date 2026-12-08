@@ -11,6 +11,25 @@ All notable changes to this project are documented here. The format follows
 - go-fabric-ui `v0.18.2`: the page's Origin check refuses an `Origin`
   that carries `?`, `#`, `%` or a byte outside printable ASCII
   (go-fabric-ui#105). No browser sends one; no route or setting changes.
+- go-fabric `v0.34.0` → `v0.36.0` (over `v0.35.0`). The Matter
+  identifiers are typed (`datatype`): the configured vendor id is a
+  `datatype.VendorID`, the plan's `Verdict.DeviceType` (now 32 bits) and
+  `Endpoint` are `datatype` types — the web UI's JSON numbers are
+  unchanged. go-fabric's eligibility aliases are gone, so the plan reads
+  `contract.EligibilityVerdict`. The node's configuration takes go-fabric's
+  sealed variants: the store is a `node.StorePath`, the mDNS responder a
+  `node.MDNSResponder` with the configured interfaces. The camera's ICE
+  candidates are `webrtctransportprovider.ICECandidateStruct`.
+  `internal/arch` admits `datatype` beside the facade. The citations are
+  read again and re-pinned at the new versions. What Home Assistant and a
+  controller see is unchanged.
+- go-fabric-ui `v0.18.2` → `v0.20.0`: its Go API takes the typed
+  identifiers (`NodeConfigView.VendorID`); the controller family's Updates
+  tab and live transfer progress (0.19.0, 0.20.0) are not used here. No
+  route or setting of the bridge changes.
+- go-hamapping `v0.11.2` → `v0.12.0`: go-hamapping follows go-fabric
+  `v0.36.0`; its `Verdict` embeds `contract.EligibilityVerdict`. What
+  reaches Home Assistant is unchanged.
 
 ## [0.9.0] - 2026-12-05
 

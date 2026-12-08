@@ -11,6 +11,7 @@ import (
 	descriptordef "thingfabric.dev/go-fabric/cluster/spec/descriptor"
 	onoffdef "thingfabric.dev/go-fabric/cluster/spec/onoff"
 	"thingfabric.dev/go-fabric/controller/client"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/device"
 	"thingfabric.dev/go-fabric/fabrictest"
 
@@ -18,7 +19,7 @@ import (
 )
 
 // onOff reads the OnOff attribute of ep.
-func (e *env) onOff(ep uint16) bool {
+func (e *env) onOff(ep datatype.EndpointNumber) bool {
 	e.t.Helper()
 	values, err := fabrictest.ReadCluster(e.ctx, e.pair, ep, onoffdef.ClusterID)
 	if err != nil {
@@ -29,7 +30,7 @@ func (e *env) onOff(ep uint16) bool {
 }
 
 // staysOff holds that ep's OnOff reads false throughout a bounded wait.
-func (e *env) staysOff(ep uint16, what string) {
+func (e *env) staysOff(ep datatype.EndpointNumber, what string) {
 	e.t.Helper()
 	deadline := time.Now().Add(500 * time.Millisecond)
 	for time.Now().Before(deadline) {
@@ -58,7 +59,7 @@ func TestActionPlugs(t *testing.T) {
 		{"automation.nachtlicht", "automation", "automation/plug", "trigger"},
 	} {
 		t.Run(c.row, func(t *testing.T) {
-			if v := e.verdict(c.entity); v.Row != c.row || v.DeviceType != uint16(device.OnOffPlugInUnitID) {
+			if v := e.verdict(c.entity); v.Row != c.row || v.DeviceType != device.OnOffPlugInUnitID {
 				t.Fatalf("verdict %+v", v)
 			}
 			ep := e.mustEndpoint(c.entity)
@@ -70,7 +71,7 @@ func TestActionPlugs(t *testing.T) {
 			// BridgedNode.
 			st, _ := descriptordef.StateFrom(values)
 			if !slices.ContainsFunc(st.DeviceTypeList, func(d descriptordef.DeviceTypeStruct) bool {
-				return d.DeviceType == uint32(device.OnOffPlugInUnitID)
+				return d.DeviceType == device.OnOffPlugInUnitID
 			}) {
 				t.Fatalf("device types %+v", st.DeviceTypeList)
 			}

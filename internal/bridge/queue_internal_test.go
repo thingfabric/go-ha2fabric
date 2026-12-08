@@ -66,7 +66,7 @@ func floodBridge(t *testing.T, up *fakeUp) (*Bridge, *device.Device) {
 	t.Helper()
 	b := New(nil, up, Options{Debounce: 5 * time.Millisecond, Logger: slog.New(slog.DiscardHandler), Input: func() plan.Input { return plan.Input{} }})
 	b.connected.Store(up.Connected())
-	plug, err := device.NewOnOffPlugInUnit(device.Options{StableKey: device.StringKey("ha:dev/a"), Name: "a"})
+	plug, err := device.NewOnOffPlugInUnit(context.Background(), device.Options{StableKey: device.StringKey("ha:dev/a"), Name: "a"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -16,6 +16,7 @@ import (
 	onoffdef "thingfabric.dev/go-fabric/cluster/spec/onoff"
 	temperaturedef "thingfabric.dev/go-fabric/cluster/spec/temperaturemeasurement"
 	"thingfabric.dev/go-fabric/controller/client"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/fabrictest"
 	"thingfabric.dev/go-fabric/node"
 
@@ -87,21 +88,21 @@ func newEnv(t *testing.T, rule expose.Rule, edit ...func(*setup)) *env {
 	opts := s.Options
 	// A camera's offer is a large message, which the controller sends over
 	// TCP only (go-fabric cluster/camera/requestor_parity_matterjs_test.go:
-	// 470-487 at v0.34.0): the site runs on loopback sockets and the node
+	// 473-490 at v0.36.0): the site runs on loopback sockets and the node
 	// accepts TCP, as the daemon's config.Config.Node does with the camera on.
 	site := fabrictest.NewSite(t, fabrictest.Options{Clock: clock.System{}, Logger: logger(), Loopback: s.camera})
 	// The daemon's own node configuration on the site (go-fabric
 	// fabrictest.Site.AddNode, v0.12.1): the identity, the commissioning
 	// values and the health probe main.go hands node.New; the site puts in
-	// its network, clock, advertiser and a store (StorePath is empty).
-	daemon := (&config.Config{
+	// its network, clock, advertiser and a store (siteNode leaves Store nil).
+	daemon := siteNode(&config.Config{
 		Passcode: 20202021, Discriminator: 3840, VendorID: 0xFFF1, ProductID: 0x8000, Label: "go-ha2fabric", Camera: s.camera,
-	}).Node(logger())
+	})
 	var dev *fabrictest.Device
 	if s.camera {
 		// fabrictest's AddNode clears the program's TCP roles
-		// (go-fabric fabrictest/device.go:351-356 at v0.34.0); a topology's
-		// Configure runs after the site's defaults (:335-337), so the camera env
+		// (go-fabric fabrictest/device.go:350-355 at v0.36.0); a topology's
+		// Configure runs after the site's defaults (:333-335), so the camera env
 		// takes the daemon's identity and its TCP role through it.
 		dev = site.AddDevice(fabrictest.Topology{Configure: func(cfg *node.Config) {
 			cfg.Network.TCP = daemon.Network.TCP
@@ -154,7 +155,7 @@ func (e *env) commission() {
 	e.pair = pair
 }
 
-func (e *env) endpoint(entityID string) (uint16, bool) {
+func (e *env) endpoint(entityID string) (datatype.EndpointNumber, bool) {
 	vs := e.br.Plan()
 	for i := range vs {
 		if vs[i].EntityID == entityID && vs[i].Endpoint != 0 {
@@ -191,7 +192,7 @@ func (e *env) eventually(what string, cond func() bool) {
 	}
 }
 
-func (e *env) reachable(ep uint16) bool {
+func (e *env) reachable(ep datatype.EndpointNumber) bool {
 	e.t.Helper()
 	values, err := fabrictest.ReadCluster(e.ctx, e.pair, ep, bridgedbidef.ClusterID)
 	if err != nil {
@@ -243,20 +244,20 @@ func TestEndToEnd(t *testing.T) {
 	}
 
 	// A state_changed reaches the controller's subscription.
-	reports := make(chan *fabrictest.Report, 16)
-	sub, err := fabrictest.Subscribe(e.ctx, e.pair, fabrictest.SubscribeRequest{
-		Attributes: []fabrictest.AttributePath{
+	reports := make(chan *client.Report, 16)
+	sub, err := fabrictest.Subscribe(e.ctx, e.pair, client.SubscribePaths{
+		Attributes: []client.AttributePath{
 			client.AttributeAt(temp, temperaturedef.ClusterID, temperaturedef.AttrMeasuredValue),
 			client.AttributeAt(light, bridgedbidef.ClusterID, bridgedbidef.AttrReachable),
 		},
-		Updated: func(r *fabrictest.Report) error { reports <- r; return nil },
+		Updated: func(r *client.Report) error { reports <- r; return nil },
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer sub.Close()
 	e.ha.SetState("sensor.living_temperature", "22.25", nil)
-	e.waitReport(reports, "MeasuredValue 2225", func(r *fabrictest.Report) bool {
+	e.waitReport(reports, "MeasuredValue 2225", func(r *client.Report) bool {
 		st, _ := temperaturedef.StateFrom(r.Values(temp, temperaturedef.ClusterID))
 		_, ok := r.Value(temp, temperaturedef.ClusterID, temperaturedef.AttrMeasuredValue)
 		return ok && st.MeasuredValue != nil && *st.MeasuredValue == 2225
@@ -307,7 +308,7 @@ func TestEndToEnd(t *testing.T) {
 	// Home Assistant going away makes every endpoint unreachable; its
 	// return makes them reachable again.
 	e.ha.Down()
-	e.waitReport(reports, "Reachable false", func(r *fabrictest.Report) bool {
+	e.waitReport(reports, "Reachable false", func(r *client.Report) bool {
 		st, _ := bridgedbidef.StateFrom(r.Values(light, bridgedbidef.ClusterID))
 		_, ok := r.Value(light, bridgedbidef.ClusterID, bridgedbidef.AttrReachable)
 		return ok && !st.Reachable
@@ -319,7 +320,7 @@ func TestEndToEnd(t *testing.T) {
 	}
 }
 
-func (e *env) waitReport(reports <-chan *fabrictest.Report, what string, match func(*fabrictest.Report) bool) {
+func (e *env) waitReport(reports <-chan *client.Report, what string, match func(*client.Report) bool) {
 	e.t.Helper()
 	timeout := time.After(20 * time.Second)
 	for {
@@ -332,4 +333,14 @@ func (e *env) waitReport(reports <-chan *fabrictest.Report, what string, match f
 			e.t.Fatalf("no report: %s", what)
 		}
 	}
+}
+
+// siteNode is the daemon's node configuration as the site takes it: the
+// site puts in its own store where the configuration states none, and
+// config.Node states a node.StorePath (go-fabric's sealed store variant,
+// v0.36.0), so the test leaves Store nil.
+func siteNode(c *config.Config) node.Config {
+	nc := c.Node(logger())
+	nc.Store = nil
+	return nc
 }

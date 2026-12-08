@@ -15,7 +15,7 @@ import (
 
 	hamapping "sukramj.dev/go-hamapping"
 	"sukramj.dev/go-hamqtt/model"
-	"thingfabric.dev/go-fabric/eligibility"
+	"thingfabric.dev/go-fabric/contract"
 
 	"thingfabric.dev/go-ha2fabric/internal/adapt"
 	"thingfabric.dev/go-ha2fabric/internal/ha"
@@ -39,70 +39,70 @@ func TestEntitiesMeetTheirRows(t *testing.T) {
 		name  string
 		st    *ha.State
 		row   string
-		state eligibility.State
+		state contract.EligibilityState
 	}{
-		{"light hs", state("light.a", "on", map[string]any{"supported_color_modes": []any{"hs"}, "color_mode": "hs", "hs_color": []any{30.0, 50.0}, "brightness": 128.0}), "light/extended_color", eligibility.StateMappable},
-		{"light xy+ct", state("light.b", "on", map[string]any{"supported_color_modes": []any{"color_temp", "xy"}, "min_color_temp_kelvin": 2000.0, "max_color_temp_kelvin": 6500.0}), "light/extended_color", eligibility.StateMappable},
-		{"light rgb", state("light.c", "on", map[string]any{"supported_color_modes": []any{"rgb"}}), "light/rgb", eligibility.StatePartial},
-		{"light rgbww", state("light.c2", "on", map[string]any{"supported_color_modes": []any{"rgbww"}}), "light/rgb", eligibility.StatePartial},
-		{"light ct", state("light.d", "on", map[string]any{"supported_color_modes": []any{"color_temp"}, "min_color_temp_kelvin": 2200.0, "max_color_temp_kelvin": 6500.0, "color_temp_kelvin": 2700.0}), "light/color_temperature", eligibility.StateMappable},
-		{"light brightness", state("light.e", "off", map[string]any{"supported_color_modes": []any{"brightness"}}), "light/dimmable", eligibility.StateMappable},
-		{"light white", state("light.e2", "off", map[string]any{"supported_color_modes": []any{"white", "hs"}}), "light/extended_color", eligibility.StateMappable},
-		{"light onoff", state("light.f", "on", map[string]any{"supported_color_modes": []any{"onoff"}}), "light/onoff", eligibility.StateMappable},
-		{"switch outlet", state("switch.a", "on", map[string]any{"device_class": "outlet"}), "switch/plug", eligibility.StateMappable},
-		{"switch plain", state("switch.b", "off", map[string]any{}), "switch/plug", eligibility.StateMappable},
-		{"temperature", state("sensor.t", "21.5", map[string]any{"device_class": "temperature", "unit_of_measurement": "°C", "state_class": "measurement"}), "sensor/temperature", eligibility.StateMappable},
-		{"temperature F", state("sensor.tf", "70", map[string]any{"device_class": "temperature", "unit_of_measurement": "°F"}), "sensor/temperature", eligibility.StateMappable},
-		{"humidity", state("sensor.h", "40", map[string]any{"device_class": "humidity", "unit_of_measurement": "%"}), "sensor/humidity", eligibility.StateMappable},
-		{"pressure", state("sensor.p", "1013", map[string]any{"device_class": "atmospheric_pressure", "unit_of_measurement": "hPa"}), "sensor/pressure", eligibility.StateMappable},
-		{"illuminance", state("sensor.l", "300", map[string]any{"device_class": "illuminance", "unit_of_measurement": "lx"}), "sensor/illuminance", eligibility.StateMappable},
-		{"power", state("sensor.w", "60", map[string]any{"device_class": "power", "unit_of_measurement": "W"}), "sensor/power", eligibility.StateMappable},
-		{"energy", state("sensor.kwh", "1.5", map[string]any{"device_class": "energy", "unit_of_measurement": "kWh", "state_class": "total_increasing"}), "sensor/energy", eligibility.StateMappable},
-		{"battery alone", state("sensor.b", "80", map[string]any{"device_class": "battery", "unit_of_measurement": "%"}), "sensor/battery", eligibility.StatePartial},
-		{"no device class", state("sensor.cpu", "4", map[string]any{"unit_of_measurement": "%"}), "sensor/no_device_class", eligibility.StateUnmappable},
-		{"co2", state("sensor.co2", "400", map[string]any{"device_class": "carbon_dioxide", "unit_of_measurement": "ppm"}), "sensor/carbon_dioxide", eligibility.StateMappable},
-		{"door", state("binary_sensor.d", "off", map[string]any{"device_class": "door"}), "binary_sensor/contact", eligibility.StateMappable},
-		{"motion", state("binary_sensor.m", "on", map[string]any{"device_class": "motion"}), "binary_sensor/motion", eligibility.StateMappable},
-		{"occupancy", state("binary_sensor.o", "on", map[string]any{"device_class": "occupancy"}), "binary_sensor/occupancy", eligibility.StateMappable},
-		{"moisture", state("binary_sensor.w", "off", map[string]any{"device_class": "moisture"}), "binary_sensor/water_leak", eligibility.StateMappable},
-		{"smoke", state("binary_sensor.s", "off", map[string]any{"device_class": "smoke"}), "binary_sensor/smoke", eligibility.StateMappable},
-		{"generic binary", state("binary_sensor.g", "off", map[string]any{}), "binary_sensor/generic", eligibility.StateMappable},
-		{"connectivity", state("binary_sensor.c", "on", map[string]any{"device_class": "connectivity"}), "binary_sensor/no_device_type", eligibility.StateUnmappable},
-		{"cover", state("cover.a", "open", map[string]any{"device_class": "blind", "current_position": 70.0, "supported_features": 15.0}), "cover/window_covering", eligibility.StateMappable},
+		{"light hs", state("light.a", "on", map[string]any{"supported_color_modes": []any{"hs"}, "color_mode": "hs", "hs_color": []any{30.0, 50.0}, "brightness": 128.0}), "light/extended_color", contract.EligibilityMappable},
+		{"light xy+ct", state("light.b", "on", map[string]any{"supported_color_modes": []any{"color_temp", "xy"}, "min_color_temp_kelvin": 2000.0, "max_color_temp_kelvin": 6500.0}), "light/extended_color", contract.EligibilityMappable},
+		{"light rgb", state("light.c", "on", map[string]any{"supported_color_modes": []any{"rgb"}}), "light/rgb", contract.EligibilityPartial},
+		{"light rgbww", state("light.c2", "on", map[string]any{"supported_color_modes": []any{"rgbww"}}), "light/rgb", contract.EligibilityPartial},
+		{"light ct", state("light.d", "on", map[string]any{"supported_color_modes": []any{"color_temp"}, "min_color_temp_kelvin": 2200.0, "max_color_temp_kelvin": 6500.0, "color_temp_kelvin": 2700.0}), "light/color_temperature", contract.EligibilityMappable},
+		{"light brightness", state("light.e", "off", map[string]any{"supported_color_modes": []any{"brightness"}}), "light/dimmable", contract.EligibilityMappable},
+		{"light white", state("light.e2", "off", map[string]any{"supported_color_modes": []any{"white", "hs"}}), "light/extended_color", contract.EligibilityMappable},
+		{"light onoff", state("light.f", "on", map[string]any{"supported_color_modes": []any{"onoff"}}), "light/onoff", contract.EligibilityMappable},
+		{"switch outlet", state("switch.a", "on", map[string]any{"device_class": "outlet"}), "switch/plug", contract.EligibilityMappable},
+		{"switch plain", state("switch.b", "off", map[string]any{}), "switch/plug", contract.EligibilityMappable},
+		{"temperature", state("sensor.t", "21.5", map[string]any{"device_class": "temperature", "unit_of_measurement": "°C", "state_class": "measurement"}), "sensor/temperature", contract.EligibilityMappable},
+		{"temperature F", state("sensor.tf", "70", map[string]any{"device_class": "temperature", "unit_of_measurement": "°F"}), "sensor/temperature", contract.EligibilityMappable},
+		{"humidity", state("sensor.h", "40", map[string]any{"device_class": "humidity", "unit_of_measurement": "%"}), "sensor/humidity", contract.EligibilityMappable},
+		{"pressure", state("sensor.p", "1013", map[string]any{"device_class": "atmospheric_pressure", "unit_of_measurement": "hPa"}), "sensor/pressure", contract.EligibilityMappable},
+		{"illuminance", state("sensor.l", "300", map[string]any{"device_class": "illuminance", "unit_of_measurement": "lx"}), "sensor/illuminance", contract.EligibilityMappable},
+		{"power", state("sensor.w", "60", map[string]any{"device_class": "power", "unit_of_measurement": "W"}), "sensor/power", contract.EligibilityMappable},
+		{"energy", state("sensor.kwh", "1.5", map[string]any{"device_class": "energy", "unit_of_measurement": "kWh", "state_class": "total_increasing"}), "sensor/energy", contract.EligibilityMappable},
+		{"battery alone", state("sensor.b", "80", map[string]any{"device_class": "battery", "unit_of_measurement": "%"}), "sensor/battery", contract.EligibilityPartial},
+		{"no device class", state("sensor.cpu", "4", map[string]any{"unit_of_measurement": "%"}), "sensor/no_device_class", contract.EligibilityUnmappable},
+		{"co2", state("sensor.co2", "400", map[string]any{"device_class": "carbon_dioxide", "unit_of_measurement": "ppm"}), "sensor/carbon_dioxide", contract.EligibilityMappable},
+		{"door", state("binary_sensor.d", "off", map[string]any{"device_class": "door"}), "binary_sensor/contact", contract.EligibilityMappable},
+		{"motion", state("binary_sensor.m", "on", map[string]any{"device_class": "motion"}), "binary_sensor/motion", contract.EligibilityMappable},
+		{"occupancy", state("binary_sensor.o", "on", map[string]any{"device_class": "occupancy"}), "binary_sensor/occupancy", contract.EligibilityMappable},
+		{"moisture", state("binary_sensor.w", "off", map[string]any{"device_class": "moisture"}), "binary_sensor/water_leak", contract.EligibilityMappable},
+		{"smoke", state("binary_sensor.s", "off", map[string]any{"device_class": "smoke"}), "binary_sensor/smoke", contract.EligibilityMappable},
+		{"generic binary", state("binary_sensor.g", "off", map[string]any{}), "binary_sensor/generic", contract.EligibilityMappable},
+		{"connectivity", state("binary_sensor.c", "on", map[string]any{"device_class": "connectivity"}), "binary_sensor/no_device_type", contract.EligibilityUnmappable},
+		{"cover", state("cover.a", "open", map[string]any{"device_class": "blind", "current_position": 70.0, "supported_features": 15.0}), "cover/window_covering", contract.EligibilityMappable},
 		// A cover without SET_POSITION: Lift without PositionAwareLift,
 		// which go-fabric's kit builds at v0.17.0 (report H2, Q1).
-		{"garage", state("cover.g", "closed", map[string]any{"device_class": "garage", "supported_features": 3.0}), "cover/window_covering", eligibility.StatePartial},
-		{"climate heat", state("climate.a", "heat", map[string]any{"hvac_modes": []any{"off", "heat"}, "min_temp": 7.0, "max_temp": 35.0, "current_temperature": 20.0, "temperature": 21.0, "supported_features": 1.0}), "climate/thermostat", eligibility.StateMappable},
-		{"climate presets", state("climate.b", "heat_cool", map[string]any{"hvac_modes": []any{"off", "heat_cool", "auto"}, "preset_modes": []any{"eco"}, "fan_modes": []any{"low"}}), "climate/thermostat", eligibility.StatePartial},
-		{"climate fan only", state("climate.c", "fan_only", map[string]any{"hvac_modes": []any{"off", "fan_only"}}), "climate/no_heating_or_cooling", eligibility.StateUnmappable},
-		{"lock", state("lock.a", "locked", map[string]any{"supported_features": 0.0}), "lock/door_lock", eligibility.StateMappable},
-		{"lock open", state("lock.b", "locked", map[string]any{"supported_features": 1.0}), "lock/door_lock", eligibility.StatePartial},
-		{"fan", state("fan.a", "on", map[string]any{"percentage": 50.0, "oscillating": false, "supported_features": 51.0}), "fan/fan", eligibility.StateMappable},
-		{"fan presets", state("fan.b", "on", map[string]any{"percentage": 50.0, "preset_modes": []any{"auto", "sleep"}, "supported_features": 9.0}), "fan/fan", eligibility.StatePartial},
-		{"button", state("button.a", "unknown", map[string]any{}), "button/plug", eligibility.StateMappable},
-		{"media player", state("media_player.tv", "off", map[string]any{}), "media_player/unmapped", eligibility.StateUnmappable},
+		{"garage", state("cover.g", "closed", map[string]any{"device_class": "garage", "supported_features": 3.0}), "cover/window_covering", contract.EligibilityPartial},
+		{"climate heat", state("climate.a", "heat", map[string]any{"hvac_modes": []any{"off", "heat"}, "min_temp": 7.0, "max_temp": 35.0, "current_temperature": 20.0, "temperature": 21.0, "supported_features": 1.0}), "climate/thermostat", contract.EligibilityMappable},
+		{"climate presets", state("climate.b", "heat_cool", map[string]any{"hvac_modes": []any{"off", "heat_cool", "auto"}, "preset_modes": []any{"eco"}, "fan_modes": []any{"low"}}), "climate/thermostat", contract.EligibilityPartial},
+		{"climate fan only", state("climate.c", "fan_only", map[string]any{"hvac_modes": []any{"off", "fan_only"}}), "climate/no_heating_or_cooling", contract.EligibilityUnmappable},
+		{"lock", state("lock.a", "locked", map[string]any{"supported_features": 0.0}), "lock/door_lock", contract.EligibilityMappable},
+		{"lock open", state("lock.b", "locked", map[string]any{"supported_features": 1.0}), "lock/door_lock", contract.EligibilityPartial},
+		{"fan", state("fan.a", "on", map[string]any{"percentage": 50.0, "oscillating": false, "supported_features": 51.0}), "fan/fan", contract.EligibilityMappable},
+		{"fan presets", state("fan.b", "on", map[string]any{"percentage": 50.0, "preset_modes": []any{"auto", "sleep"}, "supported_features": 9.0}), "fan/fan", contract.EligibilityPartial},
+		{"button", state("button.a", "unknown", map[string]any{}), "button/plug", contract.EligibilityMappable},
+		{"media player", state("media_player.tv", "off", map[string]any{}), "media_player/unmapped", contract.EligibilityUnmappable},
 		// The rows of go-hamapping v0.3.0 (R1-R5), on the fixtures' shapes.
-		{"frequency", state("sensor.hz", "50.02", map[string]any{"device_class": "frequency", "unit_of_measurement": "Hz", "state_class": "measurement"}), "sensor/frequency", eligibility.StateMappable},
-		{"flow", state("sensor.flow", "12.5", map[string]any{"device_class": "volume_flow_rate", "unit_of_measurement": "L/min", "state_class": "measurement"}), "sensor/volume_flow_rate", eligibility.StateMappable},
-		{"button pressed", state("button.r", "2026-10-24T22:00:00.000000+00:00", map[string]any{"device_class": "restart"}), "button/plug", eligibility.StateMappable},
-		{"event", state("event.e", "2026-10-25T07:59:00.000+00:00", map[string]any{"event_types": []any{"press", "long_press"}, "event_type": "press", "device_class": "button"}), "event/generic_switch", eligibility.StatePartial},
-		{"select", state("select.s", "Evening", map[string]any{"options": []any{"Day", "Evening", "Movie night"}}), "select/mode_select", eligibility.StateMappable},
+		{"frequency", state("sensor.hz", "50.02", map[string]any{"device_class": "frequency", "unit_of_measurement": "Hz", "state_class": "measurement"}), "sensor/frequency", contract.EligibilityMappable},
+		{"flow", state("sensor.flow", "12.5", map[string]any{"device_class": "volume_flow_rate", "unit_of_measurement": "L/min", "state_class": "measurement"}), "sensor/volume_flow_rate", contract.EligibilityMappable},
+		{"button pressed", state("button.r", "2026-10-24T22:00:00.000000+00:00", map[string]any{"device_class": "restart"}), "button/plug", contract.EligibilityMappable},
+		{"event", state("event.e", "2026-10-25T07:59:00.000+00:00", map[string]any{"event_types": []any{"press", "long_press"}, "event_type": "press", "device_class": "button"}), "event/generic_switch", contract.EligibilityPartial},
+		{"select", state("select.s", "Evening", map[string]any{"options": []any{"Day", "Evening", "Movie night"}}), "select/mode_select", contract.EligibilityMappable},
 		{"air conditioner", state("climate.ac", "cool", map[string]any{
 			"hvac_modes": []any{"off", "cool", "heat", "heat_cool"}, "min_temp": 16.0, "max_temp": 30.0, "fan_modes": []any{"low", "medium", "high", "auto"}, "preset_modes": []any{"eco", "comfort"},
 			"current_temperature": 24.5, "temperature": 22.0, "fan_mode": "auto", "preset_mode": "comfort", "supported_features": 409.0,
-		}), "climate/air_conditioner", eligibility.StatePartial},
-		{"vacuum", state("vacuum.v", "docked", map[string]any{"supported_features": 12316.0}), "vacuum/robotic_vacuum_cleaner", eligibility.StatePartial},
-		{"vacuum without start", state("vacuum.w", "docked", map[string]any{"supported_features": 4096.0}), "vacuum/unmapped", eligibility.StateUnmappable},
-		{"valve", state("valve.v", "closed", map[string]any{"is_closed": true, "device_class": "water", "supported_features": 3.0}), "valve/water_valve", eligibility.StateMappable},
+		}), "climate/air_conditioner", contract.EligibilityPartial},
+		{"vacuum", state("vacuum.v", "docked", map[string]any{"supported_features": 12316.0}), "vacuum/robotic_vacuum_cleaner", contract.EligibilityPartial},
+		{"vacuum without start", state("vacuum.w", "docked", map[string]any{"supported_features": 4096.0}), "vacuum/unmapped", contract.EligibilityUnmappable},
+		{"valve", state("valve.v", "closed", map[string]any{"is_closed": true, "device_class": "water", "supported_features": 3.0}), "valve/water_valve", contract.EligibilityMappable},
 		{"water heater", state("water_heater.w", "eco", map[string]any{
 			"min_temp": 40.0, "max_temp": 65.0, "operation_list": []any{"off", "eco", "performance"}, "current_temperature": 52.0, "temperature": 55.0, "operation_mode": "eco", "supported_features": 11.0,
-		}), "water_heater/thermostat", eligibility.StatePartial},
-		{"speaker", state("media_player.s", "playing", map[string]any{"volume_level": 0.5, "is_volume_muted": false, "device_class": "speaker", "supported_features": 396.0}), "media_player/speaker", eligibility.StateMappable},
-		{"tv", state("media_player.t", "on", map[string]any{"volume_level": 0.2, "is_volume_muted": false, "device_class": "tv", "supported_features": 21897.0}), "media_player/video_player", eligibility.StatePartial},
+		}), "water_heater/thermostat", contract.EligibilityPartial},
+		{"speaker", state("media_player.s", "playing", map[string]any{"volume_level": 0.5, "is_volume_muted": false, "device_class": "speaker", "supported_features": 396.0}), "media_player/speaker", contract.EligibilityMappable},
+		{"tv", state("media_player.t", "on", map[string]any{"volume_level": 0.2, "is_volume_muted": false, "device_class": "tv", "supported_features": 21897.0}), "media_player/video_player", contract.EligibilityPartial},
 		// The rows of go-hamapping v0.4.5 (C2): actions as plug-in units.
-		{"script", state("script.s", "off", map[string]any{}), "script/plug", eligibility.StateMappable},
-		{"scene", state("scene.s", "2026-11-07T19:30:00.000000+00:00", map[string]any{}), "scene/plug", eligibility.StateMappable},
-		{"automation", state("automation.s", "on", map[string]any{}), "automation/plug", eligibility.StateMappable},
+		{"script", state("script.s", "off", map[string]any{}), "script/plug", contract.EligibilityMappable},
+		{"scene", state("scene.s", "2026-11-07T19:30:00.000000+00:00", map[string]any{}), "scene/plug", contract.EligibilityMappable},
+		{"automation", state("automation.s", "on", map[string]any{}), "automation/plug", contract.EligibilityMappable},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			e := entity(c.st.EntityID, c.st)
@@ -114,7 +114,7 @@ func TestEntitiesMeetTheirRows(t *testing.T) {
 			if v.Row != c.row || v.State != c.state {
 				t.Fatalf("verdict %s %v (%s), want %s %v", v.Row, v.State, v.Reason, c.row, c.state)
 			}
-			if c.state == eligibility.StateUnmappable {
+			if c.state == contract.EligibilityUnmappable {
 				return
 			}
 			devs, err := p.Build(context.Background())
