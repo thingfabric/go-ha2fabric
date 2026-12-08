@@ -5,6 +5,12 @@ tracks the project release; the project's
 [changelog.md](https://github.com/thingfabric/go-ha2fabric/blob/main/changelog.md)
 has the details.
 
+## 0.10.0
+
+- Updated libraries (go-fabric 0.36.0, go-fabric-ui 0.20.0,
+  go-hamapping 0.12.0). Nothing changes for Home Assistant, a controller
+  or the web interface; a backup before updating is still a good idea.
+
 ## 0.9.0
 
 - Updated libraries (go-fabric 0.34.0, go-fabric-ui 0.18.1,

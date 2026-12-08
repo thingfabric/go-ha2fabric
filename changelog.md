@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-08
+
+A library release: go-hamapping `v0.12.0`, go-fabric `v0.36.0` and
+go-fabric-ui `v0.20.0`. The Matter identifiers are typed across the three;
+what Home Assistant, a controller and the web UI see is unchanged. The
+release archives and the image are built for linux/amd64 and linux/arm64
+only.
+
 ### Changed
 
 - go-fabric-ui `v0.18.2`: the page's Origin check refuses an `Origin`
