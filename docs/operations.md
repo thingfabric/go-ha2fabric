@@ -600,7 +600,7 @@ Assistant's own names, manufacturers, models, versions and serials reach
 the controllers without them. A bridged device names Home Assistant's manufacturer
 as its VendorName and the device's model, else its model id, as its
 ProductName, cut to 32 bytes (go-hamapping `docs/by_design.md` at
-v0.13.0); it states no ProductLabel, VendorID or ProductID. The status page
+v0.13.1); it states no ProductLabel, VendorID or ProductID. The status page
 lists the configuration's warnings: unresolved label values
 (`label_unresolved`), a sync with Home Assistant that keeps failing
 (`sync_failed`, with the error; `bridge.sync_failed` or `bridge.batch` in Logs), an overrides file moved aside at start

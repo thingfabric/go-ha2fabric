@@ -9,7 +9,7 @@ All notable changes to this project are documented here. The format follows
 ## [0.11.0] - 2026-12-10
 
 A library release with one change a controller sees: go-hamapping
-`v0.13.0`, go-fabric `v0.37.0` and go-fabric-ui `v0.21.0`, built with Go
+`v0.13.1`, go-fabric `v0.37.0` and go-fabric-ui `v0.21.0`, built with Go
 1.27.5. A bridged device's BridgedDeviceBasicInformation names the Home
 Assistant device's model as its ProductName and no longer carries names
 derived from the device's address or the bridge's own vendor and product
@@ -17,7 +17,7 @@ ids. The store's schema is unchanged since 0.7.0.
 
 ### Changed
 
-- **Wire:** go-hamapping `v0.12.1` → `v0.13.0` with go-fabric `v0.36.0` →
+- **Wire:** go-hamapping `v0.12.1` → `v0.13.1` with go-fabric `v0.36.0` →
   `v0.37.0`. A bridged device's BridgedDeviceBasicInformation ProductName
   is the Home Assistant device's `model`, else its `model_id`, cut to 32
   bytes; a device with neither has none. VendorName stays the device's
@@ -32,7 +32,10 @@ ids. The store's schema is unchanged since 0.7.0.
 - go-fabric `v0.37.0` also persists the nonvolatile attributes of the
   servers a node builds (a light's OnOff, level and colour, a cover's
   positions, among others); the first sync with Home Assistant after a
-  start sets the current state as before. No other
+  start sets the current state as before. go-hamapping `v0.13.1` states
+  a cover's tilt position as unknown (null) when the cover no longer
+  reports SET_TILT_POSITION, so a re-planned cover does not serve the
+  stored tilt of its earlier feature set. No other
   break of `v0.37.0` reaches this daemon's code; the citations of
   go-fabric and go-hamapping are read again and re-pinned at the new
   versions.
