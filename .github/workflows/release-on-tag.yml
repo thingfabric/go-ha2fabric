@@ -25,7 +25,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  GO_VERSION: "1.27.4"
+  GO_VERSION: "1.27.5"
   # The SBOM generator, run with `go run` at this version (the Go checksum
   # database verifies it); Dependabot does not see it — bump by hand.
   CYCLONEDX_GOMOD_VERSION: "v1.12.0"

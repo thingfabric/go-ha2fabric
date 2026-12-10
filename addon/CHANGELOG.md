@@ -5,6 +5,16 @@ tracks the project release; the project's
 [changelog.md](https://github.com/thingfabric/go-ha2fabric/blob/main/changelog.md)
 has the details.
 
+## 0.11.0
+
+- Updated libraries (go-fabric 0.37.0, go-fabric-ui 0.21.0,
+  go-hamapping 0.13.1) and Go 1.27.5.
+- A controller now shows a bridged device's model (from Home Assistant)
+  as its product name, and no longer product names made up from the
+  device's address or the bridge's own vendor and product ids. A
+  controller may show the new values after it reads the bridge again.
+  A backup before updating is still a good idea.
+
 ## 0.10.0
 
 - Updated libraries (go-fabric 0.36.0, go-fabric-ui 0.20.0,
