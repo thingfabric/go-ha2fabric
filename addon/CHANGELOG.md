@@ -5,6 +5,14 @@ tracks the project release; the project's
 [changelog.md](https://github.com/thingfabric/go-ha2fabric/blob/main/changelog.md)
 has the details.
 
+## 0.11.1
+
+- Goes back to the libraries of 0.10.0 (go-fabric 0.36.0, go-fabric-ui
+  0.20.0, go-hamapping 0.12.1). With 0.11.0, Apple Home showed bridged
+  devices without their functions (issue #99). Go stays at 1.27.5.
+- If Apple Home still shows devices without functions after this update,
+  remove the bridge from Apple Home and pair it again.
+
 ## 0.11.0
 
 - Updated libraries (go-fabric 0.37.0, go-fabric-ui 0.21.0,

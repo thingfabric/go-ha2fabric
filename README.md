@@ -20,7 +20,7 @@ Twin of [`go-hamapping`](https://github.com/SukramJ/go-hamapping); both are buil
 setup (pure Go, `CGO_ENABLED=0`, Apache-2.0 with a contributor licence
 agreement, the same guards in CI).
 
-> **Status: 0.11.0, released.** The daemon and its Home Assistant add-on
+> **Status: 0.11.1, released.** The daemon and its Home Assistant add-on
 > run. Cameras stay an opt-in (brief R6) until a real pairing with Apple
 > Home has passed, which is also the owner's step before the project is
 > announced. The design is in [`CONCEPT.md`](CONCEPT.md).
@@ -33,7 +33,7 @@ device, is reserved to Alliance members and certified products under the
 *Connectivity Standards Alliance Trademark and Logo Usage Guidelines and
 Terms* (<https://csa-iot.org/resources/governing-documents/>; the terms are
 restated in go-fabric's
-[`licenses/NOTICE-matter.js.txt`](https://github.com/thingfabric/go-fabric/blob/v0.37.0/licenses/NOTICE-matter.js.txt)
+[`licenses/NOTICE-matter.js.txt`](https://github.com/thingfabric/go-fabric/blob/v0.36.0/licenses/NOTICE-matter.js.txt)
 at v0.36.0, shipped in this project's `licenses/` tree:
 "Only the Alliance and its members may use Alliance trademarks and logos,
 including, without limitation, the Matter trademarks and logos"). This

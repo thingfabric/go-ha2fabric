@@ -6,6 +6,31 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-10
+
+A rollback release: the libraries of 0.10.0 again, built with Go 1.27.5.
+With 0.11.0, Apple Home showed every bridged device with only its
+Accessory Information service and no function (#99; go-fabric#754). The
+store's schema is unchanged since 0.7.0.
+
+### Changed
+
+- **Wire:** go-hamapping `v0.13.1` → `v0.12.1`, go-fabric `v0.37.0` →
+  `v0.36.0` and go-fabric-ui `v0.21.0` → `v0.20.0`, as in 0.10.0. A
+  bridged device's BridgedDeviceBasicInformation serves the VendorID,
+  ProductID and ProductLabel of 0.10.0 again, and its ProductName is
+  derived as in 0.10.0. The citations are those of 0.10.0 again. Go stays
+  at 1.27.5.
+
+### Known issues
+
+- On every start the node re-establishes a controller's stored
+  subscription before the first sync with Home Assistant has added the
+  bridged devices, so the controller is told briefly that the bridge has
+  none (go-fabric#754). Apple Home may then add them again as new
+  accessories, without their rooms. This is also the case in 0.10.0 and
+  0.11.0.
+
 ## [0.11.0] - 2026-12-10
 
 A library release with one change a controller sees: go-hamapping

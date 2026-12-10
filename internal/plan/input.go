@@ -24,8 +24,8 @@ type Input struct {
 	// Cameras is the camera option (config.Config.Camera). Off, Assess
 	// gives an exposed camera the verdict CameraOff and plans it not.
 	Cameras bool
-	// Ports is go-hamapping's Options.Ports (go-hamapping plan.go:176-188
-	// at v0.13.1): a camera entity's host object, asked once per entity
+	// Ports is go-hamapping's Options.Ports (go-hamapping plan.go:177-189
+	// at v0.12.1): a camera entity's host object, asked once per entity
 	// during Map. The composition root sets camera.DryPorts for
 	// --dump-plan and the web UI's previews; the bridge maps with its
 	// live hosts. MapOptions hands it through unchanged.
