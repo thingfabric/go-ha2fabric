@@ -6,6 +6,42 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-10
+
+A library release with one change a controller sees: go-hamapping
+`v0.13.0`, go-fabric `v0.37.0` and go-fabric-ui `v0.21.0`, built with Go
+1.27.5. A bridged device's BridgedDeviceBasicInformation names the Home
+Assistant device's model as its ProductName and no longer carries names
+derived from the device's address or the bridge's own vendor and product
+ids. The store's schema is unchanged since 0.7.0.
+
+### Changed
+
+- **Wire:** go-hamapping `v0.12.1` → `v0.13.0` with go-fabric `v0.36.0` →
+  `v0.37.0`. A bridged device's BridgedDeviceBasicInformation ProductName
+  is the Home Assistant device's `model`, else its `model_id`, cut to 32
+  bytes; a device with neither has none. VendorName stays the device's
+  manufacturer. go-fabric no longer serves a ProductName or ProductLabel
+  derived from the device's address, nor the bridge node's VendorName,
+  VendorID or ProductID, on a bridged endpoint: ProductLabel, VendorID and
+  ProductID are no longer served there. A controller that cached the old
+  values shows the new ones after its next read of the bridge. The
+  bridge's own BasicInformation (endpoint 0) is unchanged. go-hamapping
+  groups a device's endpoints by an opaque device key in place of the
+  addresses go-fabric removed; nothing in this daemon read them.
+- go-fabric `v0.37.0` also persists the nonvolatile attributes of the
+  servers a node builds (a light's OnOff, level and colour, a cover's
+  positions, among others); the first sync with Home Assistant after a
+  start sets the current state as before. No other
+  break of `v0.37.0` reaches this daemon's code; the citations of
+  go-fabric and go-hamapping are read again and re-pinned at the new
+  versions.
+- go-fabric-ui `v0.20.0` → `v0.21.0`: its controller pages keep the found
+  updates server-side and rename a controller node. The bridge serves the
+  node pages only, so neither is used here; no route or setting of the
+  bridge changes.
+- Go 1.27.4 → 1.27.5 (`go.mod`, the workflows, the images' build stage).
+
 ## [0.10.0] - 2026-12-08
 
 A library release: go-hamapping `v0.12.1`, go-fabric `v0.36.0` and

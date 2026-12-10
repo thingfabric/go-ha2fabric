@@ -21,7 +21,7 @@ FROM ghcr.io/home-assistant/amd64-base:3.24-2026.11.1@sha256:d4d8bc2b0b4b6158a2c
 FROM ghcr.io/home-assistant/aarch64-base:3.24-2026.11.1@sha256:c1c5c5d83c7b5e75489c0751da127b07314fcf1984c99e24d0dbbe5f1184b4e5 AS base-aarch64
 
 # ---------- Stage 1: build the Go binary ----------
-FROM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS builder
+FROM golang:1.27.5-alpine@sha256:373193bcdbf03ded14f4fce730caddd5fd877bebf719d7829c50a75589e45c8d AS builder
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
