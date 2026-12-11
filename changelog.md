@@ -12,6 +12,8 @@ All notable changes to this project are documented here. The format follows
   wave C). Among its changes a controller can see: an InvokeRequest whose
   command path lacks its cluster or its command is answered InvalidAction
   instead of FAILURE.
+- go-hamapping `v0.13.1` → its go-fabric v0.38.0 state (untagged,
+  `62a7f7a`): the library's rows on go-fabric's typed nullable patches.
 - **Web UI:** go-fabric-ui `v0.21.0` → its go-fabric v0.38.0 state
   (untagged, `897eb08`): the surface report's level origin, decision
   reasons and element changes are structured objects in

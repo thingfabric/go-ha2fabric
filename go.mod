@@ -32,3 +32,5 @@ require (
 replace thingfabric.dev/go-fabric => /Users/markus/Documents/GitHub/go-fabric/.claude/worktrees/ce3
 
 replace thingfabric.dev/go-fabric-ui => /Users/markus/Documents/GitHub/go-fabric-ui-038
+
+replace sukramj.dev/go-hamapping => /Users/markus/Documents/GitHub/go-hamapping-038

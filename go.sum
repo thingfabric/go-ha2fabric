@@ -78,7 +78,5 @@ modernc.org/token v1.1.0 h1:Xl7Ap9dKaEs5kLoOQeQmPWevfnk/DM5qcLcYlA8ys6Y=
 modernc.org/token v1.1.0/go.mod h1:UGzOrNV1mAFSEB63lOFHIpNRUVMvYTc6yu1SMY/XTDM=
 sukramj.dev/go-ha-catalog v0.6.0 h1:rk1B5RRpTqlzkhPzqAdHjUeeRWVmTLIuLchMe4eR+uQ=
 sukramj.dev/go-ha-catalog v0.6.0/go.mod h1:naodLZ/1cbhJSuUdS4juHkzR3tP2bkQZfNYSZ0v4d0g=
-sukramj.dev/go-hamapping v0.13.1 h1:JcR0kkb87ypW+09NokMC8FLU8Zplaqp8AkUkFivyNDg=
-sukramj.dev/go-hamapping v0.13.1/go.mod h1:dw1t+c6AF1WZJFK0aFPdqWL/m1pKp5vZOcphkCcCp3w=
 sukramj.dev/go-hamqtt v0.43.0 h1:I+7Z7TmTNfYJnRlec9RPjqUIGx6s9ICeCPSwfuviU7o=
 sukramj.dev/go-hamqtt v0.43.0/go.mod h1:UN5wf8zogxSg43kZPODs/Pqd5rs2N5ZuEpu0UbYvzG8=
