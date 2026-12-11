@@ -6,6 +6,47 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-11
+
+A fix release for #99: every node starts only after its bridge has applied
+the first batch of devices from Home Assistant, so a controller's stored
+subscription is re-established over the bridged devices and not over an
+empty bridge. With it, the libraries of 0.11.0 return, with go-hamqtt and
+go-ha-catalog lifted as well. The store's schema is unchanged since 0.7.0.
+
+### Fixed
+
+- A start no longer tells the paired controllers that the bridge has no
+  devices (#99, the known issue of 0.11.1, also in 0.10.0 and 0.11.0):
+  the node's start re-establishes their stored subscriptions, and each
+  one's first report lists the endpoints present at that moment
+  (go-fabric's cookbook "Embed in a daemon", §4 at commit `c07b56ac2`).
+  The daemon now connects to Home Assistant first, and each node — the
+  configured one, the registry's, a node created in the web UI and one
+  coming back after an erase — starts after its bridge's first sync. The
+  wait is bounded: one deadline of two minutes for every node at the
+  daemon's start, 10 seconds for a node created in the web UI, the rest
+  of the erase's 30 seconds for a come-back. When it runs out, the node
+  starts without devices, logs `ha2fabric.start_unsynced` and shows the
+  status warning `start_unsynced`, and the devices follow once Home
+  Assistant answers; for that start the issue recurs. The web UI comes
+  up after the nodes have started (`docs/operations.md`, Files).
+
+### Changed
+
+- **Wire:** go-hamapping `v0.12.1` → `v0.13.1` with go-fabric `v0.36.0` →
+  `v0.37.0`, as in 0.11.0: a bridged device's BridgedDeviceBasicInformation
+  ProductName is the Home Assistant device's `model`, else its
+  `model_id`, cut to 32 bytes, and ProductLabel, VendorID and ProductID
+  are no longer served on a bridged endpoint. A controller that cached the
+  old values shows the new ones after its next read of the bridge.
+- go-fabric-ui `v0.20.0` → `v0.21.0`, as in 0.11.0.
+- go-hamqtt `v0.42.0` → `v0.43.0` (an opt-in shared device for discovery
+  bundles, which this daemon does not use).
+- go-ha-catalog `v0.5.0` → `v0.6.0` (accessors that return copies, renamed
+  PM4 device classes, schema groups; none of the changed identifiers is
+  used here).
+
 ## [0.11.1] - 2026-12-10
 
 A rollback release: the libraries of 0.10.0 again, built with Go 1.27.5.

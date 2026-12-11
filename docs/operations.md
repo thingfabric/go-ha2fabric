@@ -51,6 +51,25 @@ taken while it was paired brings the store and with it the pairing back; the
 entities keep their endpoint numbers. Pairing again instead gives the bridge
 a new fabric, and every controller sees a new device.
 
+**The start order.** A node starts only after its bridge has read Home
+Assistant and applied the first batch of devices: starting re-establishes
+the controllers' subscriptions from the store, and each one's first report
+reads the endpoints present at that moment (go-fabric's cookbook "Embed in
+a daemon", §4 at commit `c07b56ac2`). A node started
+before its devices tells every controller that the bridge has none, and
+Apple Home may then drop the accessories' rooms (#99). The wait is bounded: at
+the daemon's start one deadline of two minutes covers every node (seven of
+the connection's attempts), a node created in the web UI waits at most
+10 seconds, an erased node's come-back the rest of the erase's 30 seconds.
+When the bound runs out, the node starts without devices, logs
+`ha2fabric.start_unsynced` and shows the status warning `start_unsynced`;
+the devices follow as soon as Home Assistant answers. For that start #99
+recurs: the store keeps the endpoint numbers, not the endpoints, so the
+controllers' first report lists none. Restart once Home Assistant is up.
+The web UI comes up after the nodes have started, so with Home Assistant
+away it answers only after the bound; a stop during the wait is an
+ordinary stop.
+
 `selection.json` is `{"version": 1, "entities": {"<entity_id>": {"enabled":
 true, "name": "…"}}}`, written atomically (a temporary file, then a rename)
 and read at start; before each write the file it replaces is kept as
@@ -278,6 +297,7 @@ The lines to know:
 | --- | --- | --- |
 | `ha2fabric.fabrics` | info | The fabrics the store holds, at start: `count`, and per fabric its index, vendor id and label. `count=0` means no controller has paired — or the store was lost; see Files. |
 | `ha2fabric.pairing` | info | At start and after an erase: the manual code and the QR payload while the node has no fabric; a paired node logs only `fabrics=<n>` and that the codes are on the administrator's pairing page. |
+| `ha2fabric.start_unsynced` | warn | A node started before its bridge's first sync, after waiting `waited` for Home Assistant (`node=<key>` for a registry node): controllers were told the bridge has no devices, and Apple Home may lose rooms (#99). The devices follow once Home Assistant answers; the status page shows `start_unsynced`. See Files, the start order. |
 | `ha2fabric.passcode_created` | info | Without `PASSCODE`, the configured node's random passcode was drawn and written to `passcode.json` (`file`); once, on the first start. |
 | `ha2fabric.passcode_test_value` | warn | `PASSCODE` is the public test value 20202021 (Pairing). |
 | `ha2fabric.token_in_clear` | warn | `HA_URL` is `ws://` to a host that is neither loopback nor the Supervisor (`host`; The token). |
@@ -607,7 +627,8 @@ lists the configuration's warnings: unresolved label values
 (`selection_corrupt`), the token sent unencrypted (`token_in_clear`,
 The token), the token refused by Home Assistant (`ha_token_refused`,
 What the daemon reads and writes), the public test passcode (`passcode_test_value`, Pairing), a
-passcode that could not be kept (`passcode_not_kept`, Files) and,
+passcode that could not be kept (`passcode_not_kept`, Files), a node
+started before Home Assistant answered (`start_unsynced`, Files) and,
 in the add-on, a Supervisor too old or not read yet for an administrator
 (`supervisor_too_old`, `supervisor_unknown`); under them the daemon's counters (`discards`,
 Health).
@@ -742,9 +763,11 @@ for all its fabrics, so a different scope is a different node.
   store and its endpoint records are erased, and its record, its
   selection and its pairing codes stay. Delete, by contrast, ends the
   node and removes its files.
-- **Restart**: every registry node starts with the daemon. One that
-  cannot (its port taken) is logged (`ha2fabric.node_start`) and listed
-  as not enabled; deleting it removes its files.
+- **Restart**: every registry node starts with the daemon, after its
+  bridge's first sync and within the start's one deadline (Files, the
+  start order). One that cannot (its port taken) is logged
+  (`ha2fabric.node_start`) and listed as not enabled; deleting it removes
+  its files.
 - **Limit**: `NODE_LIMIT` (`--node-limit`, the add-on's `node_limit`,
   default 8, 0 to 32) bounds how many nodes the web UI may create beside
   the configured one; one more is refused with 409 `node_limit`. Nodes
