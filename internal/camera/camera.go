@@ -48,20 +48,21 @@ import (
 )
 
 // End reasons, WebRTCEndReasonEnum (connectedhomeip
-// data_model/1.7/globals/Enums.xml:225-265 at 1dc3b69ed5e; go-fabric
-// carries the field as a uint8 and checks only the highest value,
-// cluster/camera/provider.go:822-837 at v0.37.0).
+// data_model/1.7/globals/Enums.xml:225-265 at 1dc3b69ed5e), the
+// generated wpdef.WebRTCEndReasonEnum the ports take; go-fabric checks a
+// controller's reason only against the highest value
+// (cluster/camera/provider.go:822-837 at v0.37.0).
 const (
 	// ReasonICEFailed (0, "No media connection could be established to
 	// the other party", Enums.xml:226) ends a session Home Assistant
 	// reported an error for, or whose signal did not reach the
 	// controller.
-	ReasonICEFailed uint8 = 0
+	ReasonICEFailed = wpdef.WebRTCEndReasonIceFailed
 	// ReasonUnknown (12, "Unknown or unspecified reason", Enums.xml:262)
 	// ends the sessions of a camera that went away: the entity left the
 	// bridge, or the connection to Home Assistant dropped. The enum has
 	// no value closer to it.
-	ReasonUnknown uint8 = 12
+	ReasonUnknown = wpdef.WebRTCEndReasonUnknownReason
 )
 
 // NominalStreamID is the id of the host's one video, audio and snapshot
@@ -231,7 +232,7 @@ func (u client) Image(ctx context.Context, entityID string, width, height int) (
 type Signaller interface {
 	Answer(ctx context.Context, sessionID uint16, sdp string) error
 	IceCandidates(ctx context.Context, sessionID uint16, candidates []wpdef.ICECandidateStruct) error
-	End(ctx context.Context, sessionID uint16, reason uint8) error
+	End(ctx context.Context, sessionID uint16, reason wpdef.WebRTCEndReasonEnum) error
 }
 
 var _ Signaller = (*gfcamera.Provider)(nil)
@@ -384,11 +385,16 @@ var ErrNoProvider = errors.New("camera: the device has no WebRtcTransportProvide
 
 // AttachDevice attaches the *camera.Provider of the device the plan built
 // on the host's ports — the server the node attaches its signalling route
-// to (go-fabric node/webrtc_provider_peers.go:31-52 at v0.37.0).
+// to (go-fabric node/webrtc_provider_peers.go:31-52 at v0.37.0) — through
+// the typed server's Host, which is nil over a server not of the kit.
 func (h *Host) AttachDevice(d *device.Device) error {
-	p, ok := d.Server(wpdef.ClusterID).(*gfcamera.Provider)
-	if !ok {
-		return fmt.Errorf("%w: %T", ErrNoProvider, d.Server(wpdef.ClusterID))
+	srv, err := device.ServerOf[wpdef.Server](d)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrNoProvider, err)
+	}
+	p := srv.Host()
+	if p == nil {
+		return fmt.Errorf("%w: %T", ErrNoProvider, srv.Underlying())
 	}
 	h.Attach(p)
 	return nil
@@ -598,7 +604,7 @@ func (h *Host) ProvideIceCandidates(ctx context.Context, sessionID uint16, candi
 
 // EndSession implements wpdef.ProviderPort: Home Assistant's session is
 // closed by unsubscribing the offer.
-func (h *Host) EndSession(ctx context.Context, sessionID uint16, reason uint8) error {
+func (h *Host) EndSession(ctx context.Context, sessionID uint16, reason wpdef.WebRTCEndReasonEnum) error {
 	h.mu.Lock()
 	ss := h.sessions[sessionID]
 	delete(h.sessions, sessionID)
@@ -833,7 +839,7 @@ func (h *Host) signal(ctx context.Context, ss *session, command string, fn func(
 }
 
 // end drops the session and tells the controller.
-func (h *Host) end(ctx context.Context, ss *session, reason uint8) {
+func (h *Host) end(ctx context.Context, ss *session, reason wpdef.WebRTCEndReasonEnum) {
 	if !h.drop(ctx, ss) {
 		return
 	}
@@ -843,7 +849,7 @@ func (h *Host) end(ctx context.Context, ss *session, reason uint8) {
 // tell sends the controller End for the session of id, also when ctx has
 // ended, bounded by SignalTimeout; the kit takes the session out of
 // CurrentSessions whether or not the command arrives.
-func (h *Host) tell(ctx context.Context, id uint16, reason uint8) {
+func (h *Host) tell(ctx context.Context, id uint16, reason wpdef.WebRTCEndReasonEnum) {
 	h.mu.Lock()
 	s := h.sig
 	h.mu.Unlock()

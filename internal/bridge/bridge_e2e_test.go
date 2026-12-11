@@ -264,14 +264,14 @@ func TestEndToEnd(t *testing.T) {
 	})
 
 	// A controller's Off and On become light.turn_off and light.turn_on.
-	if _, err := fabrictest.Invoke(e.ctx, e.pair, client.CommandAt(light, onoffdef.ClusterID, onoffdef.CmdOff), nil); err != nil {
+	if _, err := fabrictest.Invoke(e.ctx, e.pair, light, onoffdef.OffRequest{}); err != nil {
 		t.Fatal(err)
 	}
 	call, err := e.ha.WaitCall(e.ctx, func(c ha.ServiceCall) bool { return c.EntityID == "light.kitchen" && c.Service == "turn_off" })
 	if err != nil || call.Domain != "light" {
 		t.Fatalf("turn_off %+v %v", call, err)
 	}
-	if _, err := fabrictest.Invoke(e.ctx, e.pair, client.CommandAt(light, onoffdef.ClusterID, onoffdef.CmdOn), nil); err != nil {
+	if _, err := fabrictest.Invoke(e.ctx, e.pair, light, onoffdef.OnRequest{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.ha.WaitCall(e.ctx, func(c ha.ServiceCall) bool { return c.EntityID == "light.kitchen" && c.Service == "turn_on" }); err != nil {

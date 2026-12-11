@@ -188,7 +188,7 @@ func TestRestoreDuringOutageKeepsUnreachable(t *testing.T) {
 	e.ha.Down()
 	e.eventually("the cover is unreachable while Home Assistant is gone", func() bool { return !e.reachable(ep) })
 	errs := e.br.Status().CommandErrs
-	e.coverInvoke(ep, wcdef.CmdStopMotion, nil)
+	e.coverInvoke(ep, wcdef.StopMotionRequest{})
 	e.eventually("the command failed", func() bool { return e.br.Status().CommandErrs > errs })
 	// The command loop queues the restore right after it counts the
 	// failure; a read on the worker after a pause runs behind it.

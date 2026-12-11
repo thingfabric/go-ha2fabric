@@ -6,6 +6,27 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Wire:** go-fabric `v0.37.0` → its v0.38.0 state (untagged; review
+  wave C). Among its changes a controller can see: an InvokeRequest whose
+  command path lacks its cluster or its command is answered InvalidAction
+  instead of FAILURE.
+- **Web UI:** go-fabric-ui `v0.21.0` → its go-fabric v0.38.0 state
+  (untagged, `897eb08`): the surface report's level origin, decision
+  reasons and element changes are structured objects in
+  `GET /node/surface`, `GET /nodes/{node}/surface`, the endpoint
+  decisions and the status's `surface`, and the pages render them from
+  their codes. A script that read those fields as text reads
+  `level_origin.kind`, `reason.code` and the `before`/`after` objects.
+- The camera host takes and passes WebRTC end reasons as go-fabric's
+  `WebRTCEndReasonEnum` (#103) and reaches the camera's
+  WebRtcTransportProvider through its typed server's `Host` instead of
+  asserting the kit server's type (go-fabric finding #45). No behaviour
+  change.
+- The end-to-end tests invoke a command with the endpoint and the
+  request that names it; `client.CommandAt` is gone (#106).
+
 ## [0.12.0] - 2026-12-11
 
 A fix release for #99: every node starts only after its bridge has applied

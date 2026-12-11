@@ -22,10 +22,11 @@ import (
 
 // coverInvoke sends a WindowCovering command to ep and returns the mark
 // of the calls recorded before it; the invoke must succeed.
-func (e *env) coverInvoke(ep datatype.EndpointNumber, cmd datatype.CommandID, fields spec.Encodable) int {
+func (e *env) coverInvoke(ep datatype.EndpointNumber, req spec.RequestPayload) int {
 	e.t.Helper()
 	mark := len(e.ha.Calls())
-	if _, err := fabrictest.Invoke(e.ctx, e.pair, client.CommandAt(ep, wcdef.ClusterID, cmd), fields); err != nil {
+	if _, err := fabrictest.Invoke(e.ctx, e.pair, ep, req); err != nil {
+		_, cmd := req.RequestCommand()
 		e.t.Fatalf("endpoint %d command %#x: %v", ep, cmd, err)
 	}
 	return mark
@@ -34,20 +35,21 @@ func (e *env) coverInvoke(ep datatype.EndpointNumber, cmd datatype.CommandID, fi
 // coverRefused sends a WindowCovering command to ep that the row must
 // refuse with FAILURE, and returns the mark of the calls recorded before
 // it.
-func (e *env) coverRefused(ep datatype.EndpointNumber, cmd datatype.CommandID, fields spec.Encodable) int {
+func (e *env) coverRefused(ep datatype.EndpointNumber, req spec.RequestPayload) int {
 	e.t.Helper()
-	return e.coverRefusedWith(ep, cmd, fields, contract.StatusFailure)
+	return e.coverRefusedWith(ep, req, contract.StatusFailure)
 }
 
 // coverRefusedWith sends a WindowCovering command to ep that the row must
 // refuse with status, and returns the mark of the calls recorded before
 // it.
-func (e *env) coverRefusedWith(ep datatype.EndpointNumber, cmd datatype.CommandID, fields spec.Encodable, status uint8) int {
+func (e *env) coverRefusedWith(ep datatype.EndpointNumber, req spec.RequestPayload, status uint8) int {
 	e.t.Helper()
 	mark := len(e.ha.Calls())
-	_, err := fabrictest.Invoke(e.ctx, e.pair, client.CommandAt(ep, wcdef.ClusterID, cmd), fields)
+	_, err := fabrictest.Invoke(e.ctx, e.pair, ep, req)
 	var se *client.StatusError
 	if !errors.As(err, &se) || uint8(se.Status) != status {
+		_, cmd := req.RequestCommand()
 		e.t.Fatalf("endpoint %d command %#x: %v, want status %#x", ep, cmd, err, status)
 	}
 	return mark
@@ -118,23 +120,23 @@ func TestCoverCommandGates(t *testing.T) {
 		t.Fatalf("cover.scene_blind FeatureMap %#x", fm)
 	}
 
-	mark := e.coverInvoke(scene, wcdef.CmdGoToLiftPercentage, wcdef.GoToLiftPercentageRequest{LiftPercent100thsValue: 0})
+	mark := e.coverInvoke(scene, wcdef.GoToLiftPercentageRequest{LiftPercent100thsValue: 0})
 	if c := e.nextCall(mark, "cover.scene_blind"); c.Domain != "cover" || c.Service != "open_cover" {
 		t.Fatalf("GoToLiftPercentage 0: %v", c)
 	}
-	mark = e.coverInvoke(scene, wcdef.CmdGoToLiftPercentage, wcdef.GoToLiftPercentageRequest{LiftPercent100thsValue: 10000})
+	mark = e.coverInvoke(scene, wcdef.GoToLiftPercentageRequest{LiftPercent100thsValue: 10000})
 	if c := e.nextCall(mark, "cover.scene_blind"); c.Domain != "cover" || c.Service != "close_cover" {
 		t.Fatalf("GoToLiftPercentage 10000: %v", c)
 	}
-	mark = e.coverRefused(scene, wcdef.CmdGoToLiftPercentage, wcdef.GoToLiftPercentageRequest{LiftPercent100thsValue: 5000})
+	mark = e.coverRefused(scene, wcdef.GoToLiftPercentageRequest{LiftPercent100thsValue: 5000})
 	e.noCall(mark, "cover.scene_blind")
 	// StopMotion without STOP is refused INVALID_COMMAND and calls
 	// nothing (go-hamapping v0.11: a command that cannot be handed on is
 	// not answered success); the UpOrOpen after it is the next call on the
 	// entity.
-	mark = e.coverRefusedWith(scene, wcdef.CmdStopMotion, nil, contract.StatusInvalidCommand)
+	mark = e.coverRefusedWith(scene, wcdef.StopMotionRequest{}, contract.StatusInvalidCommand)
 	e.noCall(mark, "cover.scene_blind")
-	if c := e.nextCall(e.coverInvoke(scene, wcdef.CmdUpOrOpen, nil), "cover.scene_blind"); c.Service != "open_cover" {
+	if c := e.nextCall(e.coverInvoke(scene, wcdef.UpOrOpenRequest{}), "cover.scene_blind"); c.Service != "open_cover" {
 		t.Fatalf("UpOrOpen: %v", c)
 	}
 	if calls := e.callsOn(mark, "cover.scene_blind"); len(calls) != 1 {
@@ -144,16 +146,16 @@ func TestCoverCommandGates(t *testing.T) {
 	// OPEN|CLOSE|SET_POSITION (7): a position, no stop. Lift 2500
 	// (25 % closed) is position 75.
 	pos := e.mustEndpoint("cover.position_blind")
-	mark = e.coverInvoke(pos, wcdef.CmdGoToLiftPercentage, wcdef.GoToLiftPercentageRequest{LiftPercent100thsValue: 2500})
+	mark = e.coverInvoke(pos, wcdef.GoToLiftPercentageRequest{LiftPercent100thsValue: 2500})
 	if c := e.nextCall(mark, "cover.position_blind"); c.Service != "set_cover_position" || fmt.Sprint(c.Data["position"]) != "75" {
 		t.Fatalf("GoToLiftPercentage 2500: %v %v", c, c.Data)
 	}
-	mark = e.coverRefusedWith(pos, wcdef.CmdStopMotion, nil, contract.StatusInvalidCommand)
+	mark = e.coverRefusedWith(pos, wcdef.StopMotionRequest{}, contract.StatusInvalidCommand)
 	e.noCall(mark, "cover.position_blind")
 
 	// All four (15): StopMotion stays stop_cover.
 	living := e.mustEndpoint("cover.living_blind")
-	if c := e.nextCall(e.coverInvoke(living, wcdef.CmdStopMotion, nil), "cover.living_blind"); c.Service != "stop_cover" {
+	if c := e.nextCall(e.coverInvoke(living, wcdef.StopMotionRequest{}), "cover.living_blind"); c.Service != "stop_cover" {
 		t.Fatalf("StopMotion on cover.living_blind: %v", c)
 	}
 	if s := e.br.Status(); s.CommandErrs != 0 {

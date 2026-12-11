@@ -29,7 +29,7 @@ func (goneController) IceCandidates(ctx context.Context, _ uint16, _ []wpdef.ICE
 	return ctx.Err()
 }
 
-func (goneController) End(ctx context.Context, _ uint16, _ uint8) error {
+func (goneController) End(ctx context.Context, _ uint16, _ wpdef.WebRTCEndReasonEnum) error {
 	<-ctx.Done()
 	return ctx.Err()
 }

@@ -79,17 +79,17 @@ func TestCoverTilt(t *testing.T) {
 	if ep := e.coverAttr(blind, wcdef.AttrEndProductType, 8); ep != uint64(wcdef.EndProductTypeInteriorBlind) {
 		t.Fatalf("cover.tilt_blind EndProductType %d", ep)
 	}
-	mark := e.coverInvoke(blind, wcdef.CmdGoToTiltPercentage, wcdef.GoToTiltPercentageRequest{TiltPercent100thsValue: 2500})
+	mark := e.coverInvoke(blind, wcdef.GoToTiltPercentageRequest{TiltPercent100thsValue: 2500})
 	if c := e.nextCall(mark, "cover.tilt_blind"); c.Service != "set_cover_tilt_position" || fmt.Sprint(c.Data["tilt_position"]) != "75" {
 		t.Fatalf("GoToTiltPercentage 2500: %v %v", c, c.Data)
 	}
 
 	slats := e.mustEndpoint("cover.tilt_slats")
-	mark = e.coverInvoke(slats, wcdef.CmdUpOrOpen, nil)
+	mark = e.coverInvoke(slats, wcdef.UpOrOpenRequest{})
 	if c := e.nextCall(mark, "cover.tilt_slats"); c.Service != "set_cover_tilt_position" || fmt.Sprint(c.Data["tilt_position"]) != "100" {
 		t.Fatalf("UpOrOpen on the tilt-only cover: %v %v", c, c.Data)
 	}
-	mark = e.coverInvoke(slats, wcdef.CmdDownOrClose, nil)
+	mark = e.coverInvoke(slats, wcdef.DownOrCloseRequest{})
 	if c := e.nextCall(mark, "cover.tilt_slats"); c.Service != "set_cover_tilt_position" || fmt.Sprint(c.Data["tilt_position"]) != "0" {
 		t.Fatalf("DownOrClose on the tilt-only cover: %v %v", c, c.Data)
 	}
@@ -108,18 +108,18 @@ func TestCoverTilt(t *testing.T) {
 	if f := wcdef.Feature(e.coverAttr(slats, spec.AttrFeatureMap, 32)); f&wcdef.FeaturePositionAwareTilt == 0 {
 		t.Fatalf("cover.tilt_slats without SET_TILT_POSITION FeatureMap %#x", f)
 	}
-	e.noCall(e.coverRefused(slats, wcdef.CmdGoToTiltPercentage, wcdef.GoToTiltPercentageRequest{TiltPercent100thsValue: 5000}), "cover.tilt_slats")
-	if c := e.nextCall(e.coverInvoke(slats, wcdef.CmdGoToTiltPercentage, wcdef.GoToTiltPercentageRequest{TiltPercent100thsValue: 0}), "cover.tilt_slats"); c.Service != "open_cover_tilt" {
+	e.noCall(e.coverRefused(slats, wcdef.GoToTiltPercentageRequest{TiltPercent100thsValue: 5000}), "cover.tilt_slats")
+	if c := e.nextCall(e.coverInvoke(slats, wcdef.GoToTiltPercentageRequest{TiltPercent100thsValue: 0}), "cover.tilt_slats"); c.Service != "open_cover_tilt" {
 		t.Fatalf("GoToTiltPercentage 0 without SET_TILT_POSITION: %v", c)
 	}
 	// STOP_TILT without STOP: StopMotion is stop_cover_tilt (#43).
-	if c := e.nextCall(e.coverInvoke(slats, wcdef.CmdStopMotion, nil), "cover.tilt_slats"); c.Service != "stop_cover_tilt" || len(c.Data) != 0 {
+	if c := e.nextCall(e.coverInvoke(slats, wcdef.StopMotionRequest{}), "cover.tilt_slats"); c.Service != "stop_cover_tilt" || len(c.Data) != 0 {
 		t.Fatalf("StopMotion with STOP_TILT and no STOP: %v %v", c, c.Data)
 	}
-	if c := e.nextCall(e.coverInvoke(slats, wcdef.CmdUpOrOpen, nil), "cover.tilt_slats"); c.Service != "open_cover_tilt" || len(c.Data) != 0 {
+	if c := e.nextCall(e.coverInvoke(slats, wcdef.UpOrOpenRequest{}), "cover.tilt_slats"); c.Service != "open_cover_tilt" || len(c.Data) != 0 {
 		t.Fatalf("UpOrOpen without SET_TILT_POSITION: %v %v", c, c.Data)
 	}
-	if c := e.nextCall(e.coverInvoke(slats, wcdef.CmdDownOrClose, nil), "cover.tilt_slats"); c.Service != "close_cover_tilt" || len(c.Data) != 0 {
+	if c := e.nextCall(e.coverInvoke(slats, wcdef.DownOrCloseRequest{}), "cover.tilt_slats"); c.Service != "close_cover_tilt" || len(c.Data) != 0 {
 		t.Fatalf("DownOrClose without SET_TILT_POSITION: %v %v", c, c.Data)
 	}
 	if s := e.br.Status(); s.CommandErrs != 0 {

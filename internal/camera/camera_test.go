@@ -179,7 +179,7 @@ func (s *signaller) IceCandidates(_ context.Context, id uint16, cs []wpdef.ICECa
 	return nil
 }
 
-func (s *signaller) End(_ context.Context, id uint16, reason uint8) error {
+func (s *signaller) End(_ context.Context, id uint16, reason wpdef.WebRTCEndReasonEnum) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.calls = append(s.calls, fmt.Sprintf("end %d %d", id, reason))
@@ -411,13 +411,13 @@ func TestEndSessionUnsubscribes(t *testing.T) {
 	if _, err := h.ProvideOffer(ctx, offer(3)); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.EndSession(ctx, 3, 2); err != nil {
+	if err := h.EndSession(ctx, 3, wpdef.WebRTCEndReasonUserHangup); err != nil {
 		t.Fatal(err)
 	}
 	if up.stream(0).unsubscribed() != 1 {
 		t.Fatal("not unsubscribed")
 	}
-	if err := h.EndSession(ctx, 3, 2); err != nil {
+	if err := h.EndSession(ctx, 3, wpdef.WebRTCEndReasonUserHangup); err != nil {
 		t.Fatal(err)
 	}
 	if len(sig.seen()) != 0 {

@@ -19,7 +19,6 @@ import (
 	"thingfabric.dev/go-fabric/cluster/spec"
 	csdef "thingfabric.dev/go-fabric/cluster/spec/cameraavstreammanagement"
 	wpdef "thingfabric.dev/go-fabric/cluster/spec/webrtctransportprovider"
-	wrdef "thingfabric.dev/go-fabric/cluster/spec/webrtctransportrequestor"
 	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/datatype"
 
@@ -360,7 +359,7 @@ func TestEvictedSessionEndsQuietly(t *testing.T) {
 		t.Fatal(err)
 	}
 	eventually(t, "the answer", func() bool { return slices.Contains(sig.seen(), "answer 1 v=0 answer") })
-	if err := h.EndSession(ctx, 1, uint8(wrdef.WebRTCEndReasonOutOfResources)); err != nil {
+	if err := h.EndSession(ctx, 1, wpdef.WebRTCEndReasonOutOfResources); err != nil {
 		t.Fatal(err)
 	}
 	if up.stream(0).unsubscribed() != 1 {

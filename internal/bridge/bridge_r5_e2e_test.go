@@ -146,7 +146,7 @@ func TestNewDomainsEndToEnd(t *testing.T) {
 			st, _ := modeselectdef.StateFrom(r.Values(sel, modeselectdef.ClusterID))
 			return ok && st.CurrentMode == 2
 		})
-		if _, err := fabrictest.Invoke(e.ctx, e.pair, client.CommandAt(sel, modeselectdef.ClusterID, modeselectdef.CmdChangeToMode), modeselectdef.ChangeToModeRequest{NewMode: 0}); err != nil {
+		if _, err := fabrictest.Invoke(e.ctx, e.pair, sel, modeselectdef.ChangeToModeRequest{NewMode: 0}); err != nil {
 			t.Fatal(err)
 		}
 		if call := e.waitCall("select.hall_scene", "select_option"); call.Data["option"] != "Day" {
@@ -155,7 +155,7 @@ func TestNewDomainsEndToEnd(t *testing.T) {
 	})
 
 	t.Run("button", func(t *testing.T) {
-		if _, err := fabrictest.Invoke(e.ctx, e.pair, client.CommandAt(button, onoffdef.ClusterID, onoffdef.CmdOn), nil); err != nil {
+		if _, err := fabrictest.Invoke(e.ctx, e.pair, button, onoffdef.OnRequest{}); err != nil {
 			t.Fatal(err)
 		}
 		if call := e.waitCall("button.router_restart", "press"); call.Domain != "button" || len(call.Data) != 0 {
@@ -170,7 +170,7 @@ func TestNewDomainsEndToEnd(t *testing.T) {
 			st, _ := rvcopdef.StateFrom(r.Values(vacuum, rvcopdef.ClusterID))
 			return ok && st.OperationalState == rvcopdef.OperationalStateRunning
 		})
-		if _, err := fabrictest.Invoke(e.ctx, e.pair, client.CommandAt(vacuum, rvcopdef.ClusterID, rvcopdef.CmdPause), nil); err != nil {
+		if _, err := fabrictest.Invoke(e.ctx, e.pair, vacuum, rvcopdef.PauseRequest{}); err != nil {
 			t.Fatal(err)
 		}
 		if call := e.waitCall("vacuum.robo", "pause"); call.Domain != "vacuum" {
@@ -185,7 +185,7 @@ func TestNewDomainsEndToEnd(t *testing.T) {
 			st, _ := valvedef.StateFrom(r.Values(valve, valvedef.ClusterID))
 			return ok && st.CurrentState != nil && *st.CurrentState == valvedef.ValveStateOpen
 		})
-		if _, err := fabrictest.Invoke(e.ctx, e.pair, client.CommandAt(valve, valvedef.ClusterID, valvedef.CmdClose), nil); err != nil {
+		if _, err := fabrictest.Invoke(e.ctx, e.pair, valve, valvedef.CloseRequest{}); err != nil {
 			t.Fatal(err)
 		}
 		if call := e.waitCall("valve.garden", "close_valve"); call.Domain != "valve" {
@@ -201,7 +201,7 @@ func TestNewDomainsEndToEnd(t *testing.T) {
 			st, _ := levelcontroldef.StateFrom(r.Values(speaker, levelcontroldef.ClusterID))
 			return ok && st.CurrentLevel != nil && *st.CurrentLevel == 51
 		})
-		if _, err := fabrictest.Invoke(e.ctx, e.pair, client.CommandAt(speaker, levelcontroldef.ClusterID, levelcontroldef.CmdMoveToLevel), levelcontroldef.MoveToLevelRequest{Level: 127}); err != nil {
+		if _, err := fabrictest.Invoke(e.ctx, e.pair, speaker, levelcontroldef.MoveToLevelRequest{Level: 127}); err != nil {
 			t.Fatal(err)
 		}
 		call, err := e.ha.WaitCall(e.ctx, func(c ha.ServiceCall) bool {
