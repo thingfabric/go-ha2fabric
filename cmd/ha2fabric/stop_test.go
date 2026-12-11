@@ -30,13 +30,13 @@ import (
 func restoreSeams(t *testing.T) {
 	t.Helper()
 	t.Cleanup(func() {
-		newNode, factoryReset, stopNode = node.New, (*node.Node).FactoryReset, (*node.Node).Stop
+		newNode, startNode, factoryReset, stopNode = node.New, (*node.Node).Start, (*node.Node).FactoryReset, (*node.Node).Stop
 	})
 }
 
 // TestEraseResetFailedKeepsNode (HR-P1-err-61, HR-P1-test-70): a reset
 // that returns without stopping the node — go-fabric's FactoryReset can
-// (node/factory_reset.go:50-54 at v0.36.0) — does not orphan it: the
+// (node/factory_reset.go:49-53 at v0.37.0) — does not orphan it: the
 // daemon stops it before the come-back, so the node comes back on its
 // port. The erase answers the reset's error.
 func TestEraseResetFailedKeepsNode(t *testing.T) {

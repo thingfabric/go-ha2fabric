@@ -99,7 +99,7 @@ you pick its entities; the `include`/`exclude` lists and
 
 The add-on chooses each new node's port (the next free one above `port`),
 its discriminator and its passcode; only its name can be changed later.
-Every node starts with the add-on. **Deleting a node is final**: the
+Every node starts with the add-on, once it has read its entities from Home Assistant, or after two minutes without an answer (the warning `start_unsynced`). **Deleting a node is final**: the
 controllers that paired it lose it, and its store and selection are
 removed; a node that cannot be stopped has left its controllers already,
 but is kept with its files, and a second Delete tries the stop again. The first node cannot be deleted; its values stay the options.

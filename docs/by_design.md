@@ -154,7 +154,7 @@ alone (`selection-<key>.json`; `docs/operations.md`, Nodes).
 
 A speaker's `volume_level` (0 to 1, `media_player/services.py:168-182` at
 2026.11.3) is LevelControl's CurrentLevel 0 to 254 (go-fabric
-`cluster/spec/levelcontrol/values.go:14-44` at v0.36.0, `LevelFromUnit` and
+`cluster/spec/levelcontrol/values.go:14-44` at v0.37.0, `LevelFromUnit` and
 `UnitFromLevel`), as matter-hub maps it
 (`matter/behaviors/speaker-level-control-server.ts:37-40, 55-59, 85-96,
 165-166`). One difference: matter-hub sends `level / 254` as it is;
@@ -171,7 +171,7 @@ plugin it calls experimental (`backend/src/plugins/builtin/camera/camera-plugin.
 (`camera/const.py:78-82` at 2026.11.3) through go-hamapping's camera row,
 but only with `CAMERA=true`, off by default: go-fabric's ecosystem gate
 keeps camera clusters out of host devices until a live test with Apple Home
-has passed (go-fabric `docs/guides/camera.md:659-681` at v0.36.0). The gate
+has passed (go-fabric `docs/guides/camera.md:661-683` at v0.37.0). The gate
 is go-fabric's rule, and a default that breaks it would ship an unverified
 device type to every user.
 
@@ -200,7 +200,7 @@ answer and candidates go back through go-fabric's `camera.Provider`
 signals, and the controller's peer connection is with Home Assistant's
 provider itself (`camera/webrtc.py:264-273`). The stream declaration is
 therefore nominal — one video, audio and snapshot stream, the values of
-go-hamapping's camera row and its caveat (`rows/camera.yaml` at v0.12.1) —
+go-hamapping's camera row and its caveat (`rows/camera.yaml` at v0.13.1) —
 since Home Assistant names no codec, resolution or frame rate
 (`camera/entity.py:513-536`). A relay without a media stack needs no
 codec of its own and adds no hop to the stream.
@@ -213,7 +213,7 @@ go-ha2fabric refuses it: Home Assistant's WebRTC API takes the client's
 offer only (`camera/webrtc.py:252-258`), so the bridge has no offer of its
 own to give. The refusal carries INVALID_IN_STATE, which go-fabric's kit
 answers as is since `v0.15.6` (`cluster/camera/chime.go:278-288` at
-v0.36.0, `portError`, `specserver.CarriesStatus`; go-fabric #356). chip's camera controller
+v0.37.0, `portError`, `specserver.CarriesStatus`; go-fabric #356). chip's camera controller
 starts a live view with `ProvideOffer`
 (`examples/camera-controller/commands/liveview/LiveViewCommands.cpp:40` at
 1dc3b69ed5e), which is served.
@@ -227,3 +227,20 @@ and Home Assistant's STUN default (`camera/entity.py:484-494`,
 `components/web_rtc/__init__.py:99-113`). `camera/webrtc/offer` takes only
 the entity and the SDP (`camera/webrtc.py:252-258`), so there is no field
 to carry them.
+
+## Start before Home Assistant answers
+
+matter-hub's `runStart` awaits `this.refreshDevices()`
+(`services/bridges/bridge.ts:283`) before `await this.server.start()`
+(`:304`); when `!this.client.haRunning` or the registry is empty,
+`refreshDevices` warns and returns without reconciling
+(`services/bridges/bridge-endpoint-manager.ts:775-788`, comment
+`:775-780`, matter-hub #438), so `runStart` goes on to `server.start()`.
+Whether a bridge's start is reached at all while Home Assistant is
+unreachable is not verified. go-ha2fabric also applies its first batch
+before the node's Start, and with Home Assistant away waits up to a bound
+(two minutes at the daemon's start; `docs/operations.md`, Files) before it
+starts without devices, saying so (`ha2fabric.start_unsynced`, the status
+warning `start_unsynced`): a node started without its devices tells every
+re-established subscription that the bridge has none (#99; go-fabric's
+cookbook "Embed in a daemon", §4 at commit `c07b56ac2`).

@@ -520,7 +520,7 @@ func TestNodeEraseFailed(t *testing.T) {
 	fail()
 	d.want(http.MethodPost, "/api/v1/node/maintenance/erase", eraseBody, http.StatusInternalServerError)
 	// The switch keeps the stopped node (go-fabric-ui fabricui/nodeswitch.go:
-	// 70-74 at v0.20.0: Set panics on nil), so the status is the stopped node's.
+	// 70-74 at v0.21.0: Set panics on nil), so the status is the stopped node's.
 	st := d.status("/api/v1/node/status")
 	if !st.warned("node_erase_failed", "the node did not come back after the erase: node: "+sentinel.Error()) {
 		t.Fatalf("no node_erase_failed: %+v", st)
@@ -610,5 +610,55 @@ func TestDaemonDoKeepsTheError(t *testing.T) {
 	}
 	if _, err := d.endpointIDs("/api/v1/node"); err == nil {
 		t.Fatal("endpointIDs on a closed port answered no error")
+	}
+}
+
+// TestLaunchAppliesTheFirstBatchBeforeStart (#99, brief W99 T1): every
+// node starts with its bridged endpoints already in the Aggregator's set,
+// so the subscriptions Start re-establishes prime from them (go-fabric's
+// cookbook "Embed in a daemon", §4 at commit c07b56ac2). The startNode seam
+// reads the set at the call (Aggregator.Endpoints, go-fabric
+// node/aggregator.go:469-470 at v0.37.0): for the configured node and a
+// registry node at the daemon's start, and for the come-back of each after
+// an erase. The registry node gets a selection first, as a new one exposes
+// nothing until picked.
+func TestLaunchAppliesTheFirstBatchBeforeStart(t *testing.T) {
+	restoreSeams(t)
+	env, web := eraseEnv(t)
+	d := startDaemon(t, env, web)
+	d.want(http.MethodPost, "/api/v1/nodes", `{"label":"Alexa"}`, http.StatusCreated)
+	d.eventually("the node's selection lists light.kitchen", func() bool {
+		_, b := d.call(http.MethodGet, "/api/v1/nodes/alexa/exposure", "")
+		return bytes.Contains(b, []byte("light.kitchen"))
+	})
+	d.want(http.MethodPut, "/api/v1/nodes/alexa/exposure", `{"items":[{"key":"light.kitchen","enabled":true}]}`, http.StatusOK)
+	d.stop()
+
+	var mu sync.Mutex
+	var at []int
+	startNode = func(n *node.Node, ctx context.Context) error {
+		mu.Lock()
+		at = append(at, len(n.Aggregator().Endpoints()))
+		mu.Unlock()
+		return n.Start(ctx)
+	}
+	d = startDaemon(t, env, web)
+	d.want(http.MethodPost, "/api/v1/nodes/alexa/maintenance/erase", eraseBody, http.StatusNoContent)
+	d.want(http.MethodPost, "/api/v1/node/maintenance/erase", eraseBody, http.StatusNoContent)
+	d.stop()
+	mu.Lock()
+	got := slices.Clone(at)
+	mu.Unlock()
+	whats := []string{"the configured node", "the registry node", "the registry node's come-back after the erase", "the configured node's come-back after the erase"}
+	if len(got) != len(whats) {
+		t.Fatalf("%d starts %v, want %d\n%s", len(got), got, len(whats), d.logs.String())
+	}
+	for i, what := range whats {
+		if got[i] == 0 {
+			t.Errorf("%s started with an empty Aggregator: its first batch came after Start (%v)", what, got)
+		}
+	}
+	if strings.Contains(d.logs.String(), "ha2fabric.start_unsynced") {
+		t.Fatalf("a node started unsynced with Home Assistant up\n%s", d.logs.String())
 	}
 }

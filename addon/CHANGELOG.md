@@ -5,6 +5,18 @@ tracks the project release; the project's
 [changelog.md](https://github.com/thingfabric/go-ha2fabric/blob/main/changelog.md)
 has the details.
 
+## 0.12.0
+
+- Fixes Apple Home losing rooms and functions after a restart of the
+  add-on (issue #99): each bridge now starts only after it has read its
+  entities from Home Assistant. If Home Assistant does not answer within
+  two minutes, the bridge starts without them and the web interface
+  shows the warning `start_unsynced`; restart the add-on once Home
+  Assistant is up.
+- Updated libraries again (go-fabric 0.37.0, go-fabric-ui 0.21.0,
+  go-hamapping 0.13.1, go-hamqtt 0.43.0, go-ha-catalog 0.6.0), with the
+  product names of 0.11.0.
+
 ## 0.11.1
 
 - Goes back to the libraries of 0.10.0 (go-fabric 0.36.0, go-fabric-ui
