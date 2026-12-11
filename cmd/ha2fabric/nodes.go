@@ -75,19 +75,31 @@ type served struct {
 	// counts since the daemon started (go-fabric-ui contract 0.8.0,
 	// Counter.Value).
 	discarded uint64
+	// unsyncedAt is when the current run's node started without its
+	// first batch (launch's bound ran out), zero otherwise; waited is how
+	// long it waited. Warnings shows it while the run lasts.
+	unsyncedAt time.Time
+	waited     time.Duration
 }
 
-// newNode is node.New; factoryReset and stopNode are the node's
-// FactoryReset and Stop. The daemon tests swap them to fail a come-back,
-// a reset or a stop.
+// newNode is node.New; startNode, factoryReset and stopNode are the
+// node's Start, FactoryReset and Stop. The daemon tests swap them to fail
+// a come-back, a reset or a stop, and to see what a node holds when it
+// starts.
 var (
 	newNode      = node.New
+	startNode    = (*node.Node).Start
 	factoryReset = (*node.Node).FactoryReset
 	stopNode     = (*node.Node).Stop
 )
 
-// eraseTimeout bounds an erase: the reset and the come-back.
+// eraseTimeout bounds an erase: the reset and the come-back, whose wait
+// for the first batch is the rest of it (launch).
 const eraseTimeout = 30 * time.Second
+
+// createWait bounds a Create's wait for the node's first batch (launch);
+// the request's own end bounds it too.
+const createWait = 10 * time.Second
 
 // rollbackContext is the context of Create's rollback: the request's
 // values, not its end — the started node must be stopped also when the
@@ -102,30 +114,34 @@ func rollbackContext(ctx context.Context) (context.Context, context.CancelFunc) 
 // inside it.
 func eraseGrace() time.Duration { return stopBudget * 4 / 5 }
 
-// serve builds the owner of a node and starts its first run (start). in
-// is the node's plan input, the bridge's and the provider's; sel its
-// overrides store, which the provider writes.
-func serve(base context.Context, client *ha.Client, fan *ha.Fanout, ncfg node.Config, in func() plan.Input, sel *selection.Store, log *slog.Logger) (*served, error) {
+// serve builds the owner of a node and starts its first run (start) on
+// base, waiting for its first batch until first ends (launch). in is the
+// node's plan input, the bridge's and the provider's; sel its overrides
+// store, which the provider writes.
+func serve(base, first context.Context, client *ha.Client, fan *ha.Fanout, ncfg node.Config, in func() plan.Input, sel *selection.Store, log *slog.Logger) (*served, error) {
 	s := &served{base: base, client: client, fan: fan, ncfg: ncfg, in: in, sel: sel, log: log, events: fabricui.NewEvents()}
 	s.prov = exposure.New(s, exposure.Options{Input: in, Selection: sel, Logger: log})
-	if err := s.start(base); err != nil {
+	if err := s.start(base, first); err != nil {
 		return nil, err
 	}
 	return s, nil
 }
 
-// nodeRun is one node and its bridge's worker.
+// nodeRun is one node and its bridge's worker; unsyncedAt is set when the
+// node started without its first batch, after waiting waited.
 type nodeRun struct {
-	n      *node.Node
-	br     *bridge.Bridge
-	cancel context.CancelFunc
-	done   chan struct{}
+	n          *node.Node
+	br         *bridge.Bridge
+	cancel     context.CancelFunc
+	done       chan struct{}
+	unsyncedAt time.Time
+	waited     time.Duration
 }
 
 // start runs a node and its bridge (launch) and makes it s's run
 // (install). s.mu is held, or s is not shared yet.
-func (s *served) start(base context.Context) error {
-	r, err := s.launch(base)
+func (s *served) start(base, first context.Context) error {
+	r, err := s.launch(base, first)
 	if err != nil {
 		return err
 	}
@@ -133,22 +149,28 @@ func (s *served) start(base context.Context) error {
 	return nil
 }
 
-// launch runs a node and its bridge in the cookbook's order (go-fabric
-// docs/guides/embed-in-a-daemon.md §6 at v0.37.0): node.New and Start, the fabrics
-// and the pairing codes to the log, the bridge on the node and its worker
-// on base. It touches none of s's run, so it needs no lock.
-func (s *served) launch(base context.Context) (nodeRun, error) {
+// launch runs a node and its bridge with the first batch before the
+// node's Start (go-fabric's cookbook "Embed in a daemon", §4 and §6 at
+// commit c07b56ac2, PR #756, in no tag yet): node.New, the bridge on the unstarted node, its worker on
+// base and the bridge on the connection's fan-out, which hands it
+// Connected at once when Home Assistant is up; then the wait for the
+// bridge's first sync (Bridge.Synced) or first's end, and only then
+// Start, the fabrics and the pairing codes to the log. Start re-
+// establishes the controllers' former subscriptions, and each priming
+// report reads the tree present then (cookbook §4): a node started before
+// its first batch tells every controller that the bridge has no devices
+// (#99). first is the caller's bound — the daemon start's one deadline,
+// a Create's, an erase's — and when it ends first the node starts with
+// what the worker applied, nothing, and says so (start_unsynced); the
+// worker keeps running and the first sync follows the connection. A base
+// that ends during the wait is a stop: the bridge leaves, the worker
+// ends, the unstarted node stops. It touches none of s's run, so it needs
+// no lock.
+func (s *served) launch(base, first context.Context) (nodeRun, error) {
 	n, err := newNode(base, s.ncfg)
 	if err != nil {
 		return nodeRun{}, fmt.Errorf("node: %w", err)
 	}
-	if err := n.Start(base); err != nil {
-		_ = n.Stop(context.WithoutCancel(base))
-		return nodeRun{}, fmt.Errorf("node start: %w", err)
-	}
-	fabrics := logFabrics(base, n, s.log)
-	logPairing(n, fabrics, s.log)
-	logMDNSInterfaces(n, mdnsInterfaces(s.ncfg), s.log)
 	// The web UI's event stream observes the node itself (Node.Observe,
 	// go-fabric-ui v0.1.2); s.events carries the bridge's own.
 	br := bridge.New(n, s.client, bridge.Options{
@@ -168,16 +190,51 @@ func (s *served) launch(base context.Context) (nodeRun, error) {
 		defer close(done)
 		_ = br.Run(ctx)
 	}()
-	return nodeRun{n: n, br: br, cancel: cancel, done: done}, nil
+	s.fan.Add(br)
+	// abandon undoes the run before Start: the bridge leaves the
+	// connection, its worker ends (bounded as a stop), the node stops.
+	abandon := func() {
+		s.fan.Remove(br)
+		cancel()
+		jctx, jcancel := context.WithTimeout(context.WithoutCancel(base), stopBudget)
+		s.join(jctx, done)
+		jcancel()
+		_ = n.Stop(context.WithoutCancel(base))
+	}
+	began := time.Now()
+	r := nodeRun{n: n, br: br, cancel: cancel, done: done}
+	select {
+	case <-br.Synced():
+	case <-first.Done():
+	}
+	if base.Err() != nil {
+		abandon()
+		return nodeRun{}, fmt.Errorf("node start: %w", base.Err())
+	}
+	select {
+	case <-br.Synced():
+	default:
+		r.unsyncedAt, r.waited = time.Now(), time.Since(began).Round(time.Millisecond)
+		s.log.Warn("ha2fabric.start_unsynced", slog.Duration("waited", r.waited),
+			slog.String("hint", "Home Assistant did not answer within the bound, so the node starts without its devices: controllers are told the bridge has no devices, and Apple Home may lose rooms (#99); the devices follow once Home Assistant answers"))
+	}
+	if err := startNode(n, base); err != nil {
+		abandon()
+		return nodeRun{}, fmt.Errorf("node start: %w", err)
+	}
+	fabrics := logFabrics(base, n, s.log)
+	logPairing(n, fabrics, s.log)
+	logMDNSInterfaces(n, mdnsInterfaces(s.ncfg), s.log)
+	return r, nil
 }
 
-// install makes r s's run: the bridge on the connection's fan-out, which
-// hands it Connected at once when Home Assistant is up; then the switch
-// points at the node. s.mu is held, or s is not shared yet.
+// install makes r s's run: the switch points at the started node. The
+// bridge is on the connection's fan-out already (launch). s.mu is held,
+// or s is not shared yet.
 func (s *served) install(r nodeRun) {
 	s.n, s.br, s.cancel, s.done, s.lost = r.n, r.br, r.cancel, r.done, nil
+	s.unsyncedAt, s.waited = r.unsyncedAt, r.waited
 	s.live.Store(true)
-	s.fan.Add(r.br)
 	// Set only after the new node started, never on a failed one
 	// (go-fabric-ui fabricui/nodeswitch.go:70-74 at v0.21.0).
 	if s.sw == nil {
@@ -264,13 +321,22 @@ func (s *served) Discards() uint64 {
 	return n
 }
 
-// Warnings are the provider's and, while the last erase's come-back
-// failed, node_erase_failed.
+// Warnings are the provider's; start_unsynced while the current run's
+// node started without its first batch (launch); and, while the last
+// erase's come-back failed, node_erase_failed.
 func (s *served) Warnings(ctx context.Context) []fabricui.Warning {
 	out := s.prov.Warnings(ctx)
 	s.mu.RLock()
 	lost, at := s.lost, s.lostAt
+	unsyncedAt, waited := s.unsyncedAt, s.waited
 	s.mu.RUnlock()
+	if !unsyncedAt.IsZero() {
+		out = append(out, fabricui.Warning{
+			Code:    warningStartUnsynced,
+			Message: "the node started before Home Assistant answered (waited " + waited.String() + "), so controllers were told the bridge has no devices; Apple Home may have lost rooms (#99). The devices followed once Home Assistant answered; restart once Home Assistant is up to start with them",
+			Since:   unsyncedAt,
+		})
+	}
 	if lost != nil {
 		out = append(out, fabricui.Warning{
 			Code:    exposure.WarningNodeEraseFailed,
@@ -390,7 +456,7 @@ func (s *served) erase(context.Context) error { //nolint:contextcheck // detache
 	if s.base.Err() != nil {
 		return errors.Join(rerr, errStopping)
 	}
-	r, serr := s.launch(s.base) //nolint:contextcheck // the new run lives on the daemon's base, as the first one
+	r, serr := s.launch(s.base, ectx) //nolint:contextcheck // the new run lives on the daemon's base, as the first one; the erase's bound is its wait
 	s.mu.Lock()
 	if serr == nil {
 		s.install(r)
@@ -581,15 +647,19 @@ type fleet struct {
 // is logged and listed as not enabled. NODE_LIMIT bounds what the web UI
 // creates: more nodes in the registry than it allows all start, with a
 // warning.
-func newFleet(base context.Context, cfg *config.Config, client *ha.Client, fan *ha.Fanout, reg *nodes.Registry, log *slog.Logger) *fleet {
+func newFleet(base, first context.Context, cfg *config.Config, client *ha.Client, fan *ha.Fanout, reg *nodes.Registry, log *slog.Logger) *fleet {
 	f := &fleet{base: base, cfg: cfg, client: client, fan: fan, reg: reg, log: log}
 	if n := reg.Len(); n > cfg.NodeLimit {
 		log.Warn("ha2fabric.node_limit", slog.Int("nodes", n), slog.Int("limit", cfg.NodeLimit),
 			slog.String("hint", "nodes.json holds more nodes than NODE_LIMIT allows; all of them start, and the web UI creates no more until enough are deleted"))
 	}
 	for _, rec := range reg.Nodes() {
-		s, err := f.start(&rec)
-		if err != nil {
+		s, err := f.start(first, &rec)
+		if err != nil && base.Err() != nil {
+			// A stop during the start, its wait included: Close stops
+			// the members that started.
+			log.Info("ha2fabric.stopping", slog.String("during", "start"), slog.String("node", rec.Key), slog.String("error", err.Error()))
+		} else if err != nil {
 			log.Error("ha2fabric.node_start", slog.String("node", rec.Key), slog.String("listen", rec.Listen), slog.String("error", err.Error()))
 		}
 		f.members = append(f.members, &member{rec: rec, s: s})
@@ -610,8 +680,9 @@ func nodeLabel(label string) string {
 }
 
 // start serves rec: the daemon's configuration with the node's listen
-// address, commissioning values, label and store, its selection file.
-func (f *fleet) start(rec *nodes.Node) (*served, error) {
+// address, commissioning values, label and store, its selection file;
+// first bounds the wait for its first batch (launch).
+func (f *fleet) start(first context.Context, rec *nodes.Node) (*served, error) {
 	c := *f.cfg
 	c.Listen, c.Passcode, c.Discriminator = rec.Listen, rec.Passcode, rec.Discriminator
 	c.Label = nodeLabel(rec.Label)
@@ -622,7 +693,7 @@ func (f *fleet) start(rec *nodes.Node) (*served, error) {
 		return nil, err
 	}
 	in := func() plan.Input { return plan.Effective(expose.Rule{}, sel, c.Camera, camera.DryPorts) }
-	return serve(f.base, f.client, f.fan, c.Node(log), in, sel, log)
+	return serve(f.base, first, f.client, f.fan, c.Node(log), in, sel, log)
 }
 
 // List implements [fabricui.NodeRegistry]: from memory.
@@ -683,7 +754,9 @@ func (f *fleet) Create(ctx context.Context, spec fabricui.NodeSpec) (fabricui.No
 	if err != nil {
 		return fabricui.NodeEntry{}, err
 	}
-	s, err := f.start(&rec)
+	wctx, wcancel := context.WithTimeout(ctx, createWait)
+	s, err := f.start(wctx, &rec)
+	wcancel()
 	if err != nil {
 		_ = f.reg.RemoveFiles(&rec)
 		return fabricui.NodeEntry{}, fmt.Errorf("node %s: %w", rec.Key, err)

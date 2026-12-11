@@ -30,7 +30,7 @@ import (
 func restoreSeams(t *testing.T) {
 	t.Helper()
 	t.Cleanup(func() {
-		newNode, factoryReset, stopNode = node.New, (*node.Node).FactoryReset, (*node.Node).Stop
+		newNode, startNode, factoryReset, stopNode = node.New, (*node.Node).Start, (*node.Node).FactoryReset, (*node.Node).Stop
 	})
 }
 

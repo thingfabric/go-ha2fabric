@@ -21,6 +21,8 @@ import (
 // is a start-up log line and a status-page warning — the token over ws://
 // to another host (HR-P0-ha-23).
 func TestStartWarnings(t *testing.T) {
+	// Nothing answers: the node starts after the bound.
+	shortStartWait(t, time.Second)
 	web := freePort(t, "tcp")
 	env := config.MapEnv(map[string]string{
 		// TEST-NET-1 (RFC 5737): nothing answers, the daemon keeps trying.
@@ -127,6 +129,8 @@ func TestPasscodeNotKept(t *testing.T) {
 // Assistant refuses is a status-page warning while the daemon keeps
 // serving and retries slowly.
 func TestTokenRefusedWarning(t *testing.T) {
+	// No sync without a token: the node starts after the bound.
+	shortStartWait(t, time.Second)
 	srv := hatest.New(t)
 	web := freePort(t, "tcp")
 	env := config.MapEnv(map[string]string{

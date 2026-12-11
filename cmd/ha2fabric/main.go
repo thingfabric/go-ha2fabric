@@ -66,6 +66,14 @@ const defaultStopBudget = 25 * time.Second
 
 var stopBudget = defaultStopBudget
 
+// defaultStartWait is the daemon start's one deadline for every node's
+// first batch before its Start (launch): seven of the client's connection
+// attempts, 1 s doubling to 60 s (internal/ha/client.go:54-55). startWait
+// is it, which the daemon test shortens; not a setting.
+const defaultStartWait = 2 * time.Minute
+
+var startWait = defaultStartWait
+
 // events are the subscriptions the bridge reads.
 var events = []string{ha.EventStateChanged, ha.EventEntityRegistryUpdated, ha.EventDeviceRegistryUpdated, ha.EventLabelRegistryUpdated}
 
@@ -144,16 +152,28 @@ func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.W
 		}
 	}
 
-	// The cookbook's order (docs/guides/embed-in-a-daemon.md §6 at v0.37.0): every
-	// node starts before the backend runs and stops after it. The one Home
-	// Assistant connection fans out to every node's bridge (concept U6,
-	// C.3): the configured node's and the registry's.
+	// The order of go-fabric's cookbook "Embed in a daemon", §4 and §6
+	// at commit c07b56ac2 (go-fabric PR #756, in no tag yet): the backend runs first, and each node starts after its
+	// bridge applied the first batch, so the subscriptions Start
+	// re-establishes prime from the bridged endpoints (#99); every node
+	// stops after the backend. The one Home Assistant connection fans out
+	// to every node's bridge (concept U6, C.3): the configured node's and
+	// the registry's. Their waits share one deadline, startWait.
 	rctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	fan := &ha.Fanout{}
-	def, err := serve(rctx, client, fan, cfg.Node(logger), input, sel, logger)
+	var wg sync.WaitGroup
+	wg.Go(func() { _ = client.Run(rctx, fan) })
+	first, firstCancel := context.WithTimeout(rctx, startWait)
+	defer firstCancel()
+	def, err := serve(rctx, first, client, fan, cfg.Node(logger), input, sel, logger)
+	if err != nil {
+		// The connection ends before run returns: it already runs.
+		cancel()
+		wg.Wait()
+	}
 	if err != nil && ctx.Err() != nil {
-		// A stop during the start is an ordinary stop.
+		// A stop during the start, its wait included, is an ordinary stop.
 		logger.Info("ha2fabric.stopping", slog.String("during", "start"), slog.String("error", err.Error()))
 		return 0
 	}
@@ -161,10 +181,8 @@ func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.W
 		logger.Error("ha2fabric.node", slog.String("error", err.Error()))
 		return 1
 	}
-	fl := newFleet(rctx, cfg, client, fan, reg, logger)
-
-	var wg sync.WaitGroup
-	wg.Go(func() { _ = client.Run(rctx, fan) })
+	fl := newFleet(rctx, first, cfg, client, fan, reg, logger)
+	firstCancel()
 	if gate != nil {
 		wg.Go(func() { gate.run(rctx) })
 	}
