@@ -206,6 +206,9 @@ func (s *served) launch(base, first context.Context) (nodeRun, error) {
 	select {
 	case <-br.Synced():
 	case <-first.Done():
+	case <-base.Done():
+		// A stop: an erase's come-back and a Create wait on a context
+		// that base does not end (ectx, the request's).
 	}
 	if base.Err() != nil {
 		abandon()
@@ -333,7 +336,7 @@ func (s *served) Warnings(ctx context.Context) []fabricui.Warning {
 	if !unsyncedAt.IsZero() {
 		out = append(out, fabricui.Warning{
 			Code:    warningStartUnsynced,
-			Message: "the node started before Home Assistant answered (waited " + waited.String() + "), so controllers were told the bridge has no devices; Apple Home may have lost rooms (#99). The devices followed once Home Assistant answered; restart once Home Assistant is up to start with them",
+			Message: "the node started before Home Assistant answered (waited " + waited.String() + "), so controllers were told the bridge has no devices; Apple Home may have lost rooms (#99). The devices follow once Home Assistant answers; restart once Home Assistant is up to start with them",
 			Since:   unsyncedAt,
 		})
 	}
@@ -410,6 +413,7 @@ func (s *served) erase(context.Context) error { //nolint:contextcheck // detache
 		done = s.leave()
 		s.discarded += s.br.Status().Discards
 		s.n, s.br, s.cancel, s.done = nil, nil, nil, nil
+		s.unsyncedAt, s.waited = time.Time{}, 0
 		s.live.Store(false)
 	} else {
 		n = s.stale

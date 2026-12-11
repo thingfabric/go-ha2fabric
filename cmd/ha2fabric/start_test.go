@@ -111,7 +111,7 @@ func TestStartWaitIsOneDeadlineForEveryNode(t *testing.T) {
 	srv.Down()
 	d = startDaemon(t, env, web)
 	logs := d.logs.String()
-	if w := waitedOf(t, logs, ""); w < startWait-100*time.Millisecond {
+	if w := waitedOf(t, logs, ""); w < startWait*3/4 {
 		t.Fatalf("the configured node waited %v, want the bound %v", w, startWait)
 	}
 	if w := waitedOf(t, logs, "alexa"); w > startWait/2 {

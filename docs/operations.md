@@ -58,8 +58,8 @@ reads the endpoints present at that moment (go-fabric's cookbook "Embed in
 a daemon", §4 at commit `c07b56ac2`). A node started
 before its devices tells every controller that the bridge has none, and
 Apple Home may then drop the accessories' rooms (#99). The wait is bounded: at
-the daemon's start one deadline of two minutes covers every node (seven of
-the connection's attempts), a node created in the web UI waits at most
+the daemon's start one deadline of two minutes covers every node (several of
+the connection's reconnect attempts), a node created in the web UI waits at most
 10 seconds, an erased node's come-back the rest of the erase's 30 seconds.
 When the bound runs out, the node starts without devices, logs
 `ha2fabric.start_unsynced` and shows the status warning `start_unsynced`;

@@ -67,8 +67,9 @@ const defaultStopBudget = 25 * time.Second
 var stopBudget = defaultStopBudget
 
 // defaultStartWait is the daemon start's one deadline for every node's
-// first batch before its Start (launch): seven of the client's connection
-// attempts, 1 s doubling to 60 s (internal/ha/client.go:54-55). startWait
+// first batch before its Start (launch): several of the client's
+// reconnect attempts, whose backoff is 1 s doubling to 60 s
+// (internal/ha/client.go:54-55). startWait
 // is it, which the daemon test shortens; not a setting.
 const defaultStartWait = 2 * time.Minute
 
