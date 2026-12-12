@@ -42,7 +42,7 @@ type w99Run struct {
 // node.New and before Start on every start (fabrictest/device.go:65-71 at
 // v0.37.0), so it mirrors launch's steps; the helpers mirror go-fabric's
 // TestRestartPrimesPartsListFromTheTreeBuiltBeforeStart
-// (fabrictest/restart_parts_list_test.go:45 at c07b56ac2), with public API
+// (fabrictest/restart_parts_list_test.go:45 at v0.38.0), with public API
 // only. It asserts what the controller is told, not who re-established
 // the subscription.
 func TestRestartPrimesPartsListWithTheBridgedEndpoints(t *testing.T) {
