@@ -30,7 +30,7 @@ The Matter side: the `node` facade, the device kit (`device`), `contract`,
 `<cluster>def` packages; in tests its
 in-process controller (`fabrictest`).
 
-- Source: <https://github.com/thingfabric/go-fabric>, module `thingfabric.dev/go-fabric`, pinned `v0.37.0`.
+- Source: <https://github.com/thingfabric/go-fabric>, module `thingfabric.dev/go-fabric`, pinned `v0.37.1-0.20261212094746-ba0c3604386d`.
 - Copyright (C) 2026 SukramJ. Apache License 2.0. Its `NOTICE` (go-fabric
   is a semantic port of matter.js, Copyright matter.js contributors,
   Apache License 2.0) and matter.js's `NOTICE`, with its own
@@ -44,7 +44,7 @@ in-process controller (`fabrictest`).
 The table: which Home Assistant entity becomes which device type and
 cluster, and which controller command becomes which entity command.
 
-- Source: <https://github.com/SukramJ/go-hamapping>, module `sukramj.dev/go-hamapping`, pinned `v0.13.1`.
+- Source: <https://github.com/SukramJ/go-hamapping>, module `sukramj.dev/go-hamapping`, pinned `v0.13.2-0.20261212100737-de4a9530a826`.
 - Copyright (C) 2026 SukramJ. Apache License 2.0.
 - Decision: CONCEPT.md, Shape — the mapping is go-hamapping's.
 
@@ -54,7 +54,7 @@ The web interface: the `fabricui` handlers and the built bundle embedded in
 the module (Svelte 5 pages compiled at go-fabric-ui's release; no Node.js
 in this build).
 
-- Source: <https://github.com/thingfabric/go-fabric-ui>, module `thingfabric.dev/go-fabric-ui`, pinned `v0.21.0`.
+- Source: <https://github.com/thingfabric/go-fabric-ui>, module `thingfabric.dev/go-fabric-ui`, pinned `v0.21.1-0.20261212100459-0c28a3f0cf39`.
 - Copyright (C) 2026 SukramJ. Apache License 2.0; the bundle's npm
   licences and its `THIRD-PARTY-NOTICES.md` are in
   [`licenses/modules/thingfabric.dev/go-fabric-ui/`](licenses/modules/thingfabric.dev/go-fabric-ui/).
