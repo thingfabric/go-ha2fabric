@@ -124,8 +124,15 @@ pair, `/data/ha2fabric-<key>.db` and `/data/selection-<key>.json`, and
 `/data/nodes.json` lists those nodes with their ports and passcodes;
 `/data/passcode.json` holds the bridge's own random passcode when the
 `passcode` option is unset. Losing the store unpairs the bridge
-everywhere. A Home Assistant backup stops the add-on briefly to copy it
-consistently. The add-on stores no token and no copy of your
+everywhere. A Home Assistant backup does not stop the add-on: just before
+the copy, the add-on writes a consistent snapshot of each store
+(`<store>.snapshot`) and the backup holds those instead of the live
+files; right after it, the snapshots are deleted. Restoring the backup
+brings the stores back as of that moment — the paired controllers, keys
+and endpoint numbers, so the controllers do not pair again. A stopped
+add-on wrote its snapshots at its stop. If a backup reports that the
+add-on's pre-backup command failed, the add-on's part of that backup is
+missing: look at its log (`ha2fabric.backup`). The add-on stores no token and no copy of your
 configuration; it reads Home Assistant again on every start.
 
 **Updating to 0.7.0 is one-way:** the add-on upgrades its store at the first

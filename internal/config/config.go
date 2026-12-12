@@ -158,7 +158,28 @@ type Config struct {
 	// (--health; cmd/ha2fabric's health). Like Version it returns from
 	// Load before any validation: it needs no Home Assistant URL or token.
 	Health bool
+
+	// Backup is --backup: snapshot or remove, the add-on's backup_pre
+	// and backup_post hooks (cmd/ha2fabric's backupHook). It asks the
+	// running daemon on BackupSocket and exits; like Health it needs no
+	// Home Assistant URL or token, since the Supervisor runs it with the
+	// container's environment and not run.sh's.
+	Backup string
+	// BackupSocket is the hot backup's Unix socket (BACKUP_SOCKET): the
+	// daemon listens on it, the hooks call it. Empty, the daemon serves
+	// no hot backup. The add-on sets /run/ha2fabric/backup.sock.
+	BackupSocket string
+	// SnapshotOnStop copies every store to its backup snapshot once the
+	// nodes stopped (SNAPSHOT_ON_STOP, default false): the Supervisor
+	// runs no pre-backup hook for a stopped add-on. The add-on sets it.
+	SnapshotOnStop bool
 }
+
+// The values of --backup.
+const (
+	BackupSnapshot = "snapshot"
+	BackupRemove   = "remove"
+)
 
 // Exposure is the configured exposure rule.
 func (c *Config) Exposure() expose.Rule {
@@ -261,6 +282,9 @@ func Load(args []string, env Env, out io.Writer) (*Config, error) {
 	limit := str("node-limit", "NODE_LIMIT", strconv.Itoa(DefaultNodeLimit), "how many nodes the web UI may create beside the configured one")
 	dump := fs.Bool("dump-plan", false, "print every candidate entity's verdict and exit")
 	ver := fs.Bool("version", false, "print the version and exit")
+	backup := fs.String("backup", "", "snapshot or remove: ask the running daemon on BACKUP_SOCKET for the hot backup's store snapshots, or to remove them, and exit (the add-on's backup hooks)")
+	backupSocket := str("backup-socket", "BACKUP_SOCKET", "", "the hot backup's Unix socket; empty serves none")
+	snapshotOnStop := str("snapshot-on-stop", "SNAPSHOT_ON_STOP", "false", "copy every store to its backup snapshot when the daemon stops")
 	health := fs.Bool("health", false, "probe the running daemon's web UI (WEB_LISTEN) and exit 0 when it answers and Home Assistant is connected, 1 otherwise")
 	if err := fs.Parse(args); err != nil {
 		return nil, err
@@ -308,9 +332,28 @@ func Load(args []string, env Env, out io.Writer) (*Config, error) {
 		c.WebAllow = []string{IngressProxy}
 	}
 	c.WebAllowedHosts = expose.Split(*allowedHosts)
+	c.Backup = strings.TrimSpace(*backup)
+	c.BackupSocket = strings.TrimSpace(*backupSocket)
 
+	if c.Backup != "" && !c.Version && !c.Health {
+		if c.Backup != BackupSnapshot && c.Backup != BackupRemove {
+			add("--backup must be %s or %s, got %q", BackupSnapshot, BackupRemove, c.Backup)
+		}
+		if c.BackupSocket == "" {
+			add("--backup needs BACKUP_SOCKET (--backup-socket)")
+		}
+		if len(issues) > 0 {
+			return nil, &ValidationError{Issues: issues}
+		}
+		return c, nil
+	}
 	if c.Version || c.Health {
 		return c, nil
+	}
+	if b, err := strconv.ParseBool(*snapshotOnStop); err != nil {
+		add("SNAPSHOT_ON_STOP must be true or false, got %q", *snapshotOnStop)
+	} else {
+		c.SnapshotOnStop = b
 	}
 	if c.HAURL == "" {
 		add("HA_URL is required outside the add-on")

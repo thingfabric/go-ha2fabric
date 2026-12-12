@@ -7,7 +7,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -48,6 +50,9 @@ type served struct {
 	events *fabricui.Events
 	prov   *exposure.Provider
 	sw     *fabricui.NodeSwitch
+	// store is the node's store file (ncfg's node.StorePath), whose
+	// hot-backup snapshot an erase deletes.
+	store string
 
 	// op serialises erase and close; closed is set by close, unstopped
 	// when a stop of close failed, so a second close retries it
@@ -120,6 +125,9 @@ func eraseGrace() time.Duration { return stopBudget * 4 / 5 }
 // store, which the provider writes.
 func serve(base, first context.Context, client *ha.Client, fan *ha.Fanout, ncfg node.Config, in func() plan.Input, sel *selection.Store, log *slog.Logger) (*served, error) {
 	s := &served{base: base, client: client, fan: fan, ncfg: ncfg, in: in, sel: sel, log: log, events: fabricui.NewEvents()}
+	if sp, ok := ncfg.Store.(node.StorePath); ok {
+		s.store = sp.Path
+	}
 	s.prov = exposure.New(s, exposure.Options{Input: in, Selection: sel, Logger: log})
 	if err := s.start(base, first); err != nil {
 		return nil, err
@@ -450,6 +458,15 @@ func (s *served) erase(context.Context) error { //nolint:contextcheck // detache
 		s.mu.Lock()
 		s.stale = stale
 		s.mu.Unlock()
+		if rerr == nil && s.store != "" {
+			// The hot backup's snapshot is a copy of the keys outside
+			// FactoryReset's erase (go-fabric docs/guides/persistence.md,
+			// "Hot backup of a running node", at v0.38.0: the host deletes
+			// it).
+			if err := os.Remove(nodes.SnapshotName(s.store)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				rerr = fmt.Errorf("the store's backup snapshot: %w", err)
+			}
+		}
 		attrs := []any{slog.Int("fabrics_removed", removed), slog.Duration("elapsed", time.Since(began))}
 		if rerr != nil {
 			s.log.Warn("ha2fabric.node_erased", append(attrs, slog.String("error", rerr.Error()))...)

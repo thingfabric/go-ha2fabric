@@ -6,6 +6,7 @@ package main
 import (
 	"net"
 	"os"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -168,6 +169,61 @@ func TestAddonStopTimeout(t *testing.T) {
 		return
 	}
 	t.Fatalf("addon/config.yaml sets no timeout; the Supervisor's default 10 s is below the stop budget %v", defaultStopBudget)
+}
+
+// TestAddonHotBackup (#104): the add-on is backed up hot, its hooks call
+// the daemon on the socket run.sh gives it, the live stores are left out
+// and their snapshots are not, and the daemon snapshots at its stop.
+func TestAddonHotBackup(t *testing.T) {
+	b, err := os.ReadFile("../../addon/config.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := os.ReadFile("../../script/run.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const sock = "/run/ha2fabric/backup.sock"
+	for _, want := range []string{`export BACKUP_SOCKET="` + sock + `"`, `export SNAPSHOT_ON_STOP="true"`} {
+		if !strings.Contains(string(r), want) {
+			t.Errorf("script/run.sh lacks %s", want)
+		}
+	}
+	keys := map[string]string{}
+	var exclude []string
+	inExclude := false
+	for line := range strings.Lines(string(b)) {
+		l := strings.TrimRight(line, "\n")
+		if strings.HasPrefix(strings.TrimSpace(l), "#") || strings.TrimSpace(l) == "" {
+			continue
+		}
+		if item, ok := strings.CutPrefix(l, "  - "); ok && inExclude {
+			exclude = append(exclude, strings.Trim(item, `"`))
+			continue
+		}
+		k, v, _ := strings.Cut(l, ":")
+		keys[k] = strings.TrimSpace(v)
+		inExclude = k == "backup_exclude"
+	}
+	for k, want := range map[string]string{
+		"backup":      "hot",
+		"backup_pre":  "/usr/bin/ha2fabric --backup snapshot --backup-socket " + sock,
+		"backup_post": "/usr/bin/ha2fabric --backup remove --backup-socket " + sock,
+	} {
+		if keys[k] != want {
+			t.Errorf("addon/config.yaml %s: %q, want %q", k, keys[k], want)
+		}
+	}
+	for _, p := range []string{"*.db", "*.db-journal", "*.db-wal", "*.db-shm"} {
+		if !slices.Contains(exclude, p) {
+			t.Errorf("backup_exclude %v lacks %s", exclude, p)
+		}
+	}
+	for _, p := range exclude {
+		if m, _ := path.Match(p, "ha2fabric.db.snapshot"); m {
+			t.Errorf("backup_exclude %s matches the snapshot", p)
+		}
+	}
 }
 
 // TestAddonStopSignal (HR-P4-cfg-01, decision 75): the add-on's final

@@ -37,9 +37,35 @@ homeassistant_api: true
 # Supervisor's Ingress requires.
 host_network: true
 
-# The node's store is a SQLite file under /data; a cold backup stops the
-# add-on first, so the backup holds a consistent store.
-backup: cold
+# The node stores are SQLite files under /data, backed up hot (#104): the
+# add-on keeps running, so a nightly backup costs the controllers no
+# session and no subscription. Before the copy the Supervisor runs
+# backup_pre inside the running container: a docker exec of the command
+# string (supervisor docker/manager.py:1205-1214 at 2026.12.1), which
+# aiodocker 0.27.0 splits into words with shlex (its containers.py:571-572).
+# It asks the daemon over BACKUP_SOCKET for a consistent snapshot of every
+# store (<store>.snapshot, go-fabric's Node.SnapshotStore); after the copy,
+# backup_post removes them. A pre-backup hook that exits non-zero fails the
+# add-on's part of the backup and no post-backup hook runs; neither runs
+# for a stopped add-on (supervisor apps/app.py:1760-1816 and 1915-1946 at
+# 2026.12.1), whose daemon copied its stores at the stop
+# (SNAPSHOT_ON_STOP, script/run.sh). A restore empties /data and copies
+# the backup in (apps/app.py:2045-2056), so the next start finds the
+# snapshots without their stores and adopts them.
+backup: hot
+backup_pre: /usr/bin/ha2fabric --backup snapshot --backup-socket /run/ha2fabric/backup.sock
+backup_post: /usr/bin/ha2fabric --backup remove --backup-socket /run/ha2fabric/backup.sock
+
+# The live stores and SQLite's companions are left out: the backup holds
+# their snapshots instead, which these patterns do not match. The
+# Supervisor matches each pattern from the right against the full path of
+# every file (PurePath.match, apps/app.py:1818-1835 at 2026.12.1), so
+# "*.db" is any file of that name at any depth of /data.
+backup_exclude:
+  - "*.db"
+  - "*.db-journal"
+  - "*.db-wal"
+  - "*.db-shm"
 
 # The Supervisor's SIGKILL follows SIGTERM after this many seconds (its
 # default 10). The daemon gets the SIGTERM itself (S6_CMD_RECEIVE_SIGNALS=1

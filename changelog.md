@@ -6,6 +6,22 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Hot add-on backups** (#104): a Home Assistant backup no longer stops
+  the add-on, so a nightly backup costs the controllers no session and no
+  subscription. The add-on is backed up `hot`: its pre-backup hook
+  (`ha2fabric --backup snapshot`) asks the running daemon over the Unix
+  socket `BACKUP_SOCKET` for a consistent snapshot of every store
+  (go-fabric's `Node.SnapshotStore`, `<store>.snapshot`), the backup
+  leaves the live stores out (`backup_exclude`), and the post-backup hook
+  (`--backup remove`) deletes the snapshots. A start adopts a snapshot
+  whose store is missing — the state a restore leaves — and removes one
+  beside its live store; `SNAPSHOT_ON_STOP` copies the stores at the
+  stop, since the Supervisor runs no hook for a stopped add-on; an erase
+  and a node's deletion take the node's snapshot with its store
+  (`docs/operations.md`, Hot backup).
+
 ### Changed
 
 - **Wire:** go-fabric `v0.37.0` → its v0.38.0 state (untagged; review

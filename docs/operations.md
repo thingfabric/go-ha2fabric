@@ -34,9 +34,85 @@ bridged entities. Losing it unpairs the bridge from every controller, and
 the entities are numbered afresh from the first bridged number (2), as on
 a new installation. Keep it on storage that
 survives restarts and upgrades, protect it like a key (it holds private
-keys unencrypted), back it up only with the daemon stopped (the add-on
-sets `backup: cold`, so the Supervisor stops it for a backup), and never
-run two copies of one store.
+keys unencrypted), back it up with the daemon stopped or hot (Hot backup,
+below; the add-on is backed up hot), and never run two copies of one
+store.
+
+### Hot backup
+
+A running daemon with `BACKUP_SOCKET` writes a consistent copy of every
+store (`*.db` in the store's directory, and `STORE_PATH` under another
+name) when asked: `ha2fabric --backup snapshot --backup-socket <socket>`
+writes them, `ha2fabric --backup remove --backup-socket <socket>` deletes
+them. The copy of `ha2fabric.db` is `ha2fabric.db.snapshot`, of a web UI
+node's `ha2fabric-<key>.db` `ha2fabric-<key>.db.snapshot`. The socket is
+a Unix socket, created mode 0600 in a directory of mode 0700, and removed
+at the stop; the commands need neither the Home Assistant URL nor its token.
+This is go-fabric's recipe (`docs/guides/persistence.md`, "Hot backup of a
+running node", at v0.38.0):
+
+- **What is copied.** A running node's store through go-fabric's
+  `node.Node.SnapshotStore`: one read transaction, so the copy holds the
+  whole store as of one moment; the node's writers wait under the busy
+  timeout instead of failing; the copy is compacted and written
+  atomically, mode 0600. A store no running node holds — a node that did
+  not start or did not come back from an erase, a store no node names —
+  is copied as the closed file it is; one with a journal or write-ahead
+  log beside it fails the request. While it runs, no node is created,
+  renamed, erased or deleted, and it waits for one that is. The request is
+  all or nothing: on a failure the copies already written are removed,
+  the command prints the error and exits `1`, and the log says
+  `ha2fabric.backup.snapshot_failed`; on success it prints
+  `{"files": [...]}` and the log says `ha2fabric.backup.snapshot`. One
+  backup's snapshots are written at a time; take one per backup.
+  `--backup snapshot` waits up to two and a half minutes for the socket,
+  so a backup during the start (the nodes wait up to two minutes for Home
+  Assistant before the socket opens) is taken once the daemon runs.
+- **Leave the live files out.** The backup excludes `*.db`,
+  `*.db-journal`, `*.db-wal` and `*.db-shm` and keeps the `.snapshot`
+  files; then `--backup remove` deletes them
+  (`ha2fabric.backup.removed`), so no copy of the keys stays beside the
+  stores. It exits `0` also when the daemon does not answer: then the
+  snapshots stay, and the next start removes them.
+- **Restore.** Put the backed-up directory in place without the live
+  stores. At its start, before any store opens, the daemon renames each
+  snapshot whose store is missing onto the store's name
+  (`ha2fabric.backup.adopted`), removing that store's stale companions
+  first, and the nodes start with the fabrics, keys and endpoint numbers of
+  the snapshot, so the controllers do not pair again. A snapshot beside its
+  live store is not adopted but removed (`ha2fabric.backup.snapshot_dropped`),
+  as is a temporary file of an interrupted snapshot (the daemon test
+  `TestHotBackup` measures the cycle, the endpoint numbers included).
+- **While stopped.** With `SNAPSHOT_ON_STOP=true` the daemon copies every
+  closed store to its snapshot once its nodes stopped
+  (`ha2fabric.backup.stop_snapshot`; a store with a journal beside it is
+  left out with `ha2fabric.backup.stop_snapshot_failed`), so a backup that
+  excludes the live stores holds them while the daemon is stopped; the
+  next start removes them. A daemon that ended without its stop (killed,
+  crashed) wrote none: a backup of the stopped add-on then holds no store.
+- **Erase and delete.** A snapshot is a copy outside go-fabric's erase: an
+  erase deletes the node's snapshot with the reset, a deleted web UI node's
+  goes with its store. Whoever removes a store file by hand removes its
+  `.snapshot` too — a snapshot left without its store is adopted at the
+  next start and brings the old fabrics back.
+
+The add-on wires it (`addon/config.yaml`): `backup: hot`, `backup_pre`
+and `backup_post` run the two commands inside the running container, and
+`backup_exclude` names the four patterns; `script/run.sh` sets
+`BACKUP_SOCKET=/run/ha2fabric/backup.sock` and `SNAPSHOT_ON_STOP=true`.
+What the Supervisor does with them, read in its source at 2026.12.1
+(`supervisor/apps/app.py`): it runs `backup_pre` before and `backup_post`
+after the copy only while the add-on runs, each through `docker exec` in
+the running container (`_backup_command`, `begin_backup`, `end_backup`,
+`:1760-1816`); a hook that exits non-zero fails the add-on's part of the
+backup — the Supervisor goes on with the other add-ons — and after a failed `backup_pre` no
+`backup_post` runs (`backup`, `:1915-1946`; `backups/backup.py:724-739`).
+It matches every `backup_exclude` pattern from the right against each
+file's full path (`_is_excluded_by_filter`, `:1818-1835`), so `*.db` is
+any such file in `/data`. A restore empties `/data` and copies the backup
+in (`restore`, `:2045-2056`). The Supervisor logs a hook's output at debug
+level only (`:1762-1766`); the daemon's own lines above are in the
+add-on's log.
 
 **The upgrade to 0.7.0 is one-way.** go-fabric v0.26.0 upgrades the store's
 schema from version 7 to 12 at the first start, and an older daemon is not
@@ -91,7 +167,7 @@ the web UI are exposed again wherever `EXPOSE_ASSIST`, `INCLUDE` and the
 labels expose them; the status warning says so. A web UI node's rule is
 its selection alone, so without overrides it exposes nothing. Keys that are
 not entity ids are ignored and names longer than 256 bytes cut. The
-add-on's cold backup holds the file with the store. An override keyed by
+add-on's backup holds the file with the store. An override keyed by
 an entity id does not follow a rename of that id.
 
 `nodes.json` is the node registry, `{"nodes": [{"key", "label",

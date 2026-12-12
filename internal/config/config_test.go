@@ -393,3 +393,43 @@ func TestLabelText(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestBackupHook: --backup needs no Home Assistant URL or token (the
+// Supervisor runs the hook with the container's environment, not
+// run.sh's), takes snapshot or remove and needs the socket.
+func TestBackupHook(t *testing.T) {
+	c, err := Load([]string{"--backup", "snapshot", "--backup-socket", "/run/x.sock"}, MapEnv(nil), io.Discard)
+	if err != nil || c.Backup != BackupSnapshot || c.BackupSocket != "/run/x.sock" {
+		t.Fatalf("snapshot: %+v %v", c, err)
+	}
+	c, err = Load([]string{"--backup", "remove"}, MapEnv(map[string]string{"BACKUP_SOCKET": "/run/y.sock"}), io.Discard)
+	if err != nil || c.Backup != BackupRemove || c.BackupSocket != "/run/y.sock" {
+		t.Fatalf("remove: %+v %v", c, err)
+	}
+	for _, args := range [][]string{
+		{"--backup", "now", "--backup-socket", "/run/x.sock"},
+		{"--backup", "snapshot"},
+	} {
+		if _, err := Load(args, MapEnv(nil), io.Discard); err == nil {
+			t.Errorf("%v: no error", args)
+		}
+	}
+}
+
+func TestSnapshotOnStop(t *testing.T) {
+	base := map[string]string{"HA_URL": "ws://a/api/websocket", "HA_TOKEN": "t"}
+	c, err := Load([]string{"--store-path", t.TempDir() + "/s.db"}, MapEnv(base), io.Discard)
+	if err != nil || c.SnapshotOnStop || c.BackupSocket != "" {
+		t.Fatalf("default: %+v %v", c, err)
+	}
+	base["SNAPSHOT_ON_STOP"] = "true"
+	base["BACKUP_SOCKET"] = "/run/h.sock"
+	c, err = Load([]string{"--store-path", t.TempDir() + "/s.db"}, MapEnv(base), io.Discard)
+	if err != nil || !c.SnapshotOnStop || c.BackupSocket != "/run/h.sock" {
+		t.Fatalf("set: %+v %v", c, err)
+	}
+	base["SNAPSHOT_ON_STOP"] = "yes please"
+	if _, err := Load([]string{"--store-path", t.TempDir() + "/s.db"}, MapEnv(base), io.Discard); err == nil {
+		t.Fatal("SNAPSHOT_ON_STOP not a boolean: no error")
+	}
+}

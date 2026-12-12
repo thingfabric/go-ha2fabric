@@ -94,6 +94,9 @@ func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.W
 	if cfg.Health {
 		return health(ctx, cfg, stderr)
 	}
+	if cfg.Backup != "" {
+		return backupHook(ctx, cfg, stdout, stderr)
+	}
 	// LOG_LEVEL is the level at start; the web UI's Operation page moves
 	// it at run time (lvl gates the ring and stderr alike).
 	lvl := new(slog.LevelVar)
@@ -121,6 +124,12 @@ func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.W
 		gate = newSupervisorGate(cfg.SupervisorToken, logger)
 	}
 
+	// A restore leaves the snapshots without their stores: they become
+	// the stores before any opens (#104, the hot backup).
+	if err := adoptSnapshots(filepath.Dir(cfg.StorePath), logger); err != nil {
+		logger.Error("ha2fabric.backup", slog.String("error", err.Error()))
+		return 1
+	}
 	reg, err := nodes.Open(filepath.Dir(cfg.StorePath), logger)
 	if err != nil {
 		logger.Error("ha2fabric.nodes", slog.String("error", err.Error()))
@@ -187,6 +196,21 @@ func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.W
 	if gate != nil {
 		wg.Go(func() { gate.run(rctx) })
 	}
+	if cfg.BackupSocket != "" {
+		// The hot backup's socket (#104): opened once every node runs, so
+		// a snapshot never meets a node's start; the hook waits for it.
+		if l, err := listenBackup(rctx, cfg.BackupSocket); err != nil {
+			logger.Error("ha2fabric.backup", slog.String("socket", cfg.BackupSocket), slog.String("error", err.Error()),
+				slog.String("hint", "the daemon serves no hot backup: the add-on's backups fail until the socket opens"))
+		} else {
+			hb := &hotBackup{dir: filepath.Dir(cfg.StorePath), def: def, fl: fl, log: logger}
+			wg.Go(func() {
+				if err := serveBackup(rctx, l, cfg.BackupSocket, hb); err != nil {
+					logger.Error("ha2fabric.backup", slog.String("error", err.Error()))
+				}
+			})
+		}
+	}
 	webErr := make(chan error, 1)
 	if cfg.WebListen != "" {
 		if cfg.Addon {
@@ -245,6 +269,9 @@ func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.W
 		}
 	})
 	stopping.Wait()
+	if cfg.SnapshotOnStop {
+		snapshotAtStop(filepath.Dir(cfg.StorePath), logger)
+	}
 	select {
 	case err := <-webErr:
 		if err != nil {
