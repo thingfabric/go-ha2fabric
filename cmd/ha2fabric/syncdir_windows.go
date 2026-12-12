@@ -3,7 +3,13 @@
 
 package main
 
-// syncDir is a no-op on Windows: a directory opened for reading cannot be
-// flushed there (FlushFileBuffers answers access denied), and the add-on
-// ships for Linux only. It keeps the package's tests running on Windows.
-func syncDir(string) error { return nil }
+import "os"
+
+// syncDir only checks that dir is there on Windows: a directory opened
+// for reading cannot be flushed there (FlushFileBuffers answers access
+// denied), and the add-on ships for Linux only. It keeps the package's
+// tests running on Windows.
+func syncDir(dir string) error {
+	_, err := os.Stat(dir)
+	return err
+}

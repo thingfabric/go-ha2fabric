@@ -29,6 +29,11 @@ import (
 // bytes on darwin), which t.TempDir's is not everywhere.
 func backupSocket(t *testing.T) string {
 	t.Helper()
+	if runtime.GOOS == "windows" {
+		// Windows answers a Unix socket's refusals with its own codes
+		// (WSAECONNREFUSED, WSAENETDOWN); the add-on runs on Linux.
+		t.Skip("Unix-socket hook on Windows")
+	}
 	dir, err := os.MkdirTemp("", "h2f")
 	if err != nil {
 		t.Fatal(err)
@@ -168,9 +173,6 @@ func TestHotBackup(t *testing.T) {
 // answers within its wait, so the Supervisor does not store the add-on's
 // data without its stores; the post-backup hook does not.
 func TestBackupHookWithoutDaemon(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("a missing Unix socket answers WSAENETDOWN on Windows; the add-on runs on Linux")
-	}
 	old := backupWait
 	backupWait = 1500 * time.Millisecond
 	t.Cleanup(func() { backupWait = old })
