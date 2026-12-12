@@ -56,7 +56,7 @@ func fakeSupervisor(t *testing.T, version string, fails int32) (*httptest.Server
 func runGate(t *testing.T, url, token string) (*supervisorGate, *safeBuffer) {
 	t.Helper()
 	var logs safeBuffer
-	g := newSupervisorGate(token, slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	g := newSupervisorGate(token, "", slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	g.url, g.retry, g.recheck = url+"/info", 10*time.Millisecond, 10*time.Millisecond
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -213,7 +213,7 @@ func TestAddonAddress(t *testing.T) {
 			w.WriteHeader(c.status)
 			_, _ = w.Write([]byte(c.body))
 		}))
-		a, err := addonAddress(context.Background(), supervisorClient(), srv.URL+"/addons/self/info", "sup-token")
+		a, err := addonAddress(context.Background(), supervisorClient(""), srv.URL+"/addons/self/info", "sup-token")
 		srv.Close()
 		switch {
 		case c.want == "" && err == nil:

@@ -272,3 +272,111 @@ func TestHealthz(t *testing.T) {
 		t.Fatalf("without Healthy a loopback client outside WEB_ALLOW: %d", code)
 	}
 }
+
+// TestHealthzWatchdog: with Watchdog, GET /healthz answers a client in
+// Allow that names the listener's own address as the Host — the
+// Supervisor's watchdog asking http://<ip_address>:<port>/healthz — and
+// still refuses a DNS name or another address as the Host and a client
+// outside Allow; without Watchdog the same request gets the web UI's
+// answer (TestHealthz).
+func TestHealthzWatchdog(t *testing.T) {
+	quiet := slog.New(slog.DiscardHandler)
+	up := true
+	opts := Options{Allow: []string{"172.30.32.2"}, Healthy: func() bool { return up }, Logger: quiet, UI: fabricui.Options{Logger: quiet}}
+	probe := func(h http.Handler, remote, host string) (int, string) {
+		req := httptest.NewRequest(http.MethodGet, HealthPath, http.NoBody)
+		req.RemoteAddr, req.Host = remote, host
+		req = req.WithContext(context.WithValue(req.Context(), http.LocalAddrContextKey, &net.TCPAddr{IP: net.ParseIP("172.30.32.1"), Port: 8486}))
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec.Code, rec.Body.String()
+	}
+	off := mustNew(t, opts)
+	if code, body := probe(off.Handler(), "172.30.32.2:40000", "172.30.32.1:8486"); body == "ok\n" {
+		t.Fatalf("without Watchdog the Supervisor's probe got the health answer: %d", code)
+	}
+	opts.Watchdog = true
+	on := mustNew(t, opts)
+	if code, body := probe(on.Handler(), "172.30.32.2:40000", "172.30.32.1:8486"); code != http.StatusOK || body != "ok\n" {
+		t.Fatalf("the Supervisor's probe: %d %q", code, body)
+	}
+	if code, body := probe(on.Handler(), "172.30.32.2:40000", "172.30.32.1"); code != http.StatusOK || body != "ok\n" {
+		t.Fatalf("the probe without a port in the Host: %d %q", code, body)
+	}
+	up = false
+	if code, body := probe(on.Handler(), "172.30.32.2:40000", "172.30.32.1:8486"); code != http.StatusServiceUnavailable || body != "unavailable\n" {
+		t.Fatalf("Home Assistant away: %d %q", code, body)
+	}
+	for _, c := range []struct{ remote, host string }{
+		{"172.30.32.2:40000", "homeassistant.local:8486"},
+		{"172.30.32.2:40000", "192.0.2.1:8486"},
+		{"192.0.2.30:40000", "172.30.32.1:8486"},
+	} {
+		if code, body := probe(on.Handler(), c.remote, c.host); body == "unavailable\n" || body == "ok\n" {
+			t.Fatalf("client %s, Host %s got the health answer: %d", c.remote, c.host, code)
+		}
+	}
+	if code, body := get(t, on.Handler(), HealthPath, "127.0.0.1:4000"); code != http.StatusServiceUnavailable || body == nil {
+		t.Fatalf("loopback with Watchdog: %d", code)
+	}
+	// A connection without a known local address is not the probe.
+	if code, body := getHost(t, on.Handler(), HealthPath, "172.30.32.2:40000", "172.30.32.1:8486"); string(body) == "unavailable\n" {
+		t.Fatalf("a request without a local address got the health answer: %d", code)
+	}
+	// An IPv6 listener, its address in brackets as the Host.
+	v6 := mustNew(t, Options{Allow: []string{"fd00::2"}, Healthy: func() bool { return true }, Watchdog: true, Logger: quiet, UI: fabricui.Options{Logger: quiet}})
+	for _, host := range []string{"[fd00::1]:8486", "[fd00::1]"} {
+		req := httptest.NewRequest(http.MethodGet, HealthPath, http.NoBody)
+		req.RemoteAddr, req.Host = "[fd00::2]:40000", host
+		req = req.WithContext(context.WithValue(req.Context(), http.LocalAddrContextKey, &net.TCPAddr{IP: net.ParseIP("fd00::1"), Port: 8486}))
+		rec := httptest.NewRecorder()
+		v6.Handler().ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("IPv6 probe, Host %s: %d", host, rec.Code)
+		}
+	}
+}
+
+// TestLivez: GET /livez answers 200 "ok" whenever the server serves —
+// also while Healthy reports false and without Healthy — under the gate
+// of /healthz: a loopback client, and with Watchdog a client in Allow
+// whose Host is the listener's own address; without Watchdog, under
+// another Host or from a client outside Allow it gets the web UI's answer.
+func TestLivez(t *testing.T) {
+	quiet := slog.New(slog.DiscardHandler)
+	down := func() bool { return false }
+	probe := func(h http.Handler, remote, host string) (int, string) {
+		req := httptest.NewRequest(http.MethodGet, LivePath, http.NoBody)
+		req.RemoteAddr, req.Host = remote, host
+		req = req.WithContext(context.WithValue(req.Context(), http.LocalAddrContextKey, &net.TCPAddr{IP: net.ParseIP("172.30.32.1"), Port: 8486}))
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec.Code, rec.Body.String()
+	}
+	opts := Options{Allow: []string{"172.30.32.2"}, Healthy: down, Logger: quiet, UI: fabricui.Options{Logger: quiet}}
+	off := mustNew(t, opts)
+	if code, body := get(t, off.Handler(), LivePath, "127.0.0.1:4000"); code != http.StatusOK || string(body) != "ok\n" {
+		t.Fatalf("loopback, Home Assistant away: %d %q", code, body)
+	}
+	if code, body := probe(off.Handler(), "172.30.32.2:40000", "172.30.32.1:8486"); body == "ok\n" {
+		t.Fatalf("without Watchdog the Supervisor's probe got the live answer: %d", code)
+	}
+	opts.Watchdog = true
+	on := mustNew(t, opts)
+	if code, body := probe(on.Handler(), "172.30.32.2:40000", "172.30.32.1:8486"); code != http.StatusOK || body != "ok\n" {
+		t.Fatalf("the Supervisor's probe, Home Assistant away: %d %q", code, body)
+	}
+	for _, c := range []struct{ remote, host string }{
+		{"172.30.32.2:40000", "homeassistant.local:8486"},
+		{"192.0.2.30:40000", "172.30.32.1:8486"},
+	} {
+		if code, body := probe(on.Handler(), c.remote, c.host); body == "ok\n" {
+			t.Fatalf("client %s, Host %s got the live answer: %d", c.remote, c.host, code)
+		}
+	}
+	opts.Healthy = nil
+	none := mustNew(t, opts)
+	if code, body := probe(none.Handler(), "172.30.32.2:40000", "172.30.32.1:8486"); code != http.StatusOK || body != "ok\n" {
+		t.Fatalf("without Healthy: %d %q", code, body)
+	}
+}

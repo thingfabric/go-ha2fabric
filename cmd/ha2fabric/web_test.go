@@ -4,9 +4,12 @@
 package main
 
 import (
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	fabricui "thingfabric.dev/go-fabric-ui/fabricui"
 
 	"thingfabric.dev/go-ha2fabric/internal/config"
 	"thingfabric.dev/go-ha2fabric/internal/web"
@@ -48,5 +51,18 @@ func TestRights(t *testing.T) {
 	}
 	if admin(&config.Config{WebAdmin: true}, nil) != nil {
 		t.Fatal("WEB_ADMIN: not the token mode")
+	}
+}
+
+// TestWebOptionsWatchdog: the add-on serves /healthz to the Supervisor's
+// watchdog (web.Options.Watchdog); stand-alone the route stays
+// loopback-only.
+func TestWebOptionsWatchdog(t *testing.T) {
+	quiet := slog.New(slog.DiscardHandler)
+	for _, addon := range []bool{true, false} {
+		cfg := &config.Config{Addon: addon, WebAllow: []string{config.IngressProxy}}
+		if got := webOptions(cfg, nil, quiet, func() bool { return true }, fabricui.Options{}).Watchdog; got != addon {
+			t.Fatalf("add-on %v: Watchdog %v", addon, got)
+		}
 	}
 }

@@ -146,7 +146,9 @@ backup.
 ## Access
 
 The add-on talks to Home Assistant through the Supervisor's proxy as an
-administrator (its token is the Supervisor's, never logged or stored). It
+administrator, over the Supervisor's API socket where the Supervisor
+provides one, otherwise with the Supervisor's token (never logged or
+stored). It
 reads the entity, device, area and label registries, the states and the
 exposure list, and calls the services of the entities it serves, nothing else.
 
@@ -162,6 +164,26 @@ of the Supervisor's Ingress proxy, which another add-on on the same Home
 Assistant can claim on the Supervisor's internal network: install only
 add-ons you trust as an administrator, and remove a fabric on the Fabrics
 page that nobody paired ([operations page, "Co-installed add-ons"](https://github.com/thingfabric/go-ha2fabric/blob/main/docs/operations.md#the-web-ui)).
+
+The add-on runs under its own AppArmor profile (`apparmor.txt`), which
+lets it write under `/data` only. Inside the container the daemon runs
+as root, by decision: the Supervisor creates its API socket
+(`/run/supervisor/api/supervisor.sock`) owned by root with mode `0600` and
+leaves access to the mount ("Mounts decide who can reach it, keep the
+mode strict like Core's", supervisor `supervisor/api/sockets.py:79-80` at
+35a0ef4), so a daemon dropped to an unprivileged user could not reach the
+Supervisor or Home Assistant once the token is gone. Dropping privileges
+needs an answer to that socket question first. The confinement is the
+AppArmor profile and the watchdog.
+
+## Watchdog
+
+Turn on the add-on's **Watchdog** switch to have the Supervisor restart
+the add-on when it stops answering: the Supervisor asks the add-on's
+liveness route (`/livez`) every two minutes, and two failed answers in a
+row restart it. The route answers as long as the add-on runs, whether or
+not Home Assistant is reachable, so Home Assistant being away does not
+restart the add-on.
 
 ## More
 

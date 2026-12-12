@@ -7,9 +7,11 @@
 # exec's the daemon in its own process. s6-overlay's /init stays PID 1;
 # S6_CMD_RECEIVE_SIGNALS=1 (addon/Dockerfile) hands it the container's
 # SIGTERM, and the add-on ends when the daemon exits.
-# SUPERVISOR_TOKEN is already in the environment (with-contenv); the daemon
-# reads it, connects to ws://supervisor/core/websocket, and never logs or
-# stores it.
+# SUPERVISOR_SOCKET, and SUPERVISOR_TOKEN while the Supervisor still
+# injects it, are already in the environment (with-contenv); the daemon
+# reaches the Supervisor over the socket when it exists, else with the
+# token over TCP (ws://supervisor/core/websocket), and never logs or stores
+# the token.
 set -e
 
 bashio::log.info "Starting go-ha2fabric add-on..."

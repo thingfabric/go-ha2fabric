@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -431,5 +432,46 @@ func TestSnapshotOnStop(t *testing.T) {
 	base["SNAPSHOT_ON_STOP"] = "yes please"
 	if _, err := Load([]string{"--store-path", t.TempDir() + "/s.db"}, MapEnv(base), io.Discard); err == nil {
 		t.Fatal("SNAPSHOT_ON_STOP not a boolean: no error")
+	}
+}
+
+// TestAddonSupervisorSocket: SUPERVISOR_SOCKET naming a path that exists
+// makes the add-on without a token, and routes the Supervisor's proxy over
+// it; the token alone keeps the TCP path; a socket path that does not
+// exist is no add-on.
+func TestAddonSupervisorSocket(t *testing.T) {
+	dir := t.TempDir()
+	sock := filepath.Join(dir, "supervisor.sock")
+	if err := os.WriteFile(sock, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store := []string{"--store-path", dir + "/s.db"}
+	for _, tc := range []struct {
+		name           string
+		env            map[string]string
+		socket, haSock string
+		token          string
+	}{
+		{"socket, no token", map[string]string{SupervisorSocketEnv: sock}, sock, sock, ""},
+		{"token, no socket", map[string]string{SupervisorTokenEnv: "sup"}, "", "", "sup"},
+		{"both", map[string]string{SupervisorSocketEnv: sock, SupervisorTokenEnv: "sup"}, sock, sock, "sup"},
+		{"token, socket absent", map[string]string{SupervisorSocketEnv: dir + "/absent.sock", SupervisorTokenEnv: "sup"}, "", "", "sup"},
+		{"socket, own HA_URL", map[string]string{SupervisorSocketEnv: sock, "HA_URL": "ws://ha.local:8123/api/websocket", "HA_TOKEN": "t"}, sock, "", "t"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, err := Load(store, MapEnv(tc.env), io.Discard)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !c.Addon || c.SupervisorSocket != tc.socket || c.HASocket != tc.haSock || c.HAToken != tc.token {
+				t.Fatalf("addon %v, supervisor socket %q (want %q), HA socket %q (want %q), token set %v",
+					c.Addon, c.SupervisorSocket, tc.socket, c.HASocket, tc.haSock, c.HAToken != "")
+			}
+		})
+	}
+	// Neither a token nor an existing socket: stand-alone, which needs
+	// HA_URL and HA_TOKEN.
+	if c, err := Load(store, MapEnv(map[string]string{SupervisorSocketEnv: dir + "/absent.sock"}), io.Discard); err == nil || c != nil && c.Addon {
+		t.Fatalf("an absent socket made the add-on: %+v, %v", c, err)
 	}
 }

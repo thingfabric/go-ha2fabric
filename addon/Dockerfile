@@ -51,6 +51,19 @@ COPY licenses /usr/share/doc/go-ha2fabric/licenses
 # s6-overlay TERMs the CMD last and KILLs it after S6_KILL_GRACETIME, 3 s
 # (HR-P4-cfg-01, decision 75 of the 2026-11-23 review).
 ENV S6_CMD_RECEIVE_SIGNALS=1
+# The forwarder s6-overlay installs for it (libexec/stage0:77 copies
+# etc/s6-linux-init/skel/CMDSIG to the SIG<signal> scripts) runs
+# `kill -s "${0##*/SIG}" -- "$pid"` under the base's busybox sh, whose kill
+# refuses the `--` there: every stop logged `sh: invalid number '--'` and
+# the script exited 1, though the TERM still reached the daemon (the file
+# read in both pinned bases, s6-overlay 3.2.3.2; the message reproduced in
+# the aarch64 one). This drops the `--`, as go-fabric-server's add-on
+# image does (its addon/Dockerfile), and is a no-op once the base's
+# forwarder no longer carries it. The grep fails the build if the
+# forwarder changed shape.
+RUN cmdsig=/package/admin/s6-overlay/etc/s6-linux-init/skel/CMDSIG \
+ && sed -i 's/ -- "\$pid"/ "$pid"/' "$cmdsig" \
+ && grep -qF 'kill -s "${0##*/SIG}" "$pid"' "$cmdsig"
 ARG BUILD_ARCH
 ARG VERSION=addon
 ARG BUILD_VERSION=${VERSION}

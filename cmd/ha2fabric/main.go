@@ -7,7 +7,8 @@
 // configured node, and the nodes the web UI creates beside it, each with
 // its own selection (internal/nodes). In the
 // Home Assistant add-on it reaches Core through the Supervisor's proxy
-// with SUPERVISOR_TOKEN; stand-alone it takes HA_URL and HA_TOKEN.
+// over SUPERVISOR_SOCKET, or with SUPERVISOR_TOKEN over TCP while the
+// Supervisor injects it; stand-alone it takes HA_URL and HA_TOKEN.
 //
 // --dump-plan prints every candidate entity with the exposure rule's word
 // and go-hamapping's verdict, and exits.
@@ -103,7 +104,7 @@ func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.W
 	lvl.Set(cfg.LogLevel)
 	logger, ring := web.NewLogger(stderr, lvl)
 	started := time.Now()
-	client := ha.New(ha.Options{URL: cfg.HAURL, Token: cfg.HAToken, Events: events, Logger: logger})
+	client := ha.New(ha.Options{URL: cfg.HAURL, Token: cfg.HAToken, Socket: cfg.HASocket, Events: events, Logger: logger})
 	sel, err := selection.Open(cfg.SelectionPath, logger)
 	if err != nil {
 		logger.Error("ha2fabric.selection", slog.String("error", err.Error()))
@@ -121,7 +122,7 @@ func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.W
 	// that names the Ingress user's groups (supervisorGate).
 	var gate *supervisorGate
 	if cfg.Addon {
-		gate = newSupervisorGate(cfg.SupervisorToken, logger)
+		gate = newSupervisorGate(cfg.SupervisorToken, cfg.SupervisorSocket, logger)
 	}
 
 	// A restore leaves the snapshots without their stores: they become
@@ -214,7 +215,7 @@ func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.W
 	webErr := make(chan error, 1)
 	if cfg.WebListen != "" {
 		if cfg.Addon {
-			sc := supervisorClient()
+			sc := supervisorClient(cfg.SupervisorSocket)
 			cfg.WebListen = addonWebListen(ctx, cfg.WebListen, func(ctx context.Context) (netip.Addr, error) {
 				return addonAddress(ctx, sc, addonInfoURL, cfg.SupervisorToken)
 			}, addressPause, logger)
@@ -357,7 +358,12 @@ func webOptions(cfg *config.Config, gate *supervisorGate, logger *slog.Logger, h
 	// WEB_ADMIN without WEB_ALLOW was accepted for a loopback WEB_LISTEN
 	// by its text; the bound address must be loopback too.
 	loopback := cfg.WebAdmin && !cfg.Addon && len(cfg.WebAllow) == 0
-	return web.Options{Listen: cfg.WebListen, Allow: cfg.WebAllow, Loopback: loopback, Healthy: healthy, Logger: logger, UI: ui}
+	// In the add-on the Supervisor's watchdog asks /livez on the
+	// add-on's address (supervisor apps/app.py:1104-1145 at 35a0ef4). It
+	// is expected from the Supervisor's own address, 172.30.32.2
+	// (docker/network.py:188-190), which WEB_ALLOW holds; that the probe
+	// leaves from there is inferred, not observed on a Supervisor.
+	return web.Options{Listen: cfg.WebListen, Allow: cfg.WebAllow, Loopback: loopback, Healthy: healthy, Watchdog: cfg.Addon, Logger: logger, UI: ui}
 }
 
 // admin is the web UI's administrator check. In the add-on: a request of

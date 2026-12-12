@@ -8,6 +8,25 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Add-on:** its own AppArmor profile (`addon/apparmor.txt`, #72): s6-overlay,
+  `run.sh` and the daemon, the host's network (UDP, TCP, mDNS multicast,
+  netlink), the Supervisor's and the backup's Unix sockets, read of the
+  image, writes under `/data` (and `/run`, `/tmp` for s6-overlay and
+  bashio) only. Parsed, not yet enforced on a real Supervisor.
+- **Add-on:** the Supervisor's watchdog (#72): `watchdog:
+  "http://[HOST]:[PORT:8486]/livez"`. The new `GET /livez` answers `200`
+  whenever the web server serves, independent of the Home Assistant
+  connection, so an unreachable Home Assistant does not restart the
+  add-on; `/healthz` keeps its meaning. In add-on mode both routes answer
+  the Supervisor's probe — a client in `WEB_ALLOW` addressing the listener
+  by its own IP address; stand-alone they stay loopback-only.
+- **Add-on:** the daemon stays root inside the container, by decision:
+  the Supervisor creates its API socket root-owned with mode `0600` and
+  lets the mount decide who reaches it (supervisor
+  `supervisor/api/sockets.py:79-80` at 35a0ef4), so a privilege drop would
+  cut the add-on off from the Supervisor. Its hardening is the AppArmor
+  profile and the watchdog (`addon/DOCS.md`, Access).
+
 - **Hot add-on backups** (#104): a Home Assistant backup no longer stops
   the add-on, so a nightly backup costs the controllers no session and no
   subscription. The add-on is backed up `hot`: its pre-backup hook
@@ -24,6 +43,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **Add-on:** the daemon reaches the Supervisor over its Unix socket
+  (`SUPERVISOR_SOCKET`) when the Supervisor mounts one (#107): the
+  WebSocket proxy to Home Assistant, the camera proxy, `GET /info` and
+  `GET /addons/self/info` go over the socket, which identifies the add-on
+  without a token. Add-on mode is detected by that socket, with
+  `SUPERVISOR_TOKEN` as the fallback, so the add-on keeps working once the
+  Supervisor stops injecting the token for the deprecated TCP API. Without
+  the socket the TCP path stays as before. The client also accepts a
+  WebSocket that answers `auth_ok` at once, without asking for a token.
 - **Wire:** go-fabric `v0.37.0` → `v0.38.0` (review wave C). Among its
   changes a controller can see: an InvokeRequest whose command path lacks
   its cluster or its command is answered InvalidAction instead of FAILURE.
@@ -47,6 +75,13 @@ All notable changes to this project are documented here. The format follows
   end-to-end tests subscribe with `client.SubscribeRequest` (go-fabric
   review wave C, charge 6: one IM status type, `client.SubscribePaths`
   removed). No behaviour change.
+
+### Fixed
+
+- **Add-on:** stopping the add-on no longer logs `sh: invalid number '--'`
+  (#105). s6-overlay's signal forwarder passed `--` to busybox's `kill`,
+  which refuses it there; the stop itself worked. The image drops the `--`,
+  and its build fails if the forwarder changes shape.
 
 ## [0.12.0] - 2026-12-11
 

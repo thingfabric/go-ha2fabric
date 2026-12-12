@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -67,8 +68,15 @@ type Options struct {
 	// URL is the WebSocket endpoint: ws://supervisor/core/websocket in an
 	// add-on, ws://<host>:8123/api/websocket stand-alone.
 	URL string
-	// Token is the access token. It is never logged.
+	// Token is the access token. It is never logged. Over Socket it may
+	// be empty: the socket identifies the add-on.
 	Token string
+	// Socket, when set, is a Unix socket every connection takes instead of
+	// the network: the Supervisor's API socket (SUPERVISOR_SOCKET), which
+	// serves the proxy to Core at the paths of the TCP API (supervisor
+	// api/sockets.py:57-88, api/__init__.py:722-728 at 35a0ef4). URL
+	// still names the paths and the Host.
+	Socket string
 	// Events are the event types subscribed after every authentication.
 	Events []string
 	// PingInterval is the keepalive period; a ping unanswered within
@@ -114,6 +122,8 @@ type Client struct {
 	log  *slog.Logger
 
 	http *http.Client
+	// dial is the WebSocket handshake's HTTP client.
+	dial *http.Client
 
 	mu   sync.Mutex
 	cur  *session
@@ -171,8 +181,27 @@ func New(opts Options) *Client {
 	}
 	// The REST client is built once, bounded by CallTimeout, and follows
 	// no redirect (refuseRESTRedirect). The WebSocket dial takes
-	// noRedirect.
-	return &Client{opts: opts, log: log, http: &http.Client{Timeout: opts.CallTimeout, CheckRedirect: refuseRESTRedirect}}
+	// noRedirect, or its copy over the socket.
+	c := &Client{opts: opts, log: log, http: &http.Client{Timeout: opts.CallTimeout, CheckRedirect: refuseRESTRedirect}, dial: noRedirect}
+	if opts.Socket != "" {
+		tr := UnixTransport(opts.Socket)
+		c.http.Transport = tr
+		c.dial = &http.Client{Transport: tr, CheckRedirect: noRedirect.CheckRedirect}
+	}
+	return c
+}
+
+// UnixTransport is an HTTP transport whose every connection goes to the
+// Unix socket path, whatever the request's host: the URL keeps naming the
+// paths and the Host header. No proxy is taken from the environment.
+func UnixTransport(path string) *http.Transport {
+	var d net.Dialer
+	return &http.Transport{
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return d.DialContext(ctx, "unix", path)
+		},
+		MaxIdleConns: 4, IdleConnTimeout: 90 * time.Second,
+	}
 }
 
 // errRESTRedirect refuses a redirect of a REST request (the camera
@@ -285,7 +314,7 @@ type session struct {
 // how long it was authenticated.
 func (c *Client) serve(ctx context.Context, h Handler) (up time.Duration, authed bool, err error) {
 	dctx, cancel := context.WithTimeout(ctx, c.opts.CallTimeout)
-	ws, _, err := websocket.Dial(dctx, c.opts.URL, &websocket.DialOptions{HTTPClient: noRedirect}) //nolint:bodyclose // the response body is the connection's
+	ws, _, err := websocket.Dial(dctx, c.opts.URL, &websocket.DialOptions{HTTPClient: c.dial}) //nolint:bodyclose // the response body is the connection's
 	cancel()
 	if err != nil {
 		return 0, false, fmt.Errorf("ha: dial: %w", scrubURL(err))
@@ -361,7 +390,14 @@ func (c *Client) serve(ctx context.Context, h Handler) (up time.Duration, authed
 }
 
 // auth runs the handshake: auth_required, auth, auth_ok or auth_invalid
-// (websocket_api/auth.py:25-46, 86-128 at 2026.11.3).
+// (websocket_api/auth.py:25-46, 86-128 at 2026.11.3). A first auth_ok is
+// a connection the server already identified: Core's own Unix socket
+// skips the auth phase (homeassistant/components/websocket_api/
+// http.py:406-409 at 4bd327bcfb7), and whether the per-app socket the
+// Supervisor reserves for Core will do the same is open. The Supervisor's
+// proxy over its socket still sends auth_required and ignores the token
+// of the reply (supervisor api/proxy.py:389-400 at 35a0ef4), so an empty
+// one is sent when there is none.
 func (c *Client) auth(ctx context.Context, ws *websocket.Conn) (string, error) {
 	actx, cancel := context.WithTimeout(ctx, c.opts.CallTimeout)
 	defer cancel()
@@ -369,7 +405,11 @@ func (c *Client) auth(ctx context.Context, ws *websocket.Conn) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if first.Type != TypeAuthRequired {
+	switch first.Type {
+	case TypeAuthRequired:
+	case TypeAuthOK:
+		return first.HAVersion, nil
+	default:
 		return "", fmt.Errorf("ha: expected auth_required, got %q", first.Type)
 	}
 	b, err := json.Marshal(map[string]string{"type": TypeAuth, "access_token": c.opts.Token})

@@ -32,10 +32,19 @@ import (
 
 // The Supervisor's WebSocket proxy to Core and the token it puts in an
 // add-on's environment (https://developers.home-assistant.io/docs/apps/
-// communication, "WebSocket API" and "Your token").
+// communication, "WebSocket API" and "Your token"), and the Unix socket
+// of its API it mounts into the add-on: SUPERVISOR_SOCKET, set unless the
+// slug is too long for a socket path (supervisor docker/app.py:245-248,
+// mounted read-only at :467-484, at 35a0ef4). The socket serves every
+// route of the TCP API at the same paths and identifies the add-on by
+// itself, without a token (api/sockets.py:57-88,
+// api/middleware/security.py:349-359 at 35a0ef4); the token is injected
+// only while the add-on keeps the deprecated TCP API (docker/app.py:
+// 254-256 at 35a0ef4).
 const (
-	SupervisorURL      = "ws://supervisor/core/websocket"
-	SupervisorTokenEnv = "SUPERVISOR_TOKEN"
+	SupervisorURL       = "ws://supervisor/core/websocket"
+	SupervisorTokenEnv  = "SUPERVISOR_TOKEN"
+	SupervisorSocketEnv = "SUPERVISOR_SOCKET"
 )
 
 // Defaults. The commissioning values are the public test values of
@@ -76,15 +85,26 @@ const (
 
 // Config is the daemon's configuration.
 type Config struct {
-	// HAURL is the WebSocket API's URL; in an add-on (SUPERVISOR_TOKEN
-	// set, HA_URL unset) the Supervisor's proxy.
+	// HAURL is the WebSocket API's URL; in an add-on (HA_URL unset) the
+	// Supervisor's proxy.
 	HAURL string
-	// HAToken is the access token (HA_TOKEN, else SUPERVISOR_TOKEN). It
-	// is never logged or persisted.
+	// HAToken is the access token (HA_TOKEN, else SUPERVISOR_TOKEN); empty
+	// in an add-on that reaches the proxy over SUPERVISOR_SOCKET without a
+	// token. It is never logged or persisted.
 	HAToken string
-	// Addon is whether the daemon runs as an add-on (SUPERVISOR_TOKEN
-	// set).
+	// HASocket is the Unix socket the Home Assistant connection takes
+	// instead of TCP: SUPERVISOR_SOCKET when HAURL is the Supervisor's
+	// proxy (SupervisorURL), else empty.
+	HASocket string
+	// Addon is whether the daemon runs as an add-on: SUPERVISOR_SOCKET
+	// names a path that exists, or, while the Supervisor still injects
+	// it, SUPERVISOR_TOKEN is set.
 	Addon bool
+	// SupervisorSocket is SUPERVISOR_SOCKET when that path exists: the
+	// daemon reaches the Supervisor's API over it (cmd/ha2fabric
+	// supervisorGate, addonAddress). Empty, the API is reached over TCP
+	// with SupervisorToken.
+	SupervisorSocket string
 	// SupervisorToken is SUPERVISOR_TOKEN: in the add-on the daemon reads
 	// the Supervisor's version with it (cmd/ha2fabric supervisorGate). It
 	// is never logged or persisted.
@@ -298,7 +318,12 @@ func Load(args []string, env Env, out io.Writer) (*Config, error) {
 
 	c := &Config{DumpPlan: *dump, Version: *ver, Health: *health}
 	supervisor := get(SupervisorTokenEnv)
-	c.Addon = supervisor != ""
+	if sock := get(SupervisorSocketEnv); sock != "" {
+		if _, err := os.Stat(sock); err == nil {
+			c.SupervisorSocket = sock
+		}
+	}
+	c.Addon = c.SupervisorSocket != "" || supervisor != ""
 	c.SupervisorToken = supervisor
 	c.HAToken = get("HA_TOKEN")
 	if c.HAToken == "" {
@@ -310,6 +335,9 @@ func Load(args []string, env Env, out io.Writer) (*Config, error) {
 	}
 	if c.HAURL == "" && c.Addon {
 		c.HAURL = SupervisorURL
+	}
+	if c.HAURL == SupervisorURL {
+		c.HASocket = c.SupervisorSocket
 	}
 	c.Listen = *listen
 	c.MDNSInterfaces = splitInterfaces(*mdnsIfaces, add)
@@ -360,7 +388,7 @@ func Load(args []string, env Env, out io.Writer) (*Config, error) {
 	} else if msg := checkHAURL(c.HAURL); msg != "" {
 		add("HA_URL %s", msg)
 	}
-	if c.HAToken == "" {
+	if c.HAToken == "" && c.HASocket == "" {
 		add("HA_TOKEN is required outside the add-on (a long-lived access token)")
 	}
 	if err := hostPort(c.Listen); err != nil {

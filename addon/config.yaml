@@ -25,8 +25,9 @@ image: "ghcr.io/thingfabric/go-ha2fabric-addon-{arch}"
 init: false
 
 # The add-on reaches Core's WebSocket API through the Supervisor's proxy
-# (ws://supervisor/core/websocket) with SUPERVISOR_TOKEN, and acts there as
-# an administrator.
+# (/core/websocket), over the Supervisor's API socket SUPERVISOR_SOCKET or,
+# without it, with SUPERVISOR_TOKEN over TCP, and acts there as an
+# administrator.
 homeassistant_api: true
 
 # Matter needs the host's network: the controllers find the bridge over mDNS
@@ -73,6 +74,22 @@ backup_exclude:
 # in addon/Dockerfile) and stops within 25 s: the web server, the Home
 # Assistant connection, then every node at once.
 timeout: 30
+
+# The add-on runs under its own AppArmor profile, addon/apparmor.txt,
+# which the Supervisor loads under the installed slug; true is the
+# Supervisor's default (apps/validate.py:528, apps/model.py:466-473 at
+# 35a0ef4) and is stated so that the profile's presence is the switch.
+apparmor: true
+
+# The Supervisor's application watchdog, when the user turns it on for
+# the add-on: every 120 s it asks GET /livez on the add-on's address
+# (with host_network the Supervisor network's gateway) and port 8486,
+# healthy below 300; two failures in a row restart the add-on (supervisor
+# apps/app.py:1104-1145, misc/tasks.py:47, 94, 338-365 at 35a0ef4). The
+# daemon answers 200 whenever its web server serves, whether or not Home
+# Assistant is reachable: restarting the add-on does not bring Home
+# Assistant back (docs/operations.md, Health).
+watchdog: "http://[HOST]:[PORT:8486]/livez"
 
 ingress: true
 ingress_port: 8486
