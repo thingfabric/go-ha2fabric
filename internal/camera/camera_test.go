@@ -23,6 +23,7 @@ import (
 	csdef "thingfabric.dev/go-fabric/cluster/spec/cameraavstreammanagement"
 	wpdef "thingfabric.dev/go-fabric/cluster/spec/webrtctransportprovider"
 	"thingfabric.dev/go-fabric/contract"
+	"thingfabric.dev/go-fabric/device"
 
 	"thingfabric.dev/go-ha2fabric/internal/camera"
 	"thingfabric.dev/go-ha2fabric/internal/ha"
@@ -678,5 +679,20 @@ func TestDryPorts(t *testing.T) {
 	}
 	if p := camera.DryPorts(&model.Basic{EntityKey: "light.kitchen", EntityPlatform: "light"}); p != nil {
 		t.Fatalf("a light's ports %v", p)
+	}
+}
+
+// TestAttachDeviceRefusesADeviceWithoutTheProvider: a device whose
+// endpoint carries no WebRtcTransportProvider is refused with
+// ErrNoProvider, not attached, so no session can reach a host without a
+// signalling route.
+func TestAttachDeviceRefusesADeviceWithoutTheProvider(t *testing.T) {
+	h, _ := newHost(t, &upstream{})
+	light, err := device.NewOnOffLight(context.Background(), device.Options{StableKey: device.StringKey("light"), Name: "light"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.AttachDevice(light.Device); !errors.Is(err, camera.ErrNoProvider) {
+		t.Fatalf("AttachDevice(an on/off light) = %v, want ErrNoProvider", err)
 	}
 }
