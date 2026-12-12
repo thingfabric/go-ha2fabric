@@ -358,7 +358,12 @@ func webOptions(cfg *config.Config, gate *supervisorGate, logger *slog.Logger, h
 	// WEB_ADMIN without WEB_ALLOW was accepted for a loopback WEB_LISTEN
 	// by its text; the bound address must be loopback too.
 	loopback := cfg.WebAdmin && !cfg.Addon && len(cfg.WebAllow) == 0
-	return web.Options{Listen: cfg.WebListen, Allow: cfg.WebAllow, Loopback: loopback, Healthy: healthy, Logger: logger, UI: ui}
+	// In the add-on the Supervisor's watchdog asks /healthz on the
+	// add-on's address (supervisor apps/app.py:1104-1145 at 35a0ef4). It
+	// is expected from the Supervisor's own address, 172.30.32.2
+	// (docker/network.py:188-190), which WEB_ALLOW holds; that the probe
+	// leaves from there is inferred, not observed on a Supervisor.
+	return web.Options{Listen: cfg.WebListen, Allow: cfg.WebAllow, Loopback: loopback, Healthy: healthy, Watchdog: cfg.Addon, Logger: logger, UI: ui}
 }
 
 // admin is the web UI's administrator check. In the add-on: a request of

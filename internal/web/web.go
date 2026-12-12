@@ -11,8 +11,10 @@
 // decision 2026-10-25): /api/v1/node/status and /api/v1/node/exposure
 // replace them. GET /healthz (owner, 2026-11-27, #71) is the daemon's
 // own, ahead of the client filter and go-fabric-ui's handler, and answers
-// a loopback client under a loopback Host only: 200 "ok" while Home Assistant is connected, 503
-// "unavailable" otherwise — what --health probes. The UI's URLs are relative, so it
+// a loopback client under a loopback Host, and in the add-on also the
+// Supervisor's watchdog ([Options.Watchdog]): 200 "ok" while Home
+// Assistant is connected, 503 "unavailable" otherwise — what --health
+// probes. The UI's URLs are relative, so it
 // works under Ingress's path prefix (go-fabric-ui docs/embedding.md,
 // "Behind an Ingress", at v0.22.0). Since go-fabric-ui v0.10 the handler checks every
 // request's Host: loopback names and IP addresses pass, a DNS name only
@@ -50,7 +52,13 @@ type Options struct {
 	// the client filter ([Server.Handler]): 200 "ok" while it reports
 	// true, 503 "unavailable" otherwise. nil serves no such route.
 	Healthy func() bool
-	Logger  *slog.Logger
+	// Watchdog, with Healthy, serves GET /healthz also to a client in
+	// Allow that addresses the listener by its own IP address: the
+	// Supervisor's watchdog in the add-on, which asks
+	// http://<the add-on's ip_address>:<port>/healthz (addon/config.yaml
+	// watchdog). Off, the route stays loopback-only.
+	Watchdog bool
+	Logger   *slog.Logger
 	// UI are go-fabric-ui's options (Node, Exposure, Admin, Reassemble,
 	// Events, Operations — [NewOperations] over [NewLogger]'s ring); their
 	// Logger defaults to Logger.
@@ -120,16 +128,18 @@ func (s *Server) filter(next http.Handler) http.Handler {
 const HealthPath = "/healthz"
 
 // health answers GET and HEAD of HealthPath from a loopback client under
-// a loopback Host (localhost or a loopback IP literal) with Healthy; every other request, and every request when Healthy is nil,
-// goes to next unchanged. It stands ahead of the client filter: a probe
-// inside the container or on the host comes from loopback, which WEB_ALLOW
-// need not name.
+// a loopback Host (localhost or a loopback IP literal) with Healthy, and
+// with Watchdog also from a client in Allow under a Host that is the IP
+// address the connection arrived at; every other request, and every
+// request when Healthy is nil, goes to next unchanged. It stands ahead of
+// the client filter: a probe inside the container or on the host comes
+// from loopback, which WEB_ALLOW need not name.
 func (s *Server) health(next http.Handler) http.Handler {
 	if s.opts.Healthy == nil {
 		return next
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != HealthPath || r.Method != http.MethodGet && r.Method != http.MethodHead || !loopbackClient(r) || !loopbackHost(r.Host) {
+		if r.URL.Path != HealthPath || r.Method != http.MethodGet && r.Method != http.MethodHead || !s.probe(r) {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -143,6 +153,43 @@ func (s *Server) health(next http.Handler) http.Handler {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		_, _ = io.WriteString(w, "unavailable\n")
 	})
+}
+
+// probe reports whether r may read the health answer: a loopback client
+// under a loopback Host, or, with Watchdog, a client in Allow that names
+// the listener's own address as the Host — what an HTTP client asking
+// http://<address>:<port>/healthz sends, and no browser on a DNS name
+// does.
+func (s *Server) probe(r *http.Request) bool {
+	if loopbackClient(r) && loopbackHost(r.Host) {
+		return true
+	}
+	return s.opts.Watchdog && s.allowed(r) && localHost(r)
+}
+
+// allowed reports whether r's client address is in Allow; an empty Allow
+// admits none here.
+func (s *Server) allowed(r *http.Request) bool {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	ip := net.ParseIP(host)
+	return err == nil && ip != nil && slices.ContainsFunc(s.allow, ip.Equal)
+}
+
+// localHost reports whether r's Host, its port stripped, is the IP literal
+// of the local address the connection arrived at.
+func localHost(r *http.Request) bool {
+	local, ok := r.Context().Value(http.LocalAddrContextKey).(*net.TCPAddr)
+	if !ok {
+		return false
+	}
+	host := r.Host
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	} else if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
+		host = host[1 : len(host)-1]
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.Equal(local.IP)
 }
 
 // loopbackClient reports whether r's client address is a loopback one.

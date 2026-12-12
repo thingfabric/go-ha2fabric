@@ -788,8 +788,22 @@ UI off, or `WEB_LISTEN` on a specific non-loopback address — run the
 container with `--no-healthcheck`. The image's probe gets the container's
 environment, not the daemon's flags: set the listener with `WEB_LISTEN`,
 since a `--web-listen` on the container's command does not reach the
-probe, which then asks the default port. The add-on has no watchdog yet
-(#72).
+probe, which then asks the default port.
+
+In the add-on the route also answers the Supervisor's watchdog: a client
+in `WEB_ALLOW` (the add-on's `172.30.32.2`) whose Host is the address the
+connection arrived at, as `GET http://<address>:8486/healthz` sends it; a
+Host that is a name or another address still gets the web UI's answer.
+Stand-alone the route stays loopback-only. The manifest declares
+`watchdog: "http://[HOST]:[PORT:8486]/healthz"`; the Supervisor asks it
+every 120 s only when the user turns the add-on's watchdog on, counts an
+answer below 300 as healthy, and restarts the add-on after two failures in
+a row. Since the route answers `503` while Home Assistant is away, a Home
+Assistant that stays unreachable for more than one check restarts the
+add-on with the watchdog on. That the Supervisor's probe comes from
+`172.30.32.2`, the Supervisor's own address on its network, is inferred
+and not yet observed on a Supervisor; were it to come from elsewhere, the
+probe would get `403` and the watchdog would restart the add-on.
 
 ## Pairing
 

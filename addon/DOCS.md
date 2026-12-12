@@ -146,7 +146,9 @@ backup.
 ## Access
 
 The add-on talks to Home Assistant through the Supervisor's proxy as an
-administrator (its token is the Supervisor's, never logged or stored). It
+administrator, over the Supervisor's API socket where the Supervisor
+provides one, otherwise with the Supervisor's token (never logged or
+stored). It
 reads the entity, device, area and label registries, the states and the
 exposure list, and calls the services of the entities it serves, nothing else.
 
@@ -162,6 +164,18 @@ of the Supervisor's Ingress proxy, which another add-on on the same Home
 Assistant can claim on the Supervisor's internal network: install only
 add-ons you trust as an administrator, and remove a fabric on the Fabrics
 page that nobody paired ([operations page, "Co-installed add-ons"](https://github.com/thingfabric/go-ha2fabric/blob/main/docs/operations.md#the-web-ui)).
+
+The add-on runs under its own AppArmor profile (`apparmor.txt`), which
+lets it write under `/data` only.
+
+## Watchdog
+
+Turn on the add-on's **Watchdog** switch to have the Supervisor restart
+the add-on when it stops answering: the Supervisor asks the add-on's
+health route every two minutes, and two failed answers in a row restart
+it. The route fails while Home Assistant is unreachable, so a Home
+Assistant that stays away for more than two minutes restarts the add-on
+too.
 
 ## More
 

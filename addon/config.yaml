@@ -75,6 +75,21 @@ backup_exclude:
 # Assistant connection, then every node at once.
 timeout: 30
 
+# The add-on runs under its own AppArmor profile, addon/apparmor.txt,
+# which the Supervisor loads under the installed slug; true is the
+# Supervisor's default (apps/validate.py:528, apps/model.py:466-473 at
+# 35a0ef4) and is stated so that the profile's presence is the switch.
+apparmor: true
+
+# The Supervisor's application watchdog, when the user turns it on for
+# the add-on: every 120 s it asks GET /healthz on the add-on's address
+# (with host_network the Supervisor network's gateway) and port 8486,
+# healthy below 300; two failures in a row restart the add-on (supervisor
+# apps/app.py:1104-1145, misc/tasks.py:47, 94, 338-365 at 35a0ef4). The
+# daemon answers 200 while it is connected to Home Assistant and 503
+# otherwise (docs/operations.md, Health).
+watchdog: "http://[HOST]:[PORT:8486]/healthz"
+
 ingress: true
 ingress_port: 8486
 # Only Home Assistant administrators open the panel; the daemon also checks

@@ -8,6 +8,18 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Add-on:** its own AppArmor profile (`addon/apparmor.txt`, #72): s6-overlay,
+  `run.sh` and the daemon, the host's network (UDP, TCP, mDNS multicast,
+  netlink), the Supervisor's and the backup's Unix sockets, read of the
+  image, writes under `/data` (and `/run`, `/tmp` for s6-overlay and
+  bashio) only. Parsed, not yet enforced on a real Supervisor.
+- **Add-on:** the Supervisor's watchdog (#72): `watchdog:
+  "http://[HOST]:[PORT:8486]/healthz"`, and `GET /healthz` answers the
+  Supervisor's probe in add-on mode — a client in `WEB_ALLOW` addressing
+  the listener by its own IP address; stand-alone the route stays
+  loopback-only. With the user's watchdog switch on, a Home Assistant that
+  stays unreachable restarts the add-on.
+
 - **Hot add-on backups** (#104): a Home Assistant backup no longer stops
   the add-on, so a nightly backup costs the controllers no session and no
   subscription. The add-on is backed up `hot`: its pre-backup hook
