@@ -14,11 +14,18 @@ All notable changes to this project are documented here. The format follows
   image, writes under `/data` (and `/run`, `/tmp` for s6-overlay and
   bashio) only. Parsed, not yet enforced on a real Supervisor.
 - **Add-on:** the Supervisor's watchdog (#72): `watchdog:
-  "http://[HOST]:[PORT:8486]/healthz"`, and `GET /healthz` answers the
-  Supervisor's probe in add-on mode — a client in `WEB_ALLOW` addressing
-  the listener by its own IP address; stand-alone the route stays
-  loopback-only. With the user's watchdog switch on, a Home Assistant that
-  stays unreachable restarts the add-on.
+  "http://[HOST]:[PORT:8486]/livez"`. The new `GET /livez` answers `200`
+  whenever the web server serves, independent of the Home Assistant
+  connection, so an unreachable Home Assistant does not restart the
+  add-on; `/healthz` keeps its meaning. In add-on mode both routes answer
+  the Supervisor's probe — a client in `WEB_ALLOW` addressing the listener
+  by its own IP address; stand-alone they stay loopback-only.
+- **Add-on:** the daemon stays root inside the container, by decision:
+  the Supervisor creates its API socket root-owned with mode `0600` and
+  lets the mount decide who reaches it (supervisor
+  `supervisor/api/sockets.py:79-80` at 35a0ef4), so a privilege drop would
+  cut the add-on off from the Supervisor. Its hardening is the AppArmor
+  profile and the watchdog (`addon/DOCS.md`, Access).
 
 - **Hot add-on backups** (#104): a Home Assistant backup no longer stops
   the add-on, so a nightly backup costs the controllers no session and no

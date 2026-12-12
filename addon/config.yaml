@@ -82,13 +82,14 @@ timeout: 30
 apparmor: true
 
 # The Supervisor's application watchdog, when the user turns it on for
-# the add-on: every 120 s it asks GET /healthz on the add-on's address
+# the add-on: every 120 s it asks GET /livez on the add-on's address
 # (with host_network the Supervisor network's gateway) and port 8486,
 # healthy below 300; two failures in a row restart the add-on (supervisor
 # apps/app.py:1104-1145, misc/tasks.py:47, 94, 338-365 at 35a0ef4). The
-# daemon answers 200 while it is connected to Home Assistant and 503
-# otherwise (docs/operations.md, Health).
-watchdog: "http://[HOST]:[PORT:8486]/healthz"
+# daemon answers 200 whenever its web server serves, whether or not Home
+# Assistant is reachable: restarting the add-on does not bring Home
+# Assistant back (docs/operations.md, Health).
+watchdog: "http://[HOST]:[PORT:8486]/livez"
 
 ingress: true
 ingress_port: 8486

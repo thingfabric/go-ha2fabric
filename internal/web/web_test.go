@@ -336,3 +336,47 @@ func TestHealthzWatchdog(t *testing.T) {
 		}
 	}
 }
+
+// TestLivez: GET /livez answers 200 "ok" whenever the server serves —
+// also while Healthy reports false and without Healthy — under the gate
+// of /healthz: a loopback client, and with Watchdog a client in Allow
+// whose Host is the listener's own address; without Watchdog, under
+// another Host or from a client outside Allow it gets the web UI's answer.
+func TestLivez(t *testing.T) {
+	quiet := slog.New(slog.DiscardHandler)
+	down := func() bool { return false }
+	probe := func(h http.Handler, remote, host string) (int, string) {
+		req := httptest.NewRequest(http.MethodGet, LivePath, http.NoBody)
+		req.RemoteAddr, req.Host = remote, host
+		req = req.WithContext(context.WithValue(req.Context(), http.LocalAddrContextKey, &net.TCPAddr{IP: net.ParseIP("172.30.32.1"), Port: 8486}))
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec.Code, rec.Body.String()
+	}
+	opts := Options{Allow: []string{"172.30.32.2"}, Healthy: down, Logger: quiet, UI: fabricui.Options{Logger: quiet}}
+	off := mustNew(t, opts)
+	if code, body := get(t, off.Handler(), LivePath, "127.0.0.1:4000"); code != http.StatusOK || string(body) != "ok\n" {
+		t.Fatalf("loopback, Home Assistant away: %d %q", code, body)
+	}
+	if code, body := probe(off.Handler(), "172.30.32.2:40000", "172.30.32.1:8486"); body == "ok\n" {
+		t.Fatalf("without Watchdog the Supervisor's probe got the live answer: %d", code)
+	}
+	opts.Watchdog = true
+	on := mustNew(t, opts)
+	if code, body := probe(on.Handler(), "172.30.32.2:40000", "172.30.32.1:8486"); code != http.StatusOK || body != "ok\n" {
+		t.Fatalf("the Supervisor's probe, Home Assistant away: %d %q", code, body)
+	}
+	for _, c := range []struct{ remote, host string }{
+		{"172.30.32.2:40000", "homeassistant.local:8486"},
+		{"192.0.2.30:40000", "172.30.32.1:8486"},
+	} {
+		if code, body := probe(on.Handler(), c.remote, c.host); body == "ok\n" {
+			t.Fatalf("client %s, Host %s got the live answer: %d", c.remote, c.host, code)
+		}
+	}
+	opts.Healthy = nil
+	none := mustNew(t, opts)
+	if code, body := probe(none.Handler(), "172.30.32.2:40000", "172.30.32.1:8486"); code != http.StatusOK || body != "ok\n" {
+		t.Fatalf("without Healthy: %d %q", code, body)
+	}
+}

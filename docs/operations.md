@@ -790,20 +790,24 @@ environment, not the daemon's flags: set the listener with `WEB_LISTEN`,
 since a `--web-listen` on the container's command does not reach the
 probe, which then asks the default port.
 
-In the add-on the route also answers the Supervisor's watchdog: a client
+`GET /livez` is the liveness route beside it, under the same rules for
+client, Host and method: `200` with `ok` whenever the daemon's web server
+serves, whether or not Home Assistant is connected.
+
+In the add-on both routes also answer the Supervisor's watchdog: a client
 in `WEB_ALLOW` (the add-on's `172.30.32.2`) whose Host is the address the
-connection arrived at, as `GET http://<address>:8486/healthz` sends it; a
+connection arrived at, as `GET http://<address>:8486/livez` sends it; a
 Host that is a name or another address still gets the web UI's answer.
-Stand-alone the route stays loopback-only. The manifest declares
-`watchdog: "http://[HOST]:[PORT:8486]/healthz"`; the Supervisor asks it
+Stand-alone they stay loopback-only. The manifest declares
+`watchdog: "http://[HOST]:[PORT:8486]/livez"`; the Supervisor asks it
 every 120 s only when the user turns the add-on's watchdog on, counts an
 answer below 300 as healthy, and restarts the add-on after two failures in
-a row. Since the route answers `503` while Home Assistant is away, a Home
-Assistant that stays unreachable for more than one check restarts the
-add-on with the watchdog on. That the Supervisor's probe comes from
-`172.30.32.2`, the Supervisor's own address on its network, is inferred
-and not yet observed on a Supervisor; were it to come from elsewhere, the
-probe would get `403` and the watchdog would restart the add-on.
+a row. The watchdog asks liveness, not `/healthz`, so an unreachable Home
+Assistant does not restart the add-on. That the Supervisor's probe comes
+from `172.30.32.2`, the Supervisor's own address on its network, is
+inferred and not yet observed on a Supervisor; were it to come from
+elsewhere, the probe would get `403` and the watchdog would restart the
+add-on.
 
 ## Pairing
 

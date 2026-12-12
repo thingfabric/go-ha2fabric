@@ -14,7 +14,8 @@
 // a loopback client under a loopback Host, and in the add-on also the
 // Supervisor's watchdog ([Options.Watchdog]): 200 "ok" while Home
 // Assistant is connected, 503 "unavailable" otherwise — what --health
-// probes. The UI's URLs are relative, so it
+// probes. GET /livez, under the same gate, answers 200 "ok" whenever the
+// server serves: the add-on's watchdog asks it. The UI's URLs are relative, so it
 // works under Ingress's path prefix (go-fabric-ui docs/embedding.md,
 // "Behind an Ingress", at v0.22.0). Since go-fabric-ui v0.10 the handler checks every
 // request's Host: loopback names and IP addresses pass, a DNS name only
@@ -52,11 +53,11 @@ type Options struct {
 	// the client filter ([Server.Handler]): 200 "ok" while it reports
 	// true, 503 "unavailable" otherwise. nil serves no such route.
 	Healthy func() bool
-	// Watchdog, with Healthy, serves GET /healthz also to a client in
-	// Allow that addresses the listener by its own IP address: the
-	// Supervisor's watchdog in the add-on, which asks
-	// http://<the add-on's ip_address>:<port>/healthz (addon/config.yaml
-	// watchdog). Off, the route stays loopback-only.
+	// Watchdog serves GET /healthz and /livez also to a client in Allow
+	// that addresses the listener by its own IP address: the Supervisor's
+	// watchdog in the add-on, which asks http://<the add-on's
+	// ip_address>:<port>/livez (addon/config.yaml watchdog). Off, the
+	// routes stay loopback-only.
 	Watchdog bool
 	Logger   *slog.Logger
 	// UI are go-fabric-ui's options (Node, Exposure, Admin, Reassemble,
@@ -124,28 +125,33 @@ func (s *Server) filter(next http.Handler) http.Handler {
 	})
 }
 
-// HealthPath is the route [Options.Healthy] answers.
-const HealthPath = "/healthz"
+// HealthPath is the route [Options.Healthy] answers; LivePath answers
+// 200 whenever the web server serves, whatever Healthy reports: the
+// Supervisor's watchdog asks it (addon/config.yaml watchdog), so an
+// unreachable Home Assistant does not restart the add-on.
+const (
+	HealthPath = "/healthz"
+	LivePath   = "/livez"
+)
 
-// health answers GET and HEAD of HealthPath from a loopback client under
-// a loopback Host (localhost or a loopback IP literal) with Healthy, and
-// with Watchdog also from a client in Allow under a Host that is the IP
-// address the connection arrived at; every other request, and every
-// request when Healthy is nil, goes to next unchanged. It stands ahead of
-// the client filter: a probe inside the container or on the host comes
-// from loopback, which WEB_ALLOW need not name.
+// health answers GET and HEAD of HealthPath with Healthy, and of LivePath
+// with 200 "ok", to a loopback client under a loopback Host (localhost or
+// a loopback IP literal), and with Watchdog also to a client in Allow
+// under a Host that is the IP address the connection arrived at; every
+// other request, and HealthPath when Healthy is nil, goes to next
+// unchanged. It stands ahead of the client filter: a probe inside the
+// container or on the host comes from loopback, which WEB_ALLOW need not
+// name.
 func (s *Server) health(next http.Handler) http.Handler {
-	if s.opts.Healthy == nil {
-		return next
-	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != HealthPath || r.Method != http.MethodGet && r.Method != http.MethodHead || !s.probe(r) {
+		route := r.URL.Path == LivePath || r.URL.Path == HealthPath && s.opts.Healthy != nil
+		if !route || r.Method != http.MethodGet && r.Method != http.MethodHead || !s.probe(r) {
 			next.ServeHTTP(w, r)
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		if s.opts.Healthy() {
+		if r.URL.Path == LivePath || s.opts.Healthy() {
 			w.WriteHeader(http.StatusOK)
 			_, _ = io.WriteString(w, "ok\n")
 			return
