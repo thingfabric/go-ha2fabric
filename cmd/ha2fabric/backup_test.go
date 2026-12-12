@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -84,7 +85,7 @@ func TestHotBackup(t *testing.T) {
 	}
 	for _, name := range snapshots {
 		st, err := os.Stat(filepath.Join(dir, name))
-		if err != nil || st.Size() == 0 || st.Mode().Perm() != 0o600 {
+		if err != nil || st.Size() == 0 || runtime.GOOS != "windows" && st.Mode().Perm() != 0o600 {
 			t.Fatalf("%s: %v, %v", name, st, err)
 		}
 	}
@@ -167,6 +168,9 @@ func TestHotBackup(t *testing.T) {
 // answers within its wait, so the Supervisor does not store the add-on's
 // data without its stores; the post-backup hook does not.
 func TestBackupHookWithoutDaemon(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a missing Unix socket answers WSAENETDOWN on Windows; the add-on runs on Linux")
+	}
 	old := backupWait
 	backupWait = 1500 * time.Millisecond
 	t.Cleanup(func() { backupWait = old })

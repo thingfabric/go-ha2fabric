@@ -193,7 +193,7 @@ func TestAddonHotBackup(t *testing.T) {
 	var exclude []string
 	inExclude := false
 	for line := range strings.Lines(string(b)) {
-		l := strings.TrimRight(line, "\n")
+		l := strings.TrimRight(line, "\r\n")
 		if strings.HasPrefix(strings.TrimSpace(l), "#") || strings.TrimSpace(l) == "" {
 			continue
 		}

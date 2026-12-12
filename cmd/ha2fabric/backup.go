@@ -178,19 +178,6 @@ func writeFileAtomic(dir, name string, data []byte) error {
 	return syncDir(dir)
 }
 
-// syncDir makes the directory's entries durable.
-func syncDir(dir string) error {
-	d, err := os.Open(dir) //nolint:gosec // the store's directory
-	if err != nil {
-		return err
-	}
-	serr := d.Sync()
-	if cerr := d.Close(); serr == nil {
-		serr = cerr
-	}
-	return serr
-}
-
 // remove deletes every snapshot in dir, and the temporary files of one
 // a killed snapshot left: the post-backup hook's step, so no copy of the
 // keys stays beside the live stores. It answers the names removed.
