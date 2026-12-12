@@ -59,8 +59,9 @@ backup_post: /usr/bin/ha2fabric --backup remove --backup-socket /run/ha2fabric/b
 # The live stores and SQLite's companions are left out: the backup holds
 # their snapshots instead, which these patterns do not match. The
 # Supervisor matches each pattern from the right against the full path of
-# every file (PurePath.match, apps/app.py:1818-1835 at 2026.12.1), so
-# "*.db" is any file of that name at any depth of /data.
+# every file as the Supervisor sees it, its side of the add-on's data
+# directory, not /data in the container (PurePath.match, apps/app.py:
+# 1818-1835 at 2026.12.1), so "*.db" names a file by its name.
 backup_exclude:
   - "*.db"
   - "*.db-journal"

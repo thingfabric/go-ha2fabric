@@ -132,7 +132,10 @@ brings the stores back as of that moment — the paired controllers, keys
 and endpoint numbers, so the controllers do not pair again. A stopped
 add-on wrote its snapshots at its stop. If a backup reports that the
 add-on's pre-backup command failed, the add-on's part of that backup is
-missing: look at its log (`ha2fabric.backup`). The add-on stores no token and no copy of your
+missing: look at its log (`ha2fabric.backup`). If it reports that the
+post-backup command failed, the backup does not list the add-on,
+although the add-on's archive in it was already written. Home Assistant
+shows the command's own output only in its debug log. The add-on stores no token and no copy of your
 configuration; it reads Home Assistant again on every start.
 
 **Updating to 0.7.0 is one-way:** the add-on upgrades its store at the first

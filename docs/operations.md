@@ -104,15 +104,24 @@ What the Supervisor does with them, read in its source at 2026.12.1
 (`supervisor/apps/app.py`): it runs `backup_pre` before and `backup_post`
 after the copy only while the add-on runs, each through `docker exec` in
 the running container (`_backup_command`, `begin_backup`, `end_backup`,
-`:1760-1816`); a hook that exits non-zero fails the add-on's part of the
-backup — the Supervisor goes on with the other add-ons — and after a failed `backup_pre` no
-`backup_post` runs (`backup`, `:1915-1946`; `backups/backup.py:724-739`).
-It matches every `backup_exclude` pattern from the right against each
-file's full path (`_is_excluded_by_filter`, `:1818-1835`), so `*.db` is
-any such file in `/data`. A restore empties `/data` and copies the backup
-in (`restore`, `:2045-2056`). The Supervisor logs a hook's output at debug
-level only (`:1762-1766`); the daemon's own lines above are in the
-add-on's log.
+`:1760-1816`). A `backup_pre` that exits non-zero fails the add-on's part
+of the backup before anything of it is written: the add-on is not in the
+backup, no `backup_post` runs, and the Supervisor goes on with the other
+add-ons (`backup`, `:1915-1946`; `backups/backup.py:710-719, 732-739`).
+A `backup_post` that exits non-zero runs after the add-on's archive
+(`<slug>.tar[.gz]`) is already written (`backups/backup.py:697-702`, `apps/app.py`
+`:1878-1890`); the failure leaves the add-on out of the backup's metadata
+(its list of add-ons, `ATTR_ADDONS`, `backups/backup.py:710`), not out of
+its bytes. The Supervisor matches every `backup_exclude` pattern against
+each file's full path as the Supervisor sees it — the add-on's data
+directory on its side, not `/data` inside the container
+(`_is_excluded_by_filter`, `:1818-1835`) — with Python's `PurePath.match`,
+which compares a relative pattern from the right, so `*.db` names a file
+by its name, never by a `/data/…` path. A restore empties `/data` and
+copies the backup in (`restore`, `:2045-2056`). The Supervisor logs a
+hook's output only when the hook exits non-zero, and then only at debug
+level; at error level it logs the add-on and the exit code alone
+(`:1763-1770`). The daemon's own lines above are in the add-on's log.
 
 **The upgrade to 0.7.0 is one-way.** go-fabric v0.26.0 upgrades the store's
 schema from version 7 to 12 at the first start, and an older daemon is not
