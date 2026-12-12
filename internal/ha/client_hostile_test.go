@@ -60,9 +60,9 @@ func TestClientAuthHostile(t *testing.T) {
 		want   string
 		is     error
 	}{
-		"not auth_required first": {func(ctx context.Context, ws *websocket.Conn) {
-			send(ctx, ws, `{"type":"auth_ok"}`)
-		}, `expected auth_required, got "auth_ok"`, nil},
+		"neither auth_required nor auth_ok first": {func(ctx context.Context, ws *websocket.Conn) {
+			send(ctx, ws, `{"type":"result","id":1}`)
+		}, `expected auth_required, got "result"`, nil},
 		"a frame that does not decode": {func(ctx context.Context, ws *websocket.Conn) {
 			send(ctx, ws, `nope`)
 		}, "", ha.ErrFrame},

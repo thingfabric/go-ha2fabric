@@ -234,7 +234,9 @@ Assistant's Ingress requires that only its proxy reaches it
 ([add-on presentation, "Ingress"](https://developers.home-assistant.io/docs/apps/presentation#ingress):
 "Only connections from `172.30.32.2` must be allowed"), so the add-on sets
 `WEB_ALLOW=172.30.32.2` and the daemon refuses every other client with 403.
-In add-on mode (`SUPERVISOR_TOKEN` set) the daemon holds that itself:
+In add-on mode (`SUPERVISOR_SOCKET` naming a path that exists, or
+`SUPERVISOR_TOKEN` set; The token, below) the daemon holds
+that itself:
 `WEB_ALLOW` defaults to `172.30.32.2`, and any other value is refused at
 start. The add-on also binds the web UI to the address the Supervisor
 gives it (`ip_address` of `GET /addons/self/info`, the Supervisor
@@ -285,10 +287,24 @@ web UI's mDNS page.
 The daemon reaches Home Assistant as an administrator:
 
 - **In the add-on** through the Supervisor's proxy
-  (`homeassistant_api: true`), authenticated with `SUPERVISOR_TOKEN`, which
-  the Supervisor puts into the add-on's environment. "Through the proxy,
-  your app acts as an administrator of Home Assistant"
+  (`homeassistant_api: true`). "Through the proxy, your app acts as an
+  administrator of Home Assistant"
   ([add-on communication](https://developers.home-assistant.io/docs/apps/communication)).
+  The daemon takes the Supervisor's Unix socket when the Supervisor mounts
+  one: `SUPERVISOR_SOCKET` (`/run/supervisor/api/supervisor.sock`) naming a
+  path that exists makes add-on mode, and every request to the Supervisor
+  — the WebSocket proxy `/core/websocket`, the camera proxy under
+  `/core/api/`, `GET /info`, `GET /addons/self/info` — goes over that
+  socket at the paths of `http://supervisor/`. The socket identifies the
+  add-on by itself, so no token is needed there; the WebSocket proxy still
+  asks for an auth message and ignores its token, and the daemon sends an
+  empty one when it has none. A connection that answers `auth_ok` at once,
+  without asking, is taken as authenticated. Without the socket the daemon
+  takes the TCP path as before, authenticated with `SUPERVISOR_TOKEN`, which
+  the Supervisor injects only while the add-on keeps its deprecated TCP API;
+  with both, the socket is used and the token sent along. The token is
+  never logged or stored. `HOMEASSISTANT_API_SOCKET` is not used: no Core
+  release binds it yet.
 - **Stand-alone** with `HA_TOKEN`, a long-lived access token created on a
   Home Assistant user's profile (Security tab). The user needs to be an
   administrator: `homeassistant/expose_entity/list` is an administrator's
@@ -608,7 +624,7 @@ administrator: a request of the Ingress proxy (`172.30.32.2`) whose
 user, lists `system-admin` (an owner's groups include it); without the
 header the request is not an administrator's. The check needs Supervisor
 2026.10.4 or later: the add-on reads the Supervisor's version at start
-(`GET http://supervisor/info` with `SUPERVISOR_TOKEN`,
+(`GET http://supervisor/info`, over `SUPERVISOR_SOCKET` or with `SUPERVISOR_TOKEN`,
 `ha2fabric.supervisor` in the log) and, below 2026.10.4 or until it has
 read it, has no administrator — the status page only, with the warning
 `supervisor_too_old` or `supervisor_unknown`; while it is below, it reads

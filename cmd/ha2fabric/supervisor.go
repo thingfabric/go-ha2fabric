@@ -21,6 +21,8 @@ import (
 	"time"
 
 	fabricui "thingfabric.dev/go-fabric-ui/fabricui"
+
+	"thingfabric.dev/go-ha2fabric/internal/ha"
 )
 
 // supervisorInfoURL is the Supervisor's GET /info, which an add-on's
@@ -99,13 +101,22 @@ var errSupervisorRedirect = errors.New("supervisor: the answer is a redirect, wh
 
 // supervisorClient is the HTTP client of the Supervisor's API: bounded, no redirect
 // followed and no proxy taken from the environment (HTTP_PROXY), so the
-// Bearer header goes to the Supervisor and nowhere else.
-func supervisorClient() *http.Client {
-	base, ok := http.DefaultTransport.(*http.Transport)
-	if !ok {
-		base = &http.Transport{}
+// Bearer header goes to the Supervisor and nowhere else. With socket
+// (SUPERVISOR_SOCKET) every request goes over that Unix socket, which
+// serves the TCP API's paths and identifies the add-on without a token
+// (supervisor api/sockets.py:57-88, api/middleware/security.py:349-359 at
+// 35a0ef4); the URLs stay http://supervisor/....
+func supervisorClient(socket string) *http.Client {
+	var tr *http.Transport
+	if socket != "" {
+		tr = ha.UnixTransport(socket)
+	} else {
+		base, ok := http.DefaultTransport.(*http.Transport)
+		if !ok {
+			base = &http.Transport{}
+		}
+		tr = base.Clone()
 	}
-	tr := base.Clone()
 	tr.Proxy = nil
 	return &http.Client{
 		Timeout: 10 * time.Second, Transport: tr,
@@ -114,10 +125,10 @@ func supervisorClient() *http.Client {
 }
 
 // newSupervisorGate is the add-on's gate on the Supervisor's API.
-func newSupervisorGate(token string, log *slog.Logger) *supervisorGate {
+func newSupervisorGate(token, socket string, log *slog.Logger) *supervisorGate {
 	return &supervisorGate{
 		url: supervisorInfoURL, token: token, log: log, retry: 30 * time.Second, recheck: recheckInterval,
-		client: supervisorClient(),
+		client: supervisorClient(socket),
 		since:  time.Now(),
 	}
 }
@@ -205,13 +216,16 @@ func (g *supervisorGate) read(ctx context.Context) (string, error) {
 }
 
 // supervisorGet reads one of the Supervisor's API answers: its "result"
-// and its "data" into data.
+// and its "data" into data. The token goes as the Bearer header when
+// there is one; over the socket none is needed.
 func supervisorGet(ctx context.Context, client *http.Client, target, token string, data any) (string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, http.NoBody)
 	if err != nil {
 		return "", err
 	}
-	req.Header.Set("Authorization", "Bearer "+token)
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
 	res, err := client.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("supervisor: %w", err)

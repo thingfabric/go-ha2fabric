@@ -24,6 +24,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **Add-on:** the daemon reaches the Supervisor over its Unix socket
+  (`SUPERVISOR_SOCKET`) when the Supervisor mounts one (#107): the
+  WebSocket proxy to Home Assistant, the camera proxy, `GET /info` and
+  `GET /addons/self/info` go over the socket, which identifies the add-on
+  without a token. Add-on mode is detected by that socket, with
+  `SUPERVISOR_TOKEN` as the fallback, so the add-on keeps working once the
+  Supervisor stops injecting the token for the deprecated TCP API. Without
+  the socket the TCP path stays as before. The client also accepts a
+  WebSocket that answers `auth_ok` at once, without asking for a token.
 - **Wire:** go-fabric `v0.37.0` → `v0.38.0` (review wave C). Among its
   changes a controller can see: an InvokeRequest whose command path lacks
   its cluster or its command is answered InvalidAction instead of FAILURE.

@@ -25,8 +25,9 @@ image: "ghcr.io/thingfabric/go-ha2fabric-addon-{arch}"
 init: false
 
 # The add-on reaches Core's WebSocket API through the Supervisor's proxy
-# (ws://supervisor/core/websocket) with SUPERVISOR_TOKEN, and acts there as
-# an administrator.
+# (/core/websocket), over the Supervisor's API socket SUPERVISOR_SOCKET or,
+# without it, with SUPERVISOR_TOKEN over TCP, and acts there as an
+# administrator.
 homeassistant_api: true
 
 # Matter needs the host's network: the controllers find the bridge over mDNS
