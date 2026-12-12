@@ -43,12 +43,12 @@ func (e *env) coverRefused(ep datatype.EndpointNumber, req spec.RequestPayload) 
 // coverRefusedWith sends a WindowCovering command to ep that the row must
 // refuse with status, and returns the mark of the calls recorded before
 // it.
-func (e *env) coverRefusedWith(ep datatype.EndpointNumber, req spec.RequestPayload, status uint8) int {
+func (e *env) coverRefusedWith(ep datatype.EndpointNumber, req spec.RequestPayload, status contract.Status) int {
 	e.t.Helper()
 	mark := len(e.ha.Calls())
 	_, err := fabrictest.Invoke(e.ctx, e.pair, ep, req)
 	var se *client.StatusError
-	if !errors.As(err, &se) || uint8(se.Status) != status {
+	if !errors.As(err, &se) || se.Status != status {
 		_, cmd := req.RequestCommand()
 		e.t.Fatalf("endpoint %d command %#x: %v, want status %#x", ep, cmd, err, status)
 	}

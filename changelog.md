@@ -28,6 +28,11 @@ All notable changes to this project are documented here. The format follows
   change.
 - The end-to-end tests invoke a command with the endpoint and the
   request that names it; `client.CommandAt` is gone (#106).
+- The camera host refuses `SolicitOffer` with go-fabric's
+  `contract.StatusInvalidInState` instead of a constant of its own, and the
+  end-to-end tests subscribe with `client.SubscribeRequest` (go-fabric
+  review wave C, charge 6: one IM status type, `client.SubscribePaths`
+  removed). No behaviour change.
 
 ## [0.12.0] - 2026-12-11
 

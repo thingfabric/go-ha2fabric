@@ -69,10 +69,6 @@ const (
 // stream.
 const NominalStreamID uint16 = 1
 
-// statusInvalidInState is the IM status INVALID_IN_STATE (0xCB, Matter
-// Core §8.10.1; go-fabric im/status.go:82 at v0.37.0).
-const statusInvalidInState uint8 = 0xCB
-
 // Errors of the host.
 var (
 	// ErrSolicitOffer refuses SolicitOffer: Home Assistant's WebRTC API
@@ -466,7 +462,7 @@ func (h *Host) Close(ctx context.Context) {
 // INVALID_IN_STATE, which the kit's server passes through as the answer
 // (cluster/camera/chime.go:278-288 at v0.37.0, specserver.CarriesStatus).
 func (h *Host) SolicitOffer(context.Context, wpdef.OfferArgs) (wpdef.WebRTCSessionStruct, bool, error) {
-	return wpdef.WebRTCSessionStruct{}, false, contract.StatusError{Status: statusInvalidInState, Message: ErrSolicitOffer.Error()}
+	return wpdef.WebRTCSessionStruct{}, false, contract.StatusError{Status: contract.StatusInvalidInState, Message: ErrSolicitOffer.Error()}
 }
 
 // ProvideAnswer implements wpdef.ProviderPort: never expected.

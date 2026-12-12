@@ -136,7 +136,7 @@ func TestOutageReplaysNoPress(t *testing.T) {
 	// attribute report.
 	press := client.EventAt(remote, switchdef.ClusterID, switchdef.EventInitialPress)
 	press.IsUrgent = true
-	sub, err := fabrictest.Subscribe(e.ctx, e.pair, client.SubscribePaths{
+	sub, err := fabrictest.Subscribe(e.ctx, e.pair, client.SubscribeRequest{
 		Events: []client.EventPath{press},
 		Updated: func(r *client.Report) error {
 			for _, ev := range r.Events {
@@ -222,7 +222,7 @@ func TestQuickReconnectReplaysNoPress(t *testing.T) {
 	presses := make(chan struct{}, 16)
 	press := client.EventAt(remote, switchdef.ClusterID, switchdef.EventInitialPress)
 	press.IsUrgent = true
-	sub, err := fabrictest.Subscribe(e.ctx, e.pair, client.SubscribePaths{
+	sub, err := fabrictest.Subscribe(e.ctx, e.pair, client.SubscribeRequest{
 		Events: []client.EventPath{press},
 		Updated: func(r *client.Report) error {
 			for _, ev := range r.Events {

@@ -29,7 +29,7 @@ require (
 	modernc.org/sqlite v1.64.0 // indirect
 )
 
-replace thingfabric.dev/go-fabric => /Users/markus/Documents/GitHub/go-fabric/.claude/worktrees/ce3
+replace thingfabric.dev/go-fabric => /Users/markus/Documents/GitHub/go-fabric/.claude/worktrees/charge6
 
 replace thingfabric.dev/go-fabric-ui => /Users/markus/Documents/GitHub/go-fabric-ui-038
 

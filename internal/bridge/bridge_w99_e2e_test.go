@@ -165,7 +165,7 @@ func w99Restart(t *testing.T, wait bool) (before, priming []datatype.EndpointNum
 	}
 	agg := topo.Aggregator().ID
 	reports := make(chan *client.Report, 64)
-	sub, err := fabrictest.Subscribe(ctx, pair, client.SubscribePaths{
+	sub, err := fabrictest.Subscribe(ctx, pair, client.SubscribeRequest{
 		Attributes:       []client.AttributePath{client.AttributeAt(agg, descdef.ClusterID, descdef.AttrPartsList)},
 		MinIntervalFloor: new(time.Second), MaxIntervalCeiling: new(time.Minute),
 		Updated: func(r *client.Report) error { reports <- r; return nil },

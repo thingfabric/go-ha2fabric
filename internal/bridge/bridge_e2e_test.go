@@ -245,7 +245,7 @@ func TestEndToEnd(t *testing.T) {
 
 	// A state_changed reaches the controller's subscription.
 	reports := make(chan *client.Report, 16)
-	sub, err := fabrictest.Subscribe(e.ctx, e.pair, client.SubscribePaths{
+	sub, err := fabrictest.Subscribe(e.ctx, e.pair, client.SubscribeRequest{
 		Attributes: []client.AttributePath{
 			client.AttributeAt(temp, temperaturedef.ClusterID, temperaturedef.AttrMeasuredValue),
 			client.AttributeAt(light, bridgedbidef.ClusterID, bridgedbidef.AttrReachable),

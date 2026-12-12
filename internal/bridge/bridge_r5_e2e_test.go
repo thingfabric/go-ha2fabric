@@ -120,7 +120,7 @@ func TestNewDomainsEndToEnd(t *testing.T) {
 
 	// One subscription for every state change below.
 	reports := make(chan *client.Report, 64)
-	sub, err := fabrictest.Subscribe(e.ctx, e.pair, client.SubscribePaths{
+	sub, err := fabrictest.Subscribe(e.ctx, e.pair, client.SubscribeRequest{
 		Attributes: []client.AttributePath{
 			client.AttributeAt(sel, modeselectdef.ClusterID, modeselectdef.AttrCurrentMode),
 			client.AttributeAt(vacuum, rvcopdef.ClusterID, rvcopdef.AttrOperationalState),
