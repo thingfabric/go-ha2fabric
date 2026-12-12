@@ -40,9 +40,9 @@ type w99Run struct {
 // first sync, as launch orders it (go-fabric's cookbook "Embed in a
 // daemon", §4 at commit c07b56ac2). The topology's Prepare runs after
 // node.New and before Start on every start (fabrictest/device.go:65-71 at
-// v0.37.0), so it mirrors launch's steps; the helpers mirror go-fabric's
+// v0.38.0), so it mirrors launch's steps; the helpers mirror go-fabric's
 // TestRestartPrimesPartsListFromTheTreeBuiltBeforeStart
-// (fabrictest/restart_parts_list_test.go:45 at c07b56ac2), with public API
+// (fabrictest/restart_parts_list_test.go:45 at v0.38.0), with public API
 // only. It asserts what the controller is told, not who re-established
 // the subscription.
 func TestRestartPrimesPartsListWithTheBridgedEndpoints(t *testing.T) {
@@ -145,7 +145,7 @@ func w99Restart(t *testing.T, wait bool) (before, priming []datatype.EndpointNum
 	// Configure takes the daemon's identity and commissioning values, as
 	// the camera env does (bridge_e2e_test.go); Site.AddNode passes an
 	// empty Topology, so Prepare needs AddDevice (fabrictest/device.go:
-	// 150-153 at v0.37.0).
+	// 150-153 at v0.38.0).
 	dev := site.AddDevice(fabrictest.Topology{
 		Configure: func(cfg *node.Config) {
 			cfg.Commissioning.Passcode, cfg.Commissioning.Discriminator = daemon.Commissioning.Passcode, daemon.Commissioning.Discriminator
@@ -165,7 +165,7 @@ func w99Restart(t *testing.T, wait bool) (before, priming []datatype.EndpointNum
 	}
 	agg := topo.Aggregator().ID
 	reports := make(chan *client.Report, 64)
-	sub, err := fabrictest.Subscribe(ctx, pair, client.SubscribePaths{
+	sub, err := fabrictest.Subscribe(ctx, pair, client.SubscribeRequest{
 		Attributes:       []client.AttributePath{client.AttributeAt(agg, descdef.ClusterID, descdef.AttrPartsList)},
 		MinIntervalFloor: new(time.Second), MaxIntervalCeiling: new(time.Minute),
 		Updated: func(r *client.Report) error { reports <- r; return nil },
@@ -184,7 +184,7 @@ func w99Restart(t *testing.T, wait bool) (before, priming []datatype.EndpointNum
 		<-reports
 	}
 	// The silent restart (go-fabric fabrictest/silent_restart_test.go:27-38
-	// at v0.37.0, unchanged at c07b56ac2): every datagram the device sends while it stops is
+	// at v0.38.0, unchanged at c07b56ac2): every datagram the device sends while it stops is
 	// lost, as on a power cut; Start runs Prepare again.
 	addr := dev.Addr().String()
 	site.Net().Filter(func(d fabrictest.Datagram) bool { return d.From.String() != addr })
@@ -202,7 +202,7 @@ func w99Restart(t *testing.T, wait bool) (before, priming []datatype.EndpointNum
 
 // w99WaitPersistedSubscription waits until the device stored the
 // subscription for re-establishment (go-fabric fabrictest/
-// silent_restart_test.go:216-230 at v0.37.0).
+// silent_restart_test.go:216-230 at v0.38.0).
 func w99WaitPersistedSubscription(ctx context.Context, t *testing.T, site *fabrictest.Site, dev *fabrictest.Device) {
 	t.Helper()
 	if err := site.Eventually(ctx, "the device to persist the subscription", func() bool {

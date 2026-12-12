@@ -36,7 +36,7 @@ func restoreSeams(t *testing.T) {
 
 // TestEraseResetFailedKeepsNode (HR-P1-err-61, HR-P1-test-70): a reset
 // that returns without stopping the node — go-fabric's FactoryReset can
-// (node/factory_reset.go:49-53 at v0.37.0) — does not orphan it: the
+// (node/factory_reset.go:49-53 at v0.38.0) — does not orphan it: the
 // daemon stops it before the come-back, so the node comes back on its
 // port. The erase answers the reset's error.
 func TestEraseResetFailedKeepsNode(t *testing.T) {

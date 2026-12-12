@@ -27,7 +27,7 @@ import (
 	"thingfabric.dev/go-ha2fabric/internal/plan"
 )
 
-const cameraDeviceType = 0x0142 // go-fabric device/camera_gen.go:22-26 at v0.37.0
+const cameraDeviceType = 0x0142 // go-fabric device/camera_gen.go:22-26 at v0.38.0
 
 func (e *env) verdict(entityID string) plan.Verdict {
 	e.t.Helper()
@@ -59,7 +59,7 @@ func (e *env) sessions(ep datatype.EndpointNumber) []wpdef.WebRTCSessionStruct {
 // controller of fabrictest has no WebRtcTransportRequestor, so the
 // camera's Answer and IceCandidates reaching a requestor are held by
 // internal/camera's tests and by go-fabric's
-// node/webrtc_provider_peers_test.go at v0.37.0; here a scripted answer shows the
+// node/webrtc_provider_peers_test.go at v0.38.0; here a scripted answer shows the
 // signal goes out and, refused, ends the session.
 func TestCameraEndToEnd(t *testing.T) {
 	e := newEnv(t, expose.Rule{Assist: true}, func(o *setup) { o.camera = true })
@@ -72,15 +72,16 @@ func TestCameraEndToEnd(t *testing.T) {
 		t.Fatalf("a camera without STREAM %+v", v)
 	}
 
-	invoke := func(cluster datatype.ClusterID, cmd datatype.CommandID, fields spec.Encodable) client.Result {
+	invoke := func(req spec.RequestPayload) client.Result {
 		t.Helper()
-		res, err := fabrictest.Invoke(e.ctx, e.pair, client.CommandAt(cam, cluster, cmd), fields)
+		res, err := fabrictest.Invoke(e.ctx, e.pair, cam, req)
 		if err != nil {
+			cluster, cmd := req.RequestCommand()
 			t.Fatalf("command 0x%02x of cluster 0x%04x: %v", cmd, cluster, err)
 		}
 		return res
 	}
-	res := invoke(csdef.ClusterID, csdef.CmdVideoStreamAllocate, csdef.VideoStreamAllocateRequest{
+	res := invoke(csdef.VideoStreamAllocateRequest{
 		StreamUsage: csdef.StreamUsageLiveView, VideoCodec: csdef.VideoCodecH264, MinFrameRate: 15, MaxFrameRate: 30,
 		MinResolution: csdef.VideoResolutionStruct{Width: 640, Height: 480}, MaxResolution: csdef.VideoResolutionStruct{Width: 1920, Height: 1080},
 		MinBitRate: 10000, MaxBitRate: 2000000, KeyFrameInterval: 4000,
@@ -94,7 +95,7 @@ func TestCameraEndToEnd(t *testing.T) {
 	usage := wpdef.StreamUsageLiveView
 	origin := datatype.EndpointNumber(1)
 	offer := "v=0\r\no=- 1 1 IN IP4 192.0.2.1\r\ns=controller\r\n"
-	res = invoke(wpdef.ClusterID, wpdef.CmdProvideOffer, wpdef.ProvideOfferRequest{
+	res = invoke(wpdef.ProvideOfferRequest{
 		WebRtcSessionId: spec.NullOf[uint16](), Sdp: offer, StreamUsage: &usage, OriginatingEndpointId: &origin,
 		VideoStreams: &[]uint16{video.VideoStreamId},
 	})
@@ -109,7 +110,7 @@ func TestCameraEndToEnd(t *testing.T) {
 		t.Fatalf("CurrentSessions %+v", s)
 	}
 
-	res = invoke(wpdef.ClusterID, wpdef.CmdProvideIceCandidates, wpdef.ProvideIceCandidatesRequest{
+	res = invoke(wpdef.ProvideIceCandidatesRequest{
 		WebRtcSessionId: po.WebRtcSessionId,
 		IceCandidates:   []wpdef.ICECandidateStruct{{Candidate: "candidate:9 1 UDP 1 192.0.2.1 5000 typ host", SdpMid: spec.ValueOf("0"), SdpmLineIndex: spec.ValueOf[uint16](0)}},
 	})
@@ -121,7 +122,7 @@ func TestCameraEndToEnd(t *testing.T) {
 		t.Fatalf("candidate %+v", c)
 	}
 
-	invoke(wpdef.ClusterID, wpdef.CmdEndSession, wpdef.EndSessionRequest{WebRtcSessionId: po.WebRtcSessionId, Reason: 2})
+	invoke(wpdef.EndSessionRequest{WebRtcSessionId: po.WebRtcSessionId, Reason: 2})
 	if u := e.ha.Unsubscribed(); len(u) != 1 || u[0] != e.ha.Offers()[0].ID {
 		t.Fatalf("unsubscribed %v", u)
 	}
@@ -132,7 +133,7 @@ func TestCameraEndToEnd(t *testing.T) {
 	// Home Assistant's answer goes to the controller, whose node serves no
 	// requestor: the refused signal ends the session.
 	e.ha.SetWebRTCScript(nil)
-	res = invoke(wpdef.ClusterID, wpdef.CmdProvideOffer, wpdef.ProvideOfferRequest{
+	res = invoke(wpdef.ProvideOfferRequest{
 		WebRtcSessionId: spec.NullOf[uint16](), Sdp: offer, StreamUsage: &usage, OriginatingEndpointId: &origin,
 		VideoStreams: &[]uint16{video.VideoStreamId},
 	})
@@ -143,7 +144,7 @@ func TestCameraEndToEnd(t *testing.T) {
 		return len(e.sessions(cam)) == 0 && len(e.ha.Unsubscribed()) == 2
 	})
 
-	res = invoke(csdef.ClusterID, csdef.CmdSnapshotStreamAllocate, csdef.SnapshotStreamAllocateRequest{
+	res = invoke(csdef.SnapshotStreamAllocateRequest{
 		ImageCodec: csdef.ImageCodecJpeg, MaxFrameRate: 30, Quality: 90,
 		MinResolution: csdef.VideoResolutionStruct{Width: 320, Height: 240}, MaxResolution: csdef.VideoResolutionStruct{Width: 1920, Height: 1080},
 	})
@@ -156,7 +157,7 @@ func TestCameraEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.ha.SetImage("camera.front_door", jp.Bytes())
-	res = invoke(csdef.ClusterID, csdef.CmdCaptureSnapshot, csdef.CaptureSnapshotRequest{
+	res = invoke(csdef.CaptureSnapshotRequest{
 		SnapshotStreamId: spec.ValueOf(snap.SnapshotStreamId), RequestedResolution: csdef.VideoResolutionStruct{Width: 640, Height: 480},
 	})
 	var shot csdef.CaptureSnapshotResponse
@@ -190,7 +191,7 @@ func TestCameraOfferRefusedEndToEnd(t *testing.T) {
 	e := newEnv(t, expose.Rule{Assist: true}, func(o *setup) { o.camera = true })
 	e.commission()
 	cam := e.mustEndpoint("camera.front_door")
-	res, err := fabrictest.Invoke(e.ctx, e.pair, client.CommandAt(cam, csdef.ClusterID, csdef.CmdVideoStreamAllocate), csdef.VideoStreamAllocateRequest{
+	res, err := fabrictest.Invoke(e.ctx, e.pair, cam, csdef.VideoStreamAllocateRequest{
 		StreamUsage: csdef.StreamUsageLiveView, VideoCodec: csdef.VideoCodecH264, MinFrameRate: 15, MaxFrameRate: 30,
 		MinResolution: csdef.VideoResolutionStruct{Width: 640, Height: 480}, MaxResolution: csdef.VideoResolutionStruct{Width: 1920, Height: 1080},
 		MinBitRate: 10000, MaxBitRate: 2000000, KeyFrameInterval: 4000,
@@ -201,7 +202,7 @@ func TestCameraOfferRefusedEndToEnd(t *testing.T) {
 	}
 	e.ha.SetWebRTC("camera.front_door", false)
 	usage, origin := wpdef.StreamUsageLiveView, datatype.EndpointNumber(1)
-	_, err = fabrictest.Invoke(e.ctx, e.pair, client.CommandAt(cam, wpdef.ClusterID, wpdef.CmdProvideOffer), wpdef.ProvideOfferRequest{
+	_, err = fabrictest.Invoke(e.ctx, e.pair, cam, wpdef.ProvideOfferRequest{
 		WebRtcSessionId: spec.NullOf[uint16](), Sdp: "v=0\r\no=- 1 1 IN IP4 192.0.2.1\r\ns=controller\r\n", StreamUsage: &usage, OriginatingEndpointId: &origin,
 		VideoStreams: &[]uint16{video.VideoStreamId},
 	})
@@ -224,7 +225,7 @@ func TestCameraOfferRefusedEndToEnd(t *testing.T) {
 func (e *env) cameraSession(ep datatype.EndpointNumber, video uint16) (uint16, error) {
 	e.t.Helper()
 	usage, origin := wpdef.StreamUsageLiveView, datatype.EndpointNumber(1)
-	res, err := fabrictest.Invoke(e.ctx, e.pair, client.CommandAt(ep, wpdef.ClusterID, wpdef.CmdProvideOffer), wpdef.ProvideOfferRequest{
+	res, err := fabrictest.Invoke(e.ctx, e.pair, ep, wpdef.ProvideOfferRequest{
 		WebRtcSessionId: spec.NullOf[uint16](), Sdp: "v=0\r\no=- 1 1 IN IP4 192.0.2.1\r\ns=controller\r\n", StreamUsage: &usage, OriginatingEndpointId: &origin,
 		VideoStreams: &[]uint16{video},
 	})
@@ -241,7 +242,7 @@ func (e *env) cameraSession(ep datatype.EndpointNumber, video uint16) (uint16, e
 // cameraVideo allocates the camera's live view stream on ep.
 func (e *env) cameraVideo(ep datatype.EndpointNumber) uint16 {
 	e.t.Helper()
-	res, err := fabrictest.Invoke(e.ctx, e.pair, client.CommandAt(ep, csdef.ClusterID, csdef.CmdVideoStreamAllocate), csdef.VideoStreamAllocateRequest{
+	res, err := fabrictest.Invoke(e.ctx, e.pair, ep, csdef.VideoStreamAllocateRequest{
 		StreamUsage: csdef.StreamUsageLiveView, VideoCodec: csdef.VideoCodecH264, MinFrameRate: 15, MaxFrameRate: 30,
 		MinResolution: csdef.VideoResolutionStruct{Width: 640, Height: 480}, MaxResolution: csdef.VideoResolutionStruct{Width: 1920, Height: 1080},
 		MinBitRate: 10000, MaxBitRate: 2000000, KeyFrameInterval: 4000,

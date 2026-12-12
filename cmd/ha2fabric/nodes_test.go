@@ -520,7 +520,7 @@ func TestNodeEraseFailed(t *testing.T) {
 	fail()
 	d.want(http.MethodPost, "/api/v1/node/maintenance/erase", eraseBody, http.StatusInternalServerError)
 	// The switch keeps the stopped node (go-fabric-ui fabricui/nodeswitch.go:
-	// 70-74 at v0.21.0: Set panics on nil), so the status is the stopped node's.
+	// 71-75 at v0.22.0: Set panics on nil), so the status is the stopped node's.
 	st := d.status("/api/v1/node/status")
 	if !st.warned("node_erase_failed", "the node did not come back after the erase: node: "+sentinel.Error()) {
 		t.Fatalf("no node_erase_failed: %+v", st)
@@ -618,7 +618,7 @@ func TestDaemonDoKeepsTheError(t *testing.T) {
 // so the subscriptions Start re-establishes prime from them (go-fabric's
 // cookbook "Embed in a daemon", §4 at commit c07b56ac2). The startNode seam
 // reads the set at the call (Aggregator.Endpoints, go-fabric
-// node/aggregator.go:469-470 at v0.37.0): for the configured node and a
+// node/aggregator.go:469-470 at v0.38.0): for the configured node and a
 // registry node at the daemon's start, and for the come-back of each after
 // an erase. The registry node gets a selection first, as a new one exposes
 // nothing until picked.

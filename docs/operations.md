@@ -34,9 +34,94 @@ bridged entities. Losing it unpairs the bridge from every controller, and
 the entities are numbered afresh from the first bridged number (2), as on
 a new installation. Keep it on storage that
 survives restarts and upgrades, protect it like a key (it holds private
-keys unencrypted), back it up only with the daemon stopped (the add-on
-sets `backup: cold`, so the Supervisor stops it for a backup), and never
-run two copies of one store.
+keys unencrypted), back it up with the daemon stopped or hot (Hot backup,
+below; the add-on is backed up hot), and never run two copies of one
+store.
+
+### Hot backup
+
+A running daemon with `BACKUP_SOCKET` writes a consistent copy of every
+store (`*.db` in the store's directory, and `STORE_PATH` under another
+name) when asked: `ha2fabric --backup snapshot --backup-socket <socket>`
+writes them, `ha2fabric --backup remove --backup-socket <socket>` deletes
+them. The copy of `ha2fabric.db` is `ha2fabric.db.snapshot`, of a web UI
+node's `ha2fabric-<key>.db` `ha2fabric-<key>.db.snapshot`. The socket is
+a Unix socket, created mode 0600 in a directory of mode 0700, and removed
+at the stop; the commands need neither the Home Assistant URL nor its token.
+This is go-fabric's recipe (`docs/guides/persistence.md`, "Hot backup of a
+running node", at v0.38.0):
+
+- **What is copied.** A running node's store through go-fabric's
+  `node.Node.SnapshotStore`: one read transaction, so the copy holds the
+  whole store as of one moment; the node's writers wait under the busy
+  timeout instead of failing; the copy is compacted and written
+  atomically, mode 0600. A store no running node holds — a node that did
+  not start or did not come back from an erase, a store no node names —
+  is copied as the closed file it is; one with a journal or write-ahead
+  log beside it fails the request. While it runs, no node is created,
+  renamed, erased or deleted, and it waits for one that is. The request is
+  all or nothing: on a failure the copies already written are removed,
+  the command prints the error and exits `1`, and the log says
+  `ha2fabric.backup.snapshot_failed`; on success it prints
+  `{"files": [...]}` and the log says `ha2fabric.backup.snapshot`. One
+  backup's snapshots are written at a time; take one per backup.
+  `--backup snapshot` waits up to two and a half minutes for the socket,
+  so a backup during the start (the nodes wait up to two minutes for Home
+  Assistant before the socket opens) is taken once the daemon runs.
+- **Leave the live files out.** The backup excludes `*.db`,
+  `*.db-journal`, `*.db-wal` and `*.db-shm` and keeps the `.snapshot`
+  files; then `--backup remove` deletes them
+  (`ha2fabric.backup.removed`), so no copy of the keys stays beside the
+  stores. It exits `0` also when the daemon does not answer: then the
+  snapshots stay, and the next start removes them.
+- **Restore.** Put the backed-up directory in place without the live
+  stores. At its start, before any store opens, the daemon renames each
+  snapshot whose store is missing onto the store's name
+  (`ha2fabric.backup.adopted`), removing that store's stale companions
+  first, and the nodes start with the fabrics, keys and endpoint numbers of
+  the snapshot, so the controllers do not pair again. A snapshot beside its
+  live store is not adopted but removed (`ha2fabric.backup.snapshot_dropped`),
+  as is a temporary file of an interrupted snapshot (the daemon test
+  `TestHotBackup` measures the cycle, the endpoint numbers included).
+- **While stopped.** With `SNAPSHOT_ON_STOP=true` the daemon copies every
+  closed store to its snapshot once its nodes stopped
+  (`ha2fabric.backup.stop_snapshot`; a store with a journal beside it is
+  left out with `ha2fabric.backup.stop_snapshot_failed`), so a backup that
+  excludes the live stores holds them while the daemon is stopped; the
+  next start removes them. A daemon that ended without its stop (killed,
+  crashed) wrote none: a backup of the stopped add-on then holds no store.
+- **Erase and delete.** A snapshot is a copy outside go-fabric's erase: an
+  erase deletes the node's snapshot with the reset, a deleted web UI node's
+  goes with its store. Whoever removes a store file by hand removes its
+  `.snapshot` too — a snapshot left without its store is adopted at the
+  next start and brings the old fabrics back.
+
+The add-on wires it (`addon/config.yaml`): `backup: hot`, `backup_pre`
+and `backup_post` run the two commands inside the running container, and
+`backup_exclude` names the four patterns; `script/run.sh` sets
+`BACKUP_SOCKET=/run/ha2fabric/backup.sock` and `SNAPSHOT_ON_STOP=true`.
+What the Supervisor does with them, read in its source at 2026.12.1
+(`supervisor/apps/app.py`): it runs `backup_pre` before and `backup_post`
+after the copy only while the add-on runs, each through `docker exec` in
+the running container (`_backup_command`, `begin_backup`, `end_backup`,
+`:1760-1816`). A `backup_pre` that exits non-zero fails the add-on's part
+of the backup before anything of it is written: the add-on is not in the
+backup, no `backup_post` runs, and the Supervisor goes on with the other
+add-ons (`backup`, `:1915-1946`; `backups/backup.py:710-719, 732-739`).
+A `backup_post` that exits non-zero runs after the add-on's archive
+(`<slug>.tar[.gz]`) is already written (`backups/backup.py:697-702`, `apps/app.py`
+`:1878-1890`); the failure leaves the add-on out of the backup's metadata
+(its list of add-ons, `ATTR_ADDONS`, `backups/backup.py:710`), not out of
+its bytes. The Supervisor matches every `backup_exclude` pattern against
+each file's full path as the Supervisor sees it — the add-on's data
+directory on its side, not `/data` inside the container
+(`_is_excluded_by_filter`, `:1818-1835`) — with Python's `PurePath.match`,
+which compares a relative pattern from the right, so `*.db` names a file
+by its name, never by a `/data/…` path. A restore empties `/data` and
+copies the backup in (`restore`, `:2045-2056`). The Supervisor logs a
+hook's output only when the hook exits non-zero, and then only at debug
+level; at error level it logs the add-on and the exit code alone
+(`:1763-1770`). The daemon's own lines above are in the add-on's log.
 
 **The upgrade to 0.7.0 is one-way.** go-fabric v0.26.0 upgrades the store's
 schema from version 7 to 12 at the first start, and an older daemon is not
@@ -91,7 +176,7 @@ the web UI are exposed again wherever `EXPOSE_ASSIST`, `INCLUDE` and the
 labels expose them; the status warning says so. A web UI node's rule is
 its selection alone, so without overrides it exposes nothing. Keys that are
 not entity ids are ignored and names longer than 256 bytes cut. The
-add-on's cold backup holds the file with the store. An override keyed by
+add-on's backup holds the file with the store. An override keyed by
 an entity id does not follow a rename of that id.
 
 `nodes.json` is the node registry, `{"nodes": [{"key", "label",
@@ -134,7 +219,7 @@ again on every connection.
 | --- | --- | --- |
 | UDP `LISTEN` | `:5540` | Every Matter message. The add-on's `port` option sets it; change it when another Matter node on the same host uses 5540. |
 | UDP each node's `listen` | the next free port above `LISTEN`'s | A node created in the web UI (Nodes, below); the add-on's host networking needs no mapping. |
-| TCP `LISTEN` | off; on with `CAMERA` | Matter over TCP on the same port, for a camera's signals (Cameras, below; go-fabric `docs/guides/operations.md:72, 76` at v0.37.0). |
+| TCP `LISTEN` | off; on with `CAMERA` | Matter over TCP on the same port, for a camera's signals (Cameras, below; go-fabric `docs/guides/operations.md:73, 77` at v0.38.0). |
 | UDP 5353, `224.0.0.251`, `ff02::fb` | — | mDNS, below. |
 | IPv6 on the LAN | required | Matter's operational network is IPv6. |
 | TCP `WEB_LISTEN` | `127.0.0.1:8099`, the image's too; add-on `0.0.0.0:8486` | The web UI. Empty disables it. The image keeps it on loopback: `-e WEB_LISTEN=0.0.0.0:8099` (with `WEB_ALLOW` for `WEB_ADMIN`) opens it to the network. Reached by a DNS name, the name must be in `WEB_ALLOWED_HOSTS` (The web UI, below). |
@@ -412,8 +497,8 @@ With `CAMERA=true` (the add-on option `camera`) a camera entity with the
 Camera (device type 0x0142) through go-hamapping's camera row; a camera
 without it stays unmapped. The option is **off by default**: go-fabric's
 ecosystem gate keeps camera clusters out of host devices until a live test
-with Apple Home has passed (go-fabric `docs/guides/camera.md:661-683` at
-v0.37.0), and the daemon follows it until that test is recorded.
+with Apple Home has passed (go-fabric `docs/guides/camera.md:681-703` at
+v0.38.0), and the daemon follows it until that test is recorded.
 
 What the daemon does — signalling only:
 
@@ -434,8 +519,8 @@ What the daemon does — signalling only:
 
 **TCP.** A signal carries an SDP, which rarely fits one UDP message (1178
 bytes of payload); go-fabric sends it over the controller's TCP session
-and refuses it on a UDP session (go-fabric `docs/guides/camera.md:158-165`
-at v0.37.0).
+and refuses it on a UDP session (go-fabric `docs/guides/camera.md:159-166`
+at v0.38.0).
 With `CAMERA` on, the node therefore accepts Matter over TCP on its port;
 let TCP 5540 through a firewall. A controller that reached the bridge over
 UDP cannot receive the answer: the log says `camera.signal_too_large` and
@@ -620,7 +705,7 @@ Assistant's own names, manufacturers, models, versions and serials reach
 the controllers without them. A bridged device names Home Assistant's manufacturer
 as its VendorName and the device's model, else its model id, as its
 ProductName, cut to 32 bytes (go-hamapping `docs/by_design.md` at
-v0.13.1); it states no ProductLabel, VendorID or ProductID. The status page
+v0.14.0); it states no ProductLabel, VendorID or ProductID. The status page
 lists the configuration's warnings: unresolved label values
 (`label_unresolved`), a sync with Home Assistant that keeps failing
 (`sync_failed`, with the error; `bridge.sync_failed` or `bridge.batch` in Logs), an overrides file moved aside at start

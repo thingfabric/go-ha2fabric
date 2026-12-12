@@ -10,7 +10,6 @@ import (
 
 	descriptordef "thingfabric.dev/go-fabric/cluster/spec/descriptor"
 	onoffdef "thingfabric.dev/go-fabric/cluster/spec/onoff"
-	"thingfabric.dev/go-fabric/controller/client"
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/device"
 	"thingfabric.dev/go-fabric/fabrictest"
@@ -79,7 +78,7 @@ func TestActionPlugs(t *testing.T) {
 				t.Fatal("OnOff reads true before the call")
 			}
 
-			if _, err := fabrictest.Invoke(e.ctx, e.pair, client.CommandAt(ep, onoffdef.ClusterID, onoffdef.CmdOn), nil); err != nil {
+			if _, err := fabrictest.Invoke(e.ctx, e.pair, ep, onoffdef.OnRequest{}); err != nil {
 				t.Fatal(err)
 			}
 			if call := e.waitCall(c.entity, c.service); call.Domain != c.domain || len(call.Data) != 0 {
@@ -89,7 +88,7 @@ func TestActionPlugs(t *testing.T) {
 
 			// Toggle from off activates as On does.
 			mark := len(e.ha.Calls())
-			if _, err := fabrictest.Invoke(e.ctx, e.pair, client.CommandAt(ep, onoffdef.ClusterID, onoffdef.CmdToggle), nil); err != nil {
+			if _, err := fabrictest.Invoke(e.ctx, e.pair, ep, onoffdef.ToggleRequest{}); err != nil {
 				t.Fatal(err)
 			}
 			if call := e.nextCall(mark, c.entity); call.Service != c.service {
@@ -100,7 +99,7 @@ func TestActionPlugs(t *testing.T) {
 			// Off is discarded: success, no call, counted.
 			before := e.br.Status().Discards
 			mark = len(e.ha.Calls())
-			if _, err := fabrictest.Invoke(e.ctx, e.pair, client.CommandAt(ep, onoffdef.ClusterID, onoffdef.CmdOff), nil); err != nil {
+			if _, err := fabrictest.Invoke(e.ctx, e.pair, ep, onoffdef.OffRequest{}); err != nil {
 				t.Fatal(err)
 			}
 			e.noCall(mark, c.entity)

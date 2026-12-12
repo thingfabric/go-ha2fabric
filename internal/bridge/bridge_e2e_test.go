@@ -88,7 +88,7 @@ func newEnv(t *testing.T, rule expose.Rule, edit ...func(*setup)) *env {
 	opts := s.Options
 	// A camera's offer is a large message, which the controller sends over
 	// TCP only (go-fabric cluster/camera/requestor_parity_matterjs_test.go:
-	// 473-490 at v0.37.0): the site runs on loopback sockets and the node
+	// 472-489 at v0.38.0): the site runs on loopback sockets and the node
 	// accepts TCP, as the daemon's config.Config.Node does with the camera on.
 	site := fabrictest.NewSite(t, fabrictest.Options{Clock: clock.System{}, Logger: logger(), Loopback: s.camera})
 	// The daemon's own node configuration on the site (go-fabric
@@ -101,7 +101,7 @@ func newEnv(t *testing.T, rule expose.Rule, edit ...func(*setup)) *env {
 	var dev *fabrictest.Device
 	if s.camera {
 		// fabrictest's AddNode clears the program's TCP roles
-		// (go-fabric fabrictest/device.go:350-355 at v0.37.0); a topology's
+		// (go-fabric fabrictest/device.go:350-355 at v0.38.0); a topology's
 		// Configure runs after the site's defaults (:333-335), so the camera env
 		// takes the daemon's identity and its TCP role through it.
 		dev = site.AddDevice(fabrictest.Topology{Configure: func(cfg *node.Config) {
@@ -245,7 +245,7 @@ func TestEndToEnd(t *testing.T) {
 
 	// A state_changed reaches the controller's subscription.
 	reports := make(chan *client.Report, 16)
-	sub, err := fabrictest.Subscribe(e.ctx, e.pair, client.SubscribePaths{
+	sub, err := fabrictest.Subscribe(e.ctx, e.pair, client.SubscribeRequest{
 		Attributes: []client.AttributePath{
 			client.AttributeAt(temp, temperaturedef.ClusterID, temperaturedef.AttrMeasuredValue),
 			client.AttributeAt(light, bridgedbidef.ClusterID, bridgedbidef.AttrReachable),
@@ -264,14 +264,14 @@ func TestEndToEnd(t *testing.T) {
 	})
 
 	// A controller's Off and On become light.turn_off and light.turn_on.
-	if _, err := fabrictest.Invoke(e.ctx, e.pair, client.CommandAt(light, onoffdef.ClusterID, onoffdef.CmdOff), nil); err != nil {
+	if _, err := fabrictest.Invoke(e.ctx, e.pair, light, onoffdef.OffRequest{}); err != nil {
 		t.Fatal(err)
 	}
 	call, err := e.ha.WaitCall(e.ctx, func(c ha.ServiceCall) bool { return c.EntityID == "light.kitchen" && c.Service == "turn_off" })
 	if err != nil || call.Domain != "light" {
 		t.Fatalf("turn_off %+v %v", call, err)
 	}
-	if _, err := fabrictest.Invoke(e.ctx, e.pair, client.CommandAt(light, onoffdef.ClusterID, onoffdef.CmdOn), nil); err != nil {
+	if _, err := fabrictest.Invoke(e.ctx, e.pair, light, onoffdef.OnRequest{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.ha.WaitCall(e.ctx, func(c ha.ServiceCall) bool { return c.EntityID == "light.kitchen" && c.Service == "turn_on" }); err != nil {

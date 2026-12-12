@@ -7,7 +7,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -35,7 +37,7 @@ import (
 // (fabricui.NodeSwitch, go-fabric-ui v0.7.1). The run is the go-fabric
 // node and its bridge on the one Home Assistant connection; an erase
 // ends it and starts a new one (a Go node is single-use, go-fabric
-// node/node.go:42-46 at v0.37.0), so the web UI's handler, which keeps
+// node/node.go:44-48 at v0.38.0), so the web UI's handler, which keeps
 // the values it was given, follows the new node through the switch.
 type served struct {
 	base   context.Context
@@ -48,6 +50,9 @@ type served struct {
 	events *fabricui.Events
 	prov   *exposure.Provider
 	sw     *fabricui.NodeSwitch
+	// store is the node's store file (ncfg's node.StorePath), whose
+	// hot-backup snapshot an erase deletes.
+	store string
 
 	// op serialises erase and close; closed is set by close, unstopped
 	// when a stop of close failed, so a second close retries it
@@ -120,6 +125,9 @@ func eraseGrace() time.Duration { return stopBudget * 4 / 5 }
 // store, which the provider writes.
 func serve(base, first context.Context, client *ha.Client, fan *ha.Fanout, ncfg node.Config, in func() plan.Input, sel *selection.Store, log *slog.Logger) (*served, error) {
 	s := &served{base: base, client: client, fan: fan, ncfg: ncfg, in: in, sel: sel, log: log, events: fabricui.NewEvents()}
+	if sp, ok := ncfg.Store.(node.StorePath); ok {
+		s.store = sp.Path
+	}
 	s.prov = exposure.New(s, exposure.Options{Input: in, Selection: sel, Logger: log})
 	if err := s.start(base, first); err != nil {
 		return nil, err
@@ -239,7 +247,7 @@ func (s *served) install(r nodeRun) {
 	s.unsyncedAt, s.waited = r.unsyncedAt, r.waited
 	s.live.Store(true)
 	// Set only after the new node started, never on a failed one
-	// (go-fabric-ui fabricui/nodeswitch.go:70-74 at v0.21.0).
+	// (go-fabric-ui fabricui/nodeswitch.go:71-75 at v0.22.0).
 	if s.sw == nil {
 		s.sw = fabricui.NewNodeSwitch(r.n)
 	} else {
@@ -358,7 +366,7 @@ func (s *served) Warnings(ctx context.Context) []fabricui.Warning {
 // configuration on the erased store. Without a run — a come-back that
 // failed — it only starts, after resetting a node an earlier reset did
 // not stop (stale). A reset that fails may leave the node running
-// (go-fabric node/factory_reset.go:49-53 at v0.37.0: "the node is not
+// (go-fabric node/factory_reset.go:49-53 at v0.38.0: "the node is not
 // stopped and keeps its store"): it is stopped before the come-back, and
 // kept as stale when that fails too. A come-back that fails leaves s
 // without a run and the switch on the stopped node; the daemon keeps
@@ -450,6 +458,15 @@ func (s *served) erase(context.Context) error { //nolint:contextcheck // detache
 		s.mu.Lock()
 		s.stale = stale
 		s.mu.Unlock()
+		if rerr == nil && s.store != "" {
+			// The hot backup's snapshot is a copy of the keys outside
+			// FactoryReset's erase (go-fabric docs/guides/persistence.md,
+			// "Hot backup of a running node", at v0.38.0: the host deletes
+			// it).
+			if err := os.Remove(nodes.SnapshotName(s.store)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				rerr = fmt.Errorf("the store's backup snapshot: %w", err)
+			}
+		}
 		attrs := []any{slog.Int("fabrics_removed", removed), slog.Duration("elapsed", time.Since(began))}
 		if rerr != nil {
 			s.log.Warn("ha2fabric.node_erased", append(attrs, slog.String("error", rerr.Error()))...)
@@ -534,7 +551,7 @@ func logMDNSInterfaces(n *node.Node, names []string, logger *slog.Logger) {
 // the administrator's pairing page (decision 16 of the 2026-11-23 review).
 // The log is also the ring behind go-fabric-ui's Operations port, which
 // states that nothing it returns carries a passcode (fabricui/
-// operations.go:25-26 at v0.21.0): the codes reach it only before the
+// operations.go:25-26 at v0.22.0): the codes reach it only before the
 // first pairing.
 func logPairing(n *node.Node, fabrics int, logger *slog.Logger) {
 	if fabrics != 0 {
@@ -672,7 +689,7 @@ func newFleet(base, first context.Context, cfg *config.Config, client *ha.Client
 }
 
 // nodeLabel is a registry label as the node's NodeLabel: at most 32 bytes
-// (go-fabric cluster/core/basic_information.go:603 at v0.37.0, as config's
+// (go-fabric cluster/core/basic_information.go:603 at v0.38.0, as config's
 // LABEL), cut
 // at a character boundary.
 func nodeLabel(label string) string {
@@ -726,7 +743,7 @@ func (f *fleet) entry(m *member) fabricui.NodeEntry {
 	if s := m.s; s != nil {
 		// The switch, the provider and the events are the owner's, the
 		// same values across an erase, so the node keeps its handler
-		// (go-fabric-ui fabricui/registry.go:172-199 at v0.21.0). Without
+		// (go-fabric-ui fabricui/registry.go:172-199 at v0.22.0). Without
 		// a run Source is nil: listed not enabled, its routes answer as
 		// without a node.
 		if s.running() {
@@ -800,7 +817,7 @@ func (f *fleet) find(key string) *member {
 
 // Rename implements [fabricui.NodeRegistry]: the label in the registry
 // and the selector, then the running node's own NodeLabel
-// (Node.SetNodeLabel, go-fabric node/node_label.go:39 at v0.37.0: a host
+// (Node.SetNodeLabel, go-fabric node/node_label.go:39 at v0.38.0: a host
 // write, persisted, reported to the controllers' subscriptions), cut as
 // at start (nodeLabel). The node's error is logged and leaves the
 // registry's rename standing; a node without a run takes the label from
@@ -906,7 +923,7 @@ func (f *fleet) Erase(ctx context.Context, key string) error {
 
 // Warnings are every registry node's findings, each message under its
 // key: a registry node's handler reports the default's Warnings
-// (go-fabric-ui fabricui/handler.go:650-661 at v0.21.0), so every status page
+// (go-fabric-ui fabricui/handler.go:650-661 at v0.22.0), so every status page
 // shows them.
 func (f *fleet) Warnings(ctx context.Context) []fabricui.Warning {
 	f.mu.RLock()

@@ -109,7 +109,7 @@ today's state until it lands.
   where "The mapping" above already places it.
 - **go-hamapping's own vocabulary.** The `go-*2mqtt` daemons are not planned
   as consumers. go-hamqtt's vocabulary was chosen so that one table serves
-  them too (go-hamapping `CONCEPT.md:19-22, 26-29` at v0.13.1); without them it is a
+  them too (go-hamapping `CONCEPT.md:19-22, 26-29` at v0.14.0); without them it is a
   detour: a WebSocket entity renamed into MQTT terms (`adapt.go:11-15`) and
   a command rendered as an MQTT payload that `command.go` parses back. The
   table gets a vocabulary of its own with structured commands.

@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	onoffdef "thingfabric.dev/go-fabric/cluster/spec/onoff"
-	"thingfabric.dev/go-fabric/controller/client"
 	"thingfabric.dev/go-fabric/fabrictest"
 
 	"thingfabric.dev/go-ha2fabric/internal/expose"
@@ -54,7 +53,7 @@ func TestResync(t *testing.T) {
 	// A failed call_service is counted, and the entity's state goes back
 	// onto its device.
 	e.ha.Fail = func(sc ha.ServiceCall) *ha.Error { return &ha.Error{Code: "home_assistant_error", Message: "boom"} }
-	if _, err := fabrictest.Invoke(e.ctx, e.pair, client.CommandAt(light, onoffdef.ClusterID, onoffdef.CmdOff), nil); err != nil {
+	if _, err := fabrictest.Invoke(e.ctx, e.pair, light, onoffdef.OffRequest{}); err != nil {
 		t.Fatal(err)
 	}
 	e.eventually("the failure is counted", func() bool { return e.br.Status().CommandErrs == 1 })

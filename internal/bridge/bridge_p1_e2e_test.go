@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	onoffdef "thingfabric.dev/go-fabric/cluster/spec/onoff"
-	"thingfabric.dev/go-fabric/controller/client"
 	"thingfabric.dev/go-fabric/device"
 	"thingfabric.dev/go-fabric/fabrictest"
 	"thingfabric.dev/go-fabric/node"
@@ -195,11 +194,11 @@ func TestQueuedCommandOfUnexposedEntity(t *testing.T) {
 	e.commission()
 	light, coffee := e.mustEndpoint("light.kitchen"), e.mustEndpoint("switch.coffee")
 	mark := len(e.ha.Calls())
-	if _, err := fabrictest.Invoke(e.ctx, e.pair, client.CommandAt(light, onoffdef.ClusterID, onoffdef.CmdOff), nil); err != nil {
+	if _, err := fabrictest.Invoke(e.ctx, e.pair, light, onoffdef.OffRequest{}); err != nil {
 		t.Fatal(err)
 	}
 	<-g.held // the light's call is running
-	if _, err := fabrictest.Invoke(e.ctx, e.pair, client.CommandAt(coffee, onoffdef.ClusterID, onoffdef.CmdOn), nil); err != nil {
+	if _, err := fabrictest.Invoke(e.ctx, e.pair, coffee, onoffdef.OnRequest{}); err != nil {
 		t.Fatal(err)
 	}
 	e.ha.SetExposed("switch.coffee", false)

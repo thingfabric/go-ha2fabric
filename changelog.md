@@ -6,6 +6,48 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Hot add-on backups** (#104): a Home Assistant backup no longer stops
+  the add-on, so a nightly backup costs the controllers no session and no
+  subscription. The add-on is backed up `hot`: its pre-backup hook
+  (`ha2fabric --backup snapshot`) asks the running daemon over the Unix
+  socket `BACKUP_SOCKET` for a consistent snapshot of every store
+  (go-fabric's `Node.SnapshotStore`, `<store>.snapshot`), the backup
+  leaves the live stores out (`backup_exclude`), and the post-backup hook
+  (`--backup remove`) deletes the snapshots. A start adopts a snapshot
+  whose store is missing — the state a restore leaves — and removes one
+  beside its live store; `SNAPSHOT_ON_STOP` copies the stores at the
+  stop, since the Supervisor runs no hook for a stopped add-on; an erase
+  and a node's deletion take the node's snapshot with its store
+  (`docs/operations.md`, Hot backup).
+
+### Changed
+
+- **Wire:** go-fabric `v0.37.0` → `v0.38.0` (review wave C). Among its
+  changes a controller can see: an InvokeRequest whose command path lacks
+  its cluster or its command is answered InvalidAction instead of FAILURE.
+- go-hamapping `v0.13.1` → `v0.14.0`: the library's rows on go-fabric's
+  typed nullable patches.
+- **Web UI:** go-fabric-ui `v0.21.0` → `v0.22.0`: the surface report's
+  level origin, decision reasons and element changes are structured objects in
+  `GET /node/surface`, `GET /nodes/{node}/surface`, the endpoint
+  decisions and the status's `surface`, and the pages render them from
+  their codes. A script that read those fields as text reads
+  `level_origin.kind`, `reason.code` and the `before`/`after` objects.
+- The camera host takes and passes WebRTC end reasons as go-fabric's
+  `WebRTCEndReasonEnum` (#103) and reaches the camera's
+  WebRtcTransportProvider through its typed server's `Host` instead of
+  asserting the kit server's type (go-fabric finding #45). No behaviour
+  change.
+- The end-to-end tests invoke a command with the endpoint and the
+  request that names it; `client.CommandAt` is gone (#106).
+- The camera host refuses `SolicitOffer` with go-fabric's
+  `contract.StatusInvalidInState` instead of a constant of its own, and the
+  end-to-end tests subscribe with `client.SubscribeRequest` (go-fabric
+  review wave C, charge 6: one IM status type, `client.SubscribePaths`
+  removed). No behaviour change.
+
 ## [0.12.0] - 2026-12-11
 
 A fix release for #99: every node starts only after its bridge has applied

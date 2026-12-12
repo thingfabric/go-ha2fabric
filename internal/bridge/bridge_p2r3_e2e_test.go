@@ -10,9 +10,8 @@ import (
 
 	hamapping "sukramj.dev/go-hamapping"
 	"sukramj.dev/go-hamqtt/model"
+	"thingfabric.dev/go-fabric/cluster/spec"
 	onoffdef "thingfabric.dev/go-fabric/cluster/spec/onoff"
-	"thingfabric.dev/go-fabric/controller/client"
-	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/fabrictest"
 
 	"thingfabric.dev/go-ha2fabric/internal/adapt"
@@ -105,11 +104,11 @@ func TestDroppedCommandAttributeBack(t *testing.T) {
 	if e.onOff(ep) {
 		t.Fatal("switch.coffee reads on before the commands")
 	}
-	invoke := func(cmd datatype.CommandID) error {
-		_, err := fabrictest.Invoke(e.ctx, e.pair, client.CommandAt(ep, onoffdef.ClusterID, cmd), nil)
+	invoke := func(req spec.RequestPayload) error {
+		_, err := fabrictest.Invoke(e.ctx, e.pair, ep, req)
 		return err
 	}
-	if err := invoke(onoffdef.CmdOn); err != nil {
+	if err := invoke(onoffdef.OnRequest{}); err != nil {
 		t.Fatal(err)
 	}
 	<-h.held // the command loop waits on the first call
@@ -119,8 +118,8 @@ func TestDroppedCommandAttributeBack(t *testing.T) {
 	bridge.FillCommands(e.br, model.Command{Entity: gone, Method: hamapping.MethodTurnOn})
 	// Off, then On (an On on an on plug is no command): both dropped.
 	errs := e.br.Status().CommandErrs
-	for _, cmd := range []datatype.CommandID{onoffdef.CmdOff, onoffdef.CmdOn} {
-		if err := invoke(cmd); err != nil {
+	for _, req := range []spec.RequestPayload{onoffdef.OffRequest{}, onoffdef.OnRequest{}} {
+		if err := invoke(req); err != nil {
 			t.Fatal(err)
 		}
 	}

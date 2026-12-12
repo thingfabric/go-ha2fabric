@@ -136,7 +136,7 @@ func TestOutageReplaysNoPress(t *testing.T) {
 	// attribute report.
 	press := client.EventAt(remote, switchdef.ClusterID, switchdef.EventInitialPress)
 	press.IsUrgent = true
-	sub, err := fabrictest.Subscribe(e.ctx, e.pair, client.SubscribePaths{
+	sub, err := fabrictest.Subscribe(e.ctx, e.pair, client.SubscribeRequest{
 		Events: []client.EventPath{press},
 		Updated: func(r *client.Report) error {
 			for _, ev := range r.Events {
@@ -188,7 +188,7 @@ func TestRestoreDuringOutageKeepsUnreachable(t *testing.T) {
 	e.ha.Down()
 	e.eventually("the cover is unreachable while Home Assistant is gone", func() bool { return !e.reachable(ep) })
 	errs := e.br.Status().CommandErrs
-	e.coverInvoke(ep, wcdef.CmdStopMotion, nil)
+	e.coverInvoke(ep, wcdef.StopMotionRequest{})
 	e.eventually("the command failed", func() bool { return e.br.Status().CommandErrs > errs })
 	// The command loop queues the restore right after it counts the
 	// failure; a read on the worker after a pause runs behind it.
@@ -222,7 +222,7 @@ func TestQuickReconnectReplaysNoPress(t *testing.T) {
 	presses := make(chan struct{}, 16)
 	press := client.EventAt(remote, switchdef.ClusterID, switchdef.EventInitialPress)
 	press.IsUrgent = true
-	sub, err := fabrictest.Subscribe(e.ctx, e.pair, client.SubscribePaths{
+	sub, err := fabrictest.Subscribe(e.ctx, e.pair, client.SubscribeRequest{
 		Events: []client.EventPath{press},
 		Updated: func(r *client.Report) error {
 			for _, ev := range r.Events {

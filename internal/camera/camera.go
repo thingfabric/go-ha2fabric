@@ -12,15 +12,15 @@
 // carries the controller's offer and candidates to camera/webrtc/offer and
 // camera/webrtc/candidate, and Home Assistant's answer and candidates back
 // to the controller's WebRtcTransportRequestor through the kit's
-// *camera.Provider signals (go-fabric docs/guides/camera.md:114-135 at
-// v0.37.0). It never touches the media: the video, audio and snapshot
+// *camera.Provider signals (go-fabric docs/guides/camera.md:114-136 at
+// v0.38.0). It never touches the media: the video, audio and snapshot
 // streams it allocates are one nominal stream each, and a snapshot is
 // Home Assistant's camera proxy still.
 //
 // It is the one package that imports go-fabric's cluster/camera: the
 // signals are methods of *camera.Provider, and camera.ErrPayloadTooLarge
-// is the one error a signal over UDP returns (docs/guides/camera.md:158-165
-// at v0.37.0).
+// is the one error a signal over UDP returns (docs/guides/camera.md:159-166
+// at v0.38.0).
 package camera
 
 import (
@@ -48,29 +48,26 @@ import (
 )
 
 // End reasons, WebRTCEndReasonEnum (connectedhomeip
-// data_model/1.7/globals/Enums.xml:225-265 at 1dc3b69ed5e; go-fabric
-// carries the field as a uint8 and checks only the highest value,
-// cluster/camera/provider.go:822-837 at v0.37.0).
+// data_model/1.7/globals/Enums.xml:225-265 at 1dc3b69ed5e), the
+// generated wpdef.WebRTCEndReasonEnum the ports take; go-fabric checks a
+// controller's reason only against the highest value
+// (cluster/camera/provider.go:821-836 at v0.38.0).
 const (
 	// ReasonICEFailed (0, "No media connection could be established to
 	// the other party", Enums.xml:226) ends a session Home Assistant
 	// reported an error for, or whose signal did not reach the
 	// controller.
-	ReasonICEFailed uint8 = 0
+	ReasonICEFailed = wpdef.WebRTCEndReasonIceFailed
 	// ReasonUnknown (12, "Unknown or unspecified reason", Enums.xml:262)
 	// ends the sessions of a camera that went away: the entity left the
 	// bridge, or the connection to Home Assistant dropped. The enum has
 	// no value closer to it.
-	ReasonUnknown uint8 = 12
+	ReasonUnknown = wpdef.WebRTCEndReasonUnknownReason
 )
 
 // NominalStreamID is the id of the host's one video, audio and snapshot
 // stream.
 const NominalStreamID uint16 = 1
-
-// statusInvalidInState is the IM status INVALID_IN_STATE (0xCB, Matter
-// Core §8.10.1; go-fabric im/status.go:82 at v0.37.0).
-const statusInvalidInState uint8 = 0xCB
 
 // Errors of the host.
 var (
@@ -100,8 +97,8 @@ var (
 // MaxPendingCandidates bounds the controller's ICE candidates a session
 // queues until Home Assistant names its session (HR-P0-bound-28). Neither
 // the command (ProvideICECandidates' list is "min 1" only, go-fabric
-// cluster/spec/webrtctransportprovider/definition_gen.go:722 at v0.37.0)
-// nor the kit (cluster/camera/provider.go:789-807 at v0.37.0) bounds them. An ICE
+// cluster/spec/webrtctransportprovider/definition_gen.go:744 at v0.38.0)
+// nor the kit (cluster/camera/provider.go:788-806 at v0.38.0) bounds them. An ICE
 // agent gathers one host candidate per local address and one server
 // reflexive or relayed candidate per STUN or TURN server and address —
 // with bundling a few dozen at most — so 64 holds any real gathering
@@ -129,18 +126,18 @@ const MaxSessionCandidates = 256
 // is refused with CONSTRAINT_ERROR (decision 78). The bound is the
 // host's own, not the specification's: ICECandidateStruct bounds the
 // line not at all and SdpMid only below ("min 1", go-fabric
-// cluster/spec/webrtctransportprovider/definition_gen.go:257-258, 283 at
-// v0.37.0); CONSTRAINT_ERROR is the status of a field out of a server's
+// cluster/spec/webrtctransportprovider/definition_gen.go:264-265, 290 at
+// v0.38.0); CONSTRAINT_ERROR is the status of a field out of a server's
 // range, as chip answers one.
 const MaxCandidateBytes = 1024
 
 // MaxSessions bounds a camera's WebRTC sessions. Each is a session of
 // Home Assistant's WebRTC provider (a go2rtc consumer, a peer connection)
 // and a relay here. The bound is go-fabric's kit's
-// (ProviderConfig.MaxSessions, cluster/camera/provider.go:57-78 at
-// v0.37.0): go-hamapping's camera row passes it, with
+// (ProviderConfig.MaxSessions, cluster/camera/provider.go:56-77 at
+// v0.38.0): go-hamapping's camera row passes it, with
 // MaxSessionsPerFabric, from a host that implements its
-// WebRTCSessionBounds (go-hamapping ports.go:57-118 at v0.13.1), as this
+// WebRTCSessionBounds (go-hamapping ports.go:57-118 at v0.14.0), as this
 // one does ([Host.WebRTCSessionBounds]). A controller ecosystem opens one
 // live view per viewer, and eight viewers of one camera is beyond any
 // household.
@@ -150,35 +147,35 @@ const MaxSessions = 8
 // ecosystem cannot take every session of the camera. The kit holds it
 // beside MaxSessions and evicts at both with what
 // [Host.WebRTCSessionEviction] hands it (go-fabric
-// cluster/camera/provider.go:79-130 at v0.37.0); eviction is on only with
+// cluster/camera/provider.go:78-129 at v0.38.0); eviction is on only with
 // EvictIdle above zero beside a bound (cluster/camera/provider_cap.go:56-58
-// at v0.37.0). At a bound a new offer takes, only at MaxSessions and with
+// at v0.38.0). At a bound a new offer takes, only at MaxSessions and with
 // EvictAcrossFabrics, the longest-idle session of a fabric over its share
 // for a fabric under its share, else the offering fabric's own
 // longest-idle session; only one idle for EvictIdle; otherwise the kit
 // refuses the offer before the port is asked (provider_cap.go:100-144,
-// provider.go:718-728 at v0.37.0). A fabric's share is
+// provider.go:717-727 at v0.38.0). A fabric's share is
 // max(1, MaxSessions / n), at most MaxSessionsPerFabric, where n is the
 // fabrics holding a session plus the offering one when it holds none
-// (provider_cap.go:183-193 at v0.37.0): with 8 and 4 two fabrics never
+// (provider_cap.go:183-193 at v0.38.0): with 8 and 4 two fabrics never
 // cross, and a third brings the table to 3, 3 and 2
-// (docs/guides/camera.md:486-488 at v0.37.0). Fabrics cross by decision
+// (docs/guides/camera.md:487-489 at v0.38.0). Fabrics cross by decision
 // 80, which supersedes decision 72's eviction within the offering fabric.
 //
 // The evicted session leaves CurrentSessions, the kit ends it through
 // [Host.EndSession] with OutOfResources, which unsubscribes Home
 // Assistant's session, and then sends its controller End with
-// OutOfResources (provider_cap.go:249-264 at v0.37.0; the End's send as
+// OutOfResources (provider_cap.go:249-264 at v0.38.0; the End's send as
 // the comment at :238-248 states it). Idle is signalling-idle: the commit,
 // an accepted re-offer, ProvideAnswer, an accepted ProvideICECandidates
 // and the camera's Offer, Answer and IceCandidates are activity
-// (provider.go:79-109, provider_peer.go:192-194 at v0.37.0); a view
+// (provider.go:78-108, provider_peer.go:192-194 at v0.38.0); a view
 // someone watches signals nothing, so a session beyond a share may be a
 // watched view (provider.go:118-121 at v0.36.0). A SolicitOffer is
 // admitted, and so evicts, before the port is asked (provider.go:607-622,
 // the port's refusal :622-626 at v0.36.0); this host serves none
 // ([Host.SolicitOffer]), so a solicit at a bound costs a view, and a
-// spent claim holds for EvictIdle (provider_cap.go:150-177 at v0.37.0).
+// spent claim holds for EvictIdle (provider_cap.go:150-177 at v0.38.0).
 // An ecosystem sending SolicitOffer has not been observed.
 const MaxSessionsPerFabric = MaxSessions / 2
 
@@ -227,11 +224,11 @@ func (u client) Image(ctx context.Context, entityID string, width, height int) (
 }
 
 // Signaller is the controller side of a session: *camera.Provider's
-// signals (cluster/camera/provider_peer.go:99-184 at v0.37.0).
+// signals (cluster/camera/provider_peer.go:99-184 at v0.38.0).
 type Signaller interface {
 	Answer(ctx context.Context, sessionID uint16, sdp string) error
 	IceCandidates(ctx context.Context, sessionID uint16, candidates []wpdef.ICECandidateStruct) error
-	End(ctx context.Context, sessionID uint16, reason uint8) error
+	End(ctx context.Context, sessionID uint16, reason wpdef.WebRTCEndReasonEnum) error
 }
 
 var _ Signaller = (*gfcamera.Provider)(nil)
@@ -242,7 +239,7 @@ type Options struct {
 	Logger *slog.Logger
 	// Retries and RetryInterval bound the wait for a session the kit has
 	// not stored yet — it stores the session after ProvideOffer returned
-	// (cluster/camera/provider.go:728-735 at v0.37.0), and Home Assistant
+	// (cluster/camera/provider.go:727-734 at v0.38.0), and Home Assistant
 	// may answer before — and for the signaller before [Host.Attach].
 	// 0 is 10 and 50 ms.
 	Retries       int
@@ -314,7 +311,7 @@ var dryHost = New("", nil, Options{})
 // DryPorts is go-hamapping's Options.Ports for a plan without a node
 // (--dump-plan, the web UI's previews): a camera entity gets a host that
 // serves nothing, every other entity none. go-hamapping decides a camera
-// row on the ports' interfaces (go-hamapping plan.go:176-188 at v0.13.1),
+// row on the ports' interfaces (go-hamapping plan.go:176-188 at v0.14.0),
 // so the stand-in is a real *Host; the bridge's live hosts take its place
 // when it builds.
 func DryPorts(e model.Entity) any {
@@ -384,11 +381,16 @@ var ErrNoProvider = errors.New("camera: the device has no WebRtcTransportProvide
 
 // AttachDevice attaches the *camera.Provider of the device the plan built
 // on the host's ports — the server the node attaches its signalling route
-// to (go-fabric node/webrtc_provider_peers.go:31-52 at v0.37.0).
+// to (go-fabric node/webrtc_provider_peers.go:31-52 at v0.38.0) — through
+// the typed server's Host, which is nil over a server not of the kit.
 func (h *Host) AttachDevice(d *device.Device) error {
-	p, ok := d.Server(wpdef.ClusterID).(*gfcamera.Provider)
-	if !ok {
-		return fmt.Errorf("%w: %T", ErrNoProvider, d.Server(wpdef.ClusterID))
+	srv, err := device.ServerOf[wpdef.Server](d)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrNoProvider, err)
+	}
+	p := srv.Host()
+	if p == nil {
+		return fmt.Errorf("%w: %T", ErrNoProvider, srv.Underlying())
 	}
 	h.Attach(p)
 	return nil
@@ -458,9 +460,9 @@ func (h *Host) Close(ctx context.Context) {
 // SolicitOffer implements wpdef.ProviderPort: not served, since Home
 // Assistant's API takes the client's offer only. The error carries
 // INVALID_IN_STATE, which the kit's server passes through as the answer
-// (cluster/camera/chime.go:278-288 at v0.37.0, specserver.CarriesStatus).
+// (cluster/camera/chime.go:279-287 at v0.38.0, specserver.CarriesStatus).
 func (h *Host) SolicitOffer(context.Context, wpdef.OfferArgs) (wpdef.WebRTCSessionStruct, bool, error) {
-	return wpdef.WebRTCSessionStruct{}, false, contract.StatusError{Status: statusInvalidInState, Message: ErrSolicitOffer.Error()}
+	return wpdef.WebRTCSessionStruct{}, false, contract.StatusError{Status: contract.StatusInvalidInState, Message: ErrSolicitOffer.Error()}
 }
 
 // ProvideAnswer implements wpdef.ProviderPort: never expected.
@@ -476,8 +478,8 @@ func (h *Host) ProvideAnswer(context.Context, uint16, string) error { return Err
 // it asks this port.
 //
 // go-fabric runs one command of a camera's provider at a time
-// (cluster/camera/provider.go:246-252 and cluster/camera/state.go:13-26
-// at v0.37.0), so a slow Home Assistant holds the camera's other commands
+// (cluster/camera/provider.go:245-251 and cluster/camera/state.go:13-26
+// at v0.38.0), so a slow Home Assistant holds the camera's other commands
 // (EndSession, ProvideIceCandidates) until this offer returns (a replaced
 // session's unsubscribe, within SignalTimeout, and the offer's call,
 // within the request's deadline).
@@ -598,7 +600,7 @@ func (h *Host) ProvideIceCandidates(ctx context.Context, sessionID uint16, candi
 
 // EndSession implements wpdef.ProviderPort: Home Assistant's session is
 // closed by unsubscribing the offer.
-func (h *Host) EndSession(ctx context.Context, sessionID uint16, reason uint8) error {
+func (h *Host) EndSession(ctx context.Context, sessionID uint16, reason wpdef.WebRTCEndReasonEnum) error {
 	h.mu.Lock()
 	ss := h.sessions[sessionID]
 	delete(h.sessions, sessionID)
@@ -611,14 +613,14 @@ func (h *Host) EndSession(ctx context.Context, sessionID uint16, reason uint8) e
 }
 
 // WebRTCSessionBounds implements go-hamapping's WebRTCSessionBounds
-// (ports.go:57-77 at v0.13.1): the camera row declares MaxSessions and
+// (ports.go:57-77 at v0.14.0): the camera row declares MaxSessions and
 // MaxSessionsPerFabric as the kit's bounds.
 func (h *Host) WebRTCSessionBounds() (total, perFabric int) {
 	return MaxSessions, MaxSessionsPerFabric
 }
 
 // WebRTCSessionEviction implements go-hamapping's WebRTCSessionEviction
-// (ports.go:79-97 at v0.13.1): the kit evicts at the bounds after
+// (ports.go:79-97 at v0.14.0): the kit evicts at the bounds after
 // Options.EvictIdle, across fabrics (decision 80; [MaxSessionsPerFabric]).
 func (h *Host) WebRTCSessionEviction() (idle time.Duration, acrossFabrics bool) {
 	return h.opts.EvictIdle, true
@@ -710,7 +712,7 @@ func (h *Host) relay(ctx context.Context, ss *session) {
 // event handles one event; false ends the relay. The host signals the
 // controller only for an event it acts on, and the kit counts the
 // camera's signals as the session's activity (go-fabric
-// cluster/camera/provider_peer.go:192-194 at v0.37.0), so an event it
+// cluster/camera/provider_peer.go:192-194 at v0.38.0), so an event it
 // ignores or refuses does not keep the session from the eviction at the
 // bounds (HR-P2-bound-40).
 func (h *Host) event(ctx context.Context, ss *session, ev ha.WebRTCEvent) bool {
@@ -833,7 +835,7 @@ func (h *Host) signal(ctx context.Context, ss *session, command string, fn func(
 }
 
 // end drops the session and tells the controller.
-func (h *Host) end(ctx context.Context, ss *session, reason uint8) {
+func (h *Host) end(ctx context.Context, ss *session, reason wpdef.WebRTCEndReasonEnum) {
 	if !h.drop(ctx, ss) {
 		return
 	}
@@ -843,7 +845,7 @@ func (h *Host) end(ctx context.Context, ss *session, reason uint8) {
 // tell sends the controller End for the session of id, also when ctx has
 // ended, bounded by SignalTimeout; the kit takes the session out of
 // CurrentSessions whether or not the command arrives.
-func (h *Host) tell(ctx context.Context, id uint16, reason uint8) {
+func (h *Host) tell(ctx context.Context, id uint16, reason wpdef.WebRTCEndReasonEnum) {
 	h.mu.Lock()
 	s := h.sig
 	h.mu.Unlock()

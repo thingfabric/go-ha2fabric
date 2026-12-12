@@ -66,8 +66,8 @@ const maxSlug = maxKey - 8
 
 // reservedKeys are the node family's page names and the default node's
 // key, which a registry key may not be (go-fabric-ui
-// fabricui/handler.go:224-226 at v0.21.0, reservedNodeKeys, and
-// fabricui/options.go:95-96 at v0.21.0, DefaultNodeKey).
+// fabricui/handler.go:224-226 at v0.22.0, reservedNodeKeys, and
+// fabricui/options.go:97-98 at v0.22.0, DefaultNodeKey).
 var reservedKeys = []string{
 	"status", "pair", "fabrics", "selection", "endpoints", "endpoint", "surface", "diagnostics", "topology",
 	fabricui.DefaultNodeKey,
@@ -85,6 +85,15 @@ type Node struct {
 
 // StoreFile is the node's store file name: ha2fabric-<key>.db.
 func (n *Node) StoreFile() string { return "ha2fabric-" + n.Key + ".db" }
+
+// SnapshotSuffix is appended to a store's file name for its hot-backup
+// snapshot (cmd/ha2fabric's hot backup): ha2fabric.db.snapshot. The name
+// lies outside the backup's exclusion of the live store files (*.db and
+// SQLite's companions).
+const SnapshotSuffix = ".snapshot"
+
+// SnapshotName is the snapshot of the store file name or path store.
+func SnapshotName(store string) string { return store + SnapshotSuffix }
 
 // SelectionFile is the node's selection file name: selection-<key>.json.
 func (n *Node) SelectionFile() string { return "selection-" + n.Key + ".json" }
@@ -502,12 +511,13 @@ func (r *Registry) Remove(key string) error {
 }
 
 // RemoveFiles deletes the store of n — with SQLite's -journal, -wal and
-// -shm beside it — its selection, the selection's last-good copy (.bak,
+// -shm beside it, and its hot-backup snapshot (SnapshotName), a copy of
+// its keys outside go-fabric's erase — its selection, the selection's last-good copy (.bak,
 // selection.BackupSuffix) and any selection moved aside as corrupt. A
 // file that is not there is no error.
 func (r *Registry) RemoveFiles(n *Node) error {
 	store := r.Path(n.StoreFile())
-	paths := []string{store, store + "-journal", store + "-wal", store + "-shm", r.Path(n.SelectionFile()), r.Path(n.SelectionFile()) + ".bak"}
+	paths := []string{store, store + "-journal", store + "-wal", store + "-shm", SnapshotName(store), r.Path(n.SelectionFile()), r.Path(n.SelectionFile()) + ".bak"}
 	aside, _ := filepath.Glob(r.Path(n.SelectionFile()) + ".corrupt-*")
 	var errs []error
 	for _, p := range append(paths, aside...) {

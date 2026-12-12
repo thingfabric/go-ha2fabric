@@ -234,7 +234,7 @@ func Service(cmd model.Command, cur *ha.State) (ha.ServiceCall, error) {
 		// media_player/services.py:168-182 volume_set, volume_level 0 to 1
 		// (cv.small_float): the level 0 to 254 over LevelControl's range,
 		// level / 254 as go-fabric's UnitFromLevel (cluster/spec/
-		// levelcontrol/values.go:21,41-44 at v0.37.0), to two places.
+		// levelcontrol/values.go:21,41-44 at v0.38.0), to two places.
 		if f, ok := number(payload); ok {
 			level := min(max(math.Round(f), 0), float64(levelcontroldef.LevelMax))
 			v := math.Round(level/float64(levelcontroldef.LevelMax)*100) / 100
@@ -294,7 +294,7 @@ func waterHeaterMode(id, payload string, attrs map[string]any) (ha.ServiceCall, 
 
 // mediaKey is row media_player/video_player's SendKey with the CEC key
 // codes it lets through (go-fabric
-// cluster/spec/keypadinput/definition_gen.go:92-95 at v0.37.0): volume up
+// cluster/spec/keypadinput/definition_gen.go:99-102 at v0.38.0): volume up
 // and down (media_player/services.py:114-125 volume_up, volume_down), mute
 // as the opposite of the current is_volume_muted (:183-197 volume_mute)
 // and power as toggle (:108-113).
@@ -374,13 +374,13 @@ func light(id string, payload []byte) (ha.ServiceCall, error) {
 // loadMQTT is go-ha-catalog's MQTT extract, loaded once per process:
 // LoadMQTT returns a deep copy per call (go-ha-catalog hacatalog.go:296 at
 // v0.5.0), which every command would otherwise pay, as go-hamapping loads
-// its catalog tables once (value.go:108-112 at v0.13.1; go-ha-catalog
+// its catalog tables once (value.go:109-113 at v0.14.0; go-ha-catalog
 // CR-P1-api-155). The extract is only read.
 var loadMQTT = sync.OnceValues(hacatalog.LoadMQTT)
 
 // catalogPayload is the payload the row rendered for a catalog key: the
 // entity's Extra[key], else the catalog's default for the platform
-// (go-hamapping value.go extra/catalogDefault at v0.13.1).
+// (go-hamapping value.go extra/catalogDefault at v0.14.0).
 func catalogPayload(e model.Entity, key string) (string, bool) {
 	if v, ok := e.Desc().Extra[key].(string); ok {
 		return v, true
@@ -415,10 +415,11 @@ func integer(s string, lo, hi int) (int, bool) {
 }
 
 // kelvinMin and kelvinMax bound color_temp_kelvin to what go-hamapping
-// renders: 1e6 / ColorTemperatureMireds (go-hamapping rows_gen.go:2898 at
-// v0.13.1, "reciprocal" with scale 1e6) with the mireds 1 to 65279 (the
-// row's bounds on the same line, Matter's 0xFEFF; 0 is refused by
-// "reciprocal", value.go:360-363 at v0.13.1), so 15 (1e6/65279, rounded) to
+// renders: 1e6 / ColorTemperatureMireds (go-hamapping rows_gen.go:2980,
+// 3264, 3529 at v0.14.0, the extended-color, rgb and color-temperature
+// rows alike, "reciprocal" with scale 1e6) with the mireds 1 to 65279 (each
+// row's bounds on its line, Matter's 0xFEFF; 0 is refused by
+// "reciprocal", value.go:361-364 at v0.14.0), so 15 (1e6/65279, rounded) to
 // 1000000. Home Assistant takes any int from 0 (light/const.py:172,
 // cv.positive_int at helpers/config_validation.py:184, 2026.11.3); both
 // bounds fit an int32.
