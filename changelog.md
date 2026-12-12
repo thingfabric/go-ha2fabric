@@ -48,6 +48,13 @@ All notable changes to this project are documented here. The format follows
   review wave C, charge 6: one IM status type, `client.SubscribePaths`
   removed). No behaviour change.
 
+### Fixed
+
+- **Add-on:** stopping the add-on no longer logs `sh: invalid number '--'`
+  (#105). s6-overlay's signal forwarder passed `--` to busybox's `kill`,
+  which refuses it there; the stop itself worked. The image drops the `--`,
+  and its build fails if the forwarder changes shape.
+
 ## [0.12.0] - 2026-12-11
 
 A fix release for #99: every node starts only after its bridge has applied
