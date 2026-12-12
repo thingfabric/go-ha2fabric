@@ -66,8 +66,8 @@ const maxSlug = maxKey - 8
 
 // reservedKeys are the node family's page names and the default node's
 // key, which a registry key may not be (go-fabric-ui
-// fabricui/handler.go:224-226 at v0.21.0, reservedNodeKeys, and
-// fabricui/options.go:95-96 at v0.21.0, DefaultNodeKey).
+// fabricui/handler.go:224-226 at v0.22.0, reservedNodeKeys, and
+// fabricui/options.go:97-98 at v0.22.0, DefaultNodeKey).
 var reservedKeys = []string{
 	"status", "pair", "fabrics", "selection", "endpoints", "endpoint", "surface", "diagnostics", "topology",
 	fabricui.DefaultNodeKey,

@@ -24,15 +24,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
-- **Wire:** go-fabric `v0.37.0` → its v0.38.0 state (untagged; review
-  wave C). Among its changes a controller can see: an InvokeRequest whose
-  command path lacks its cluster or its command is answered InvalidAction
-  instead of FAILURE.
-- go-hamapping `v0.13.1` → its go-fabric v0.38.0 state (untagged,
-  `62a7f7a`): the library's rows on go-fabric's typed nullable patches.
-- **Web UI:** go-fabric-ui `v0.21.0` → its go-fabric v0.38.0 state
-  (untagged, `897eb08`): the surface report's level origin, decision
-  reasons and element changes are structured objects in
+- **Wire:** go-fabric `v0.37.0` → `v0.38.0` (review wave C). Among its
+  changes a controller can see: an InvokeRequest whose command path lacks
+  its cluster or its command is answered InvalidAction instead of FAILURE.
+- go-hamapping `v0.13.1` → `v0.14.0`: the library's rows on go-fabric's
+  typed nullable patches.
+- **Web UI:** go-fabric-ui `v0.21.0` → `v0.22.0`: the surface report's
+  level origin, decision reasons and element changes are structured objects in
   `GET /node/surface`, `GET /nodes/{node}/surface`, the endpoint
   decisions and the status's `surface`, and the pages render them from
   their codes. A script that read those fields as text reads
