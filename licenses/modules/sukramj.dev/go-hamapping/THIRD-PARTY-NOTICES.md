@@ -16,7 +16,7 @@ The Matter side: the device kit (`device`), `contract`, `eligibility`,
 packages the rows are typed by; in tests its in-process controller
 (`fabrictest`).
 
-- Source: <https://github.com/thingfabric/go-fabric>, module `thingfabric.dev/go-fabric`, pinned `v0.38.0`.
+- Source: <https://github.com/thingfabric/go-fabric>, module `thingfabric.dev/go-fabric`, pinned `v0.38.1`.
 - Copyright (C) 2026 SukramJ. Apache License 2.0; its own notices
   (matter.js, filippo.io/nistec, modernc.org/sqlite, …) travel in its
   `THIRD-PARTY-NOTICES.md` and `licenses/`.
@@ -27,7 +27,7 @@ packages the rows are typed by; in tests its in-process controller
 The Home Assistant vocabulary the table reads: `model.Device`,
 `model.Entity`, `model.State`, `model.Command`.
 
-- Source: <https://github.com/SukramJ/go-hamqtt>, module `sukramj.dev/go-hamqtt`, pinned `v0.42.0`.
+- Source: <https://github.com/SukramJ/go-hamqtt>, module `sukramj.dev/go-hamqtt`, pinned `v0.44.0`.
 - Copyright (c) 2026 SukramJ. MIT License.
 - Decision: concept v8 decision 0.4, brief H1 — the input is go-hamqtt's
   vocabulary.
@@ -38,7 +38,7 @@ Home Assistant's tables: platforms, device classes, units, feature flags,
 the MQTT schema with its defaults.
 
 - Source: <https://github.com/SukramJ/go-ha-catalog>, module
-  `sukramj.dev/go-ha-catalog`, pinned `v0.5.0` (snapshot 2026.11.3).
+  `sukramj.dev/go-ha-catalog`, pinned `v0.6.1` (snapshot 2026.12.2).
 - Copyright (c) 2026 SukramJ. MIT License.
 - Decision: brief H1 hard rule 2 — Home Assistant facts come from the
   catalog's tables.
@@ -61,7 +61,7 @@ that keeps `notes/` and `held/` out of the module the go command serves;
 no package of this module imports it.
 
 - Source: <https://go.googlesource.com/mod>, module `golang.org/x/mod`,
-  `v0.43.0`.
+  `v0.44.0`.
 - Copyright 2009 The Go Authors. BSD 3-Clause License.
 - Decision: owner decision 111 of the 2026-11-28 review — already in
   go-fabric's graph, now a direct requirement, test-only.

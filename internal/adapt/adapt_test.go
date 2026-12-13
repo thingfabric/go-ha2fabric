@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -15,6 +16,7 @@ import (
 
 	hamapping "sukramj.dev/go-hamapping"
 	"sukramj.dev/go-hamqtt/model"
+	wcdef "thingfabric.dev/go-fabric/cluster/spec/windowcovering"
 	"thingfabric.dev/go-fabric/contract"
 
 	"thingfabric.dev/go-ha2fabric/internal/adapt"
@@ -185,6 +187,59 @@ func TestEntityDescription(t *testing.T) {
 	sel := adapt.Entity(adapt.Input{EntityID: "number.n", Device: dev, State: state("number.n", "3", map[string]any{"options": []any{"b", "a"}, "min": 1.0, "max": 9.0, "step": 0.5})})
 	if sel.Desc().Options == nil || !slices.Equal(sel.Desc().Options.Codes, []string{"b", "a"}) || *sel.Desc().Min != 1 || *sel.Desc().Max != 9 || *sel.Desc().Step != 0.5 {
 		t.Fatalf("options/bounds %+v", sel.Desc())
+	}
+}
+
+// TestCoverTiltEnds: a cover's open_tilt_position, closed_tilt_positions,
+// tilt_start_angle and tilt_end_angle reach Description.Extra unchanged,
+// so go-hamapping folds the tilt onto Matter's axis by the cover's own ends
+// (go-hamapping changelog.md [0.15.0], "What a host must do"; the values of
+// its rows_cover_test.go TestCoverTiltFolds, "50/[0,100]", at v0.15.0):
+// open at 50 and closed at both ends, Home Assistant's 25 and 75 are half
+// closed and 50 open. Without them the default ends hold, 100 - position.
+func TestCoverTiltEnds(t *testing.T) {
+	ends := map[string]any{"open_tilt_position": 50.0, "closed_tilt_positions": []any{0.0, 100.0}, "tilt_start_angle": -90.0, "tilt_end_angle": 90.0}
+	attrs := map[string]any{"device_class": "blind", "supported_features": 128.0}
+	maps.Copy(attrs, ends)
+	ex := entity("cover.t", state("cover.t", "open", attrs)).Desc().Extra
+	for k, v := range ends {
+		if !reflect.DeepEqual(ex[k], v) {
+			t.Errorf("extra %s = %#v, want %#v", k, ex[k], v)
+		}
+	}
+	for _, c := range []struct {
+		name  string
+		attrs map[string]any
+		tilt  map[float64]uint16 // Home Assistant position -> CurrentPositionTiltPercent100ths
+	}{
+		{"own ends", map[string]any{"open_tilt_position": 50.0, "closed_tilt_positions": []any{0.0, 100.0}}, map[float64]uint16{25: 5000, 50: 0, 75: 5000, 100: 10000}},
+		{"default ends", nil, map[float64]uint16{25: 7500, 50: 5000, 100: 0}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			for pos, want := range c.tilt {
+				a := map[string]any{"device_class": "blind", "supported_features": 128.0, "current_tilt_position": pos}
+				maps.Copy(a, c.attrs)
+				st := state("cover.t", "open", a)
+				e := entity("cover.t", st)
+				p, verdicts := hamapping.Map(adapt.OwnDevice("cover.t", c.name), []model.Entity{e})
+				if len(verdicts) != 1 || verdicts[0].Row != "cover/window_covering" {
+					t.Fatalf("verdicts %+v", verdicts)
+				}
+				if _, err := p.Build(context.Background()); err != nil {
+					t.Fatalf("build: %v", err)
+				}
+				got := -1 // no tilt position patched
+				for _, patch := range p.Apply(context.Background(), e.Key(), adapt.State(st)) {
+					if wp, ok := patch.Value.(wcdef.Patch); ok && wp.CurrentPositionTiltPercent100ths != nil && !wp.CurrentPositionTiltPercent100ths.Null {
+						got = int(wp.CurrentPositionTiltPercent100ths.Value)
+					}
+				}
+				p.Close()
+				if got != int(want) {
+					t.Errorf("position %v: tilt %v, want %d", pos, got, want)
+				}
+			}
+		})
 	}
 }
 

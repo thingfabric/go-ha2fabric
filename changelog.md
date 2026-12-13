@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-13
+
+A minor release: every node starts once its bridge has applied Home
+Assistant's first list and stays pending until then (#101); hot add-on
+backups (#104); the add-on's hardening — the Supervisor's Unix socket,
+an AppArmor profile, the watchdog and a quiet stop (#105, #107, #72); a
+cover's own tilt ends; and the libraries go-fabric v0.38.2, go-fabric-ui
+v0.23.0, go-hamapping v0.15.0, go-hamqtt v0.44.0 and go-ha-catalog
+v0.6.1.
+
 ### Added
 
 - **Add-on:** its own AppArmor profile (`addon/apparmor.txt`, #72): s6-overlay,
@@ -72,8 +82,10 @@ All notable changes to this project are documented here. The format follows
   0.23.0) — `state`, `pending_reason` and `pending_since` in `GET
   /node/status` and `GET /nodes`, the problem code `node_pending`, the
   pages naming a pending node and offering no pairing codes for it.
-- **Wire:** go-fabric `v0.38.0` → `v0.38.1`: a SQLite transaction takes
-  the write lock at its begin (go-fabric#778).
+- **Wire:** go-fabric `v0.38.0` → `v0.38.2`: in v0.38.1 a SQLite
+  transaction takes the write lock at its begin (go-fabric#778); v0.38.2
+  fixes `controller.Pair` (go-fabric issue 778), which the daemon does not
+  link — only its tests' controller does.
 - **Add-on:** the daemon reaches the Supervisor over its Unix socket
   (`SUPERVISOR_SOCKET`) when the Supervisor mounts one (#107): the
   WebSocket proxy to Home Assistant, the camera proxy, `GET /info` and
@@ -88,6 +100,25 @@ All notable changes to this project are documented here. The format follows
   its cluster or its command is answered InvalidAction instead of FAILURE.
 - go-hamapping `v0.13.1` → `v0.14.0`: the library's rows on go-fabric's
   typed nullable patches.
+- go-hamapping `v0.14.0` → `v0.15.0`, go-hamqtt `v0.43.0` → `v0.44.0`,
+  go-ha-catalog `v0.6.0` → `v0.6.1` (go-ha-catalog's Home Assistant
+  snapshot 2026.12.2).
+- **Cover tilt:** a cover with its own tilt ends — the state attributes
+  `open_tilt_position`, `closed_tilt_positions`, `tilt_start_angle` and
+  `tilt_end_angle` — folds its tilt onto Matter's one axis by those ends,
+  per go-hamapping v0.15.0 (its `docs/by_design.md`, "A two-sided tilt
+  folds onto one axis"): the daemon passes the four attributes unchanged
+  into the entity's description, and go-hamapping checks them. A cover
+  open at 50 and closed at 0 and at 100 reports Home Assistant's tilt 25
+  and 75 as half closed (5000) and 50 as open (0). A cover without them
+  keeps the default ends: the tilt maps as before, 100 − position. A value
+  go-hamapping refuses (no integer, out of range) leaves the tilt position
+  unset and a tilt command refused (go-hamapping's
+  `TestCoverTiltRefusedEnds`).
+- **Cover tilt commands** (go-hamapping v0.15.0): a tilt-only cover with
+  OPEN_TILT and CLOSE_TILT answers a controller's UpOrOpen with
+  `open_cover_tilt` and DownOrClose with `close_cover_tilt`, where it
+  called `set_cover_tilt_position` with 100 and 0 before.
 - **Web UI:** go-fabric-ui `v0.21.0` → `v0.22.0`: the surface report's
   level origin, decision reasons and element changes are structured objects in
   `GET /node/surface`, `GET /nodes/{node}/surface`, the endpoint

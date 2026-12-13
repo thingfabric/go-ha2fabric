@@ -12,7 +12,7 @@
 // (internal/exposure).
 //
 // It follows go-fabric's cookbook "Embed in a daemon"
-// (docs/guides/embed-in-a-daemon.md at v0.38.1): one aggregator batch for
+// (docs/guides/embed-in-a-daemon.md at v0.38.2): one aggregator batch for
 // the whole exposed set at start and on every registry change (§4),
 // states to attributes through the plan's typed Sets (§5), reachability
 // from each entity's availability and from the Home Assistant connection
@@ -394,7 +394,7 @@ func (b *Bridge) Disconnected(error) {
 // state_changed to unavailable does: Apply sets the device's
 // reachability and forgets the entity's event baselines, so the first
 // state after the outage does not replay a press (go-hamapping
-// plan.go:697-704, events.go:84-89 at v0.14.0; HM-P2-consumer-104). A
+// plan.go:697-704, events.go:84-89 at v0.15.0; HM-P2-consumer-104). A
 // rider on its primary's device sets no reachability; its clusters take
 // the unavailable state, so a riding measurement (a battery, a
 // temperature) reads null until the reconnect's sync, as after a
@@ -778,10 +778,10 @@ func (b *Bridge) syncConnected(ctx context.Context, since time.Time) error {
 	// endpoint serves at the call) answers nil and is judged after fn.
 	// Batch returns nil, fn's error as it is, node.ErrStopped, or a
 	// *node.BatchError (go-fabric node/aggregator.go:663-666,
-	// node/batch_error.go:57-83 at v0.38.1) whose Calls name each call
+	// node/batch_error.go:57-83 at v0.38.2) whose Calls name each call
 	// that failed after fn by its kind and own key, in call order, one
 	// entry per call and no call index (node/batch_error.go:60-64,
-	// :113-136 at v0.38.1); a call refused at the call returns its error there and is
+	// :113-136 at v0.38.2); a call refused at the call returns its error there and is
 	// not among them (:113-114). So the calls' errors are kept by index,
 	// the entries of Calls are joined in by kind and key
 	// (batchCallErrors), and what applied is read from the node's set after
@@ -803,7 +803,7 @@ func (b *Bridge) syncConnected(ctx context.Context, since time.Time) error {
 				// fn answers nil here and erases nothing for the key; it
 				// is its call's entry of Calls, applied, and "the Forget
 				// can be made again" (go-fabric node/reserve.go:778-782,
-				// :797-803 at v0.38.1). batchCallErrors puts the entry at
+				// :797-803 at v0.38.2). batchCallErrors puts the entry at
 				// this operation, so settle records the Forget again.
 				e = bt.Forget(op.Key)
 			case plan.Replace:
@@ -933,7 +933,7 @@ func (b *Bridge) syncConnected(ctx context.Context, since time.Time) error {
 // batchCallErrors joins each entry of err's *node.BatchError Calls into
 // errs at every operation of ops of the entry's kind and key. Calls
 // carries no call index (go-fabric node/batch_error.go:60-64, :113-136 at
-// v0.38.1), and that no two operations of a diff share kind and key is
+// v0.38.2), and that no two operations of a diff share kind and key is
 // not established, so an entry marks each such operation, never the n-th.
 // An entry no operation matches, and an err that is no *node.BatchError,
 // change nothing.
@@ -970,7 +970,7 @@ var batchKinds = map[node.BatchOp]plan.OpKind{
 // after a failed reassembly the set holds the batch's changes while the
 // node still serves the topology before; the next batch, an empty one
 // too, reassembles (go-fabric node/batch_error.go:71-82,
-// node/aggregator.go:686-696 at v0.38.1). So a healing sync with an empty
+// node/aggregator.go:686-696 at v0.38.2). So a healing sync with an empty
 // diff hands on what an earlier one owed. A batch that keeps returning an
 // error — an Add go-fabric refuses at every sync, an erasure skipped each
 // time — keeps the change owed and the notice up, also when its
@@ -1136,7 +1136,7 @@ var buildPlan = (*hamapping.Plan).Build
 // the topology before until the next batch reassembles (endpointsDone),
 // and a closed plan's device served meanwhile refuses a handled command
 // and answers a change line's success without handing it on
-// (go-hamapping plan.go:804-810 at v0.14.0).
+// (go-hamapping plan.go:804-810 at v0.15.0).
 func (b *Bridge) closePlans(next map[string]*group) {
 	used := map[*hamapping.Plan]bool{}
 	for _, g := range next {
@@ -1302,7 +1302,7 @@ func (b *Bridge) build(ctx context.Context, p *plan.Group) (*group, []hamapping.
 		// The command functions before Build, so no built device ever
 		// takes a controller's command without them: a handled command is
 		// refused and a change line's reaches no one while none is set
-		// (go-hamapping plan.go:748-763 at v0.14.0, HM-P0-pre-69).
+		// (go-hamapping plan.go:748-763 at v0.15.0, HM-P0-pre-69).
 		hp.OnChange(b.onCommand)
 		hp.OnDiscard(b.onDiscard)
 		g := &group{Group: p, plan: hp}
@@ -1339,7 +1339,7 @@ func (b *Bridge) build(ctx context.Context, p *plan.Group) (*group, []hamapping.
 		}
 		b.log.Warn("bridge.build_failed", slog.String("device", p.Device.Name.Default), slog.String("error", err.Error()))
 		// A plan builds once and a failed one serves nothing
-		// (go-hamapping plan.go:546-550 at v0.14.0): closed here, with
+		// (go-hamapping plan.go:546-550 at v0.15.0): closed here, with
 		// its command functions, and not kept on the group
 		// (HM-P2-consumer-105).
 		closePlan(hp)

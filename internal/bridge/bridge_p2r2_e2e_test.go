@@ -61,8 +61,11 @@ func (e *env) coverTiltNull(ep datatype.EndpointNumber) bool {
 // tilt are served — a venetian blind with every feature (255) and a
 // tilt-only one (240: OPEN_TILT, CLOSE_TILT, STOP_TILT, SET_TILT_POSITION;
 // cover/const.py:44-54 @2026.11.3) — and their commands reach Home
-// Assistant: the tilt-only cover's open and close move the tilt, and
-// without SET_TILT_POSITION they call open_cover_tilt and
+// Assistant: the tilt-only cover's open and close move the tilt — with
+// OPEN_TILT and CLOSE_TILT through open_cover_tilt and close_cover_tilt
+// since go-hamapping v0.15.0 (rows/cover.yaml at v0.15.0, UpOrOpen and
+// DownOrClose with method open_tilt / close_tilt), set_cover_tilt_position
+// before — and without SET_TILT_POSITION they call open_cover_tilt and
 // close_cover_tilt, its tilt position is unknown and a GoToTiltPercentage
 // between 0 and 100 % is refused with FAILURE (go-hamapping #44).
 func TestCoverTilt(t *testing.T) {
@@ -86,11 +89,11 @@ func TestCoverTilt(t *testing.T) {
 
 	slats := e.mustEndpoint("cover.tilt_slats")
 	mark = e.coverInvoke(slats, wcdef.UpOrOpenRequest{})
-	if c := e.nextCall(mark, "cover.tilt_slats"); c.Service != "set_cover_tilt_position" || fmt.Sprint(c.Data["tilt_position"]) != "100" {
+	if c := e.nextCall(mark, "cover.tilt_slats"); c.Service != "open_cover_tilt" || len(c.Data) != 0 {
 		t.Fatalf("UpOrOpen on the tilt-only cover: %v %v", c, c.Data)
 	}
 	mark = e.coverInvoke(slats, wcdef.DownOrCloseRequest{})
-	if c := e.nextCall(mark, "cover.tilt_slats"); c.Service != "set_cover_tilt_position" || fmt.Sprint(c.Data["tilt_position"]) != "0" {
+	if c := e.nextCall(mark, "cover.tilt_slats"); c.Service != "close_cover_tilt" || len(c.Data) != 0 {
 		t.Fatalf("DownOrClose on the tilt-only cover: %v %v", c, c.Data)
 	}
 
@@ -190,7 +193,7 @@ func TestSelect256Options(t *testing.T) {
 // secondBattery gives the climate sensor's device (dev-zha-1) a second
 // battery: sensor.outdoor joins it as one. Both batteries ride on the
 // temperature sensor's endpoint and go-fabric refuses the second
-// (go-hamapping plan_build_test.go TestBuildErrorOwner at v0.14.0), a
+// (go-hamapping plan_build_test.go TestBuildErrorOwner at v0.15.0), a
 // shape go-hamapping's Map calls mappable. It returns the battery
 // go-fabric refused and the one it kept.
 func (e *env) secondBattery() (refused, kept plan.Verdict) {

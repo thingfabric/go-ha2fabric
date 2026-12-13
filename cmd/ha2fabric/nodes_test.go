@@ -657,7 +657,7 @@ func TestDaemonDoKeepsTheError(t *testing.T) {
 // so the subscriptions Start re-establishes prime from them (go-fabric's
 // cookbook "Embed in a daemon", §4 at commit c07b56ac2). The startNode seam
 // reads the set at the call (Aggregator.Endpoints, go-fabric
-// node/aggregator.go:469-470 at v0.38.1): for the configured node and a
+// node/aggregator.go:469-470 at v0.38.2): for the configured node and a
 // registry node at the daemon's start, and for the come-back of each after
 // an erase. The registry node gets a selection first, as a new one exposes
 // nothing until picked.

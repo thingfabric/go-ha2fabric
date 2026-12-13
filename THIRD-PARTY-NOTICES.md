@@ -30,7 +30,7 @@ The Matter side: the `node` facade, the device kit (`device`), `contract`,
 `<cluster>def` packages; in tests its
 in-process controller (`fabrictest`).
 
-- Source: <https://github.com/thingfabric/go-fabric>, module `thingfabric.dev/go-fabric`, pinned `v0.38.1`.
+- Source: <https://github.com/thingfabric/go-fabric>, module `thingfabric.dev/go-fabric`, pinned `v0.38.2`.
 - Copyright (C) 2026 SukramJ. Apache License 2.0. Its `NOTICE` (go-fabric
   is a semantic port of matter.js, Copyright matter.js contributors,
   Apache License 2.0) and matter.js's `NOTICE`, with its own
@@ -44,7 +44,7 @@ in-process controller (`fabrictest`).
 The table: which Home Assistant entity becomes which device type and
 cluster, and which controller command becomes which entity command.
 
-- Source: <https://github.com/SukramJ/go-hamapping>, module `sukramj.dev/go-hamapping`, pinned `v0.14.0`.
+- Source: <https://github.com/SukramJ/go-hamapping>, module `sukramj.dev/go-hamapping`, pinned `v0.15.0`.
 - Copyright (C) 2026 SukramJ. Apache License 2.0.
 - Decision: CONCEPT.md, Shape — the mapping is go-hamapping's.
 
@@ -66,7 +66,7 @@ in this build).
 The vocabulary go-hamapping reads: `model.Device`, `model.Entity`,
 `model.State`, `model.Command`.
 
-- Source: <https://github.com/SukramJ/go-hamqtt>, module `sukramj.dev/go-hamqtt`, pinned `v0.43.0`.
+- Source: <https://github.com/SukramJ/go-hamqtt>, module `sukramj.dev/go-hamqtt`, pinned `v0.44.0`.
 - Copyright (c) 2026 SukramJ. MIT License.
 
 ### go-ha-catalog — MIT
@@ -74,7 +74,7 @@ The vocabulary go-hamapping reads: `model.Device`, `model.Entity`,
 Home Assistant's tables; the daemon reads the MQTT schema's payload
 defaults the table's commands render.
 
-- Source: <https://github.com/SukramJ/go-ha-catalog>, module `sukramj.dev/go-ha-catalog`, pinned `v0.6.0`.
+- Source: <https://github.com/SukramJ/go-ha-catalog>, module `sukramj.dev/go-ha-catalog`, pinned `v0.6.1`.
 - Copyright (c) 2026 SukramJ. MIT License.
 
 ### github.com/coder/websocket — ISC
