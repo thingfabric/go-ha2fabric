@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.13.2] - 2026-12-13
+
+A patch release: go-hamapping v0.15.2.
+
+### Changed
+
+- go-hamapping `v0.15.1` → `v0.15.2`: a cover that cannot do a lift end
+  (`CLOSE` alone asked to open, `OPEN` alone asked to close) refuses it
+  with `INVALID_COMMAND` instead of a call Home Assistant rejects, and a
+  cover with `SET_POSITION` but without `OPEN` (`CLOSE`) opens (closes)
+  with `set_cover_position` 100 (0) (go-hamapping changelog [0.15.2]).
+  A cover with the open and close features is unchanged.
+
 ## [0.13.1] - 2026-12-13
 
 A patch release: go-hamapping v0.15.1 and the Home Assistant core citations
