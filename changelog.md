@@ -6,10 +6,22 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-13
+
+A patch release: go-hamapping v0.15.1 and the Home Assistant core citations
+re-read at 2026.12.2.
+
 ### Changed
 
 - Home Assistant core citations re-read and pinned at 2026.12.2 (go-ha-catalog
   v0.6.1's snapshot).
+- go-hamapping `v0.15.0` → `v0.15.1`: a cover with one tilt end and no
+  `SET_TILT_POSITION` refuses the other end instead of a call Home
+  Assistant rejects (go-hamapping changelog [0.15.1]): with `CLOSE_TILT`
+  alone UpOrOpen, and with `OPEN_TILT` alone DownOrClose, is answered
+  `INVALID_COMMAND` instead of `open_cover_tilt` / `close_cover_tilt`.
+  A cover with `SET_TILT_POSITION`, or with both tilt features, is
+  unchanged.
 
 ## [0.13.0] - 2026-12-13
 

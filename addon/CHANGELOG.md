@@ -5,6 +5,13 @@ tracks the project release; the project's
 [changelog.md](https://github.com/thingfabric/go-ha2fabric/blob/main/changelog.md)
 has the details.
 
+## 0.13.1
+
+- A cover with only one tilt end (open or close) and no tilt position
+  now refuses the other end to the controller instead of a call Home
+  Assistant rejects.
+- Updated library (go-hamapping 0.15.1).
+
 ## 0.13.0
 
 - A bridge now waits for its entities from Home Assistant without a time
