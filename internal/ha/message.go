@@ -222,7 +222,7 @@ type RegistryUpdated struct {
 // LabelRegistryUpdated is the data of label_registry_updated: action
 // create, remove or update and the label's id
 // (homeassistant/helpers/label_registry.py:50-54 at 2026.12.2). A rename
-// is an update with the same label_id (:183-224).
+// is an update with the same label_id (:183-223).
 type LabelRegistryUpdated struct {
 	Action  string `json:"action"`
 	LabelID string `json:"label_id"`

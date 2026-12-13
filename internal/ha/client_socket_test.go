@@ -57,8 +57,8 @@ func unixServer(t *testing.T, h http.Handler) string {
 // socket: auth_required, an auth message whose token it ignores, auth_ok
 // (supervisor api/proxy.py:389-400 at 35a0ef4); with authOKFirst, a
 // server that identified the connection already and sends auth_ok at
-// once (Core's own Unix socket, websocket_api/http.py:411-414 at
-// 4bd327bcfb7). Both answer every command with a success.
+// once (Core's own Unix socket, websocket_api/http.py:406-409, auth.py:
+// 71-81 at 2026.12.2). Both answer every command with a success.
 func proxyLike(s *seen, authOKFirst bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/core/api/camera_proxy/camera.a" {
@@ -80,7 +80,7 @@ func proxyLike(s *seen, authOKFirst bool) http.Handler {
 		defer func() { _ = ws.CloseNow() }()
 		ctx := r.Context()
 		if !authOKFirst {
-			send(ctx, ws, `{"type":"auth_required","ha_version":"2026.11.3"}`)
+			send(ctx, ws, `{"type":"auth_required","ha_version":"2026.12.2"}`)
 			_, b, err := ws.Read(ctx)
 			if err != nil {
 				return
@@ -95,7 +95,7 @@ func proxyLike(s *seen, authOKFirst bool) http.Handler {
 			s.accessToken = append(s.accessToken, auth.AccessToken)
 			s.mu.Unlock()
 		}
-		send(ctx, ws, `{"type":"auth_ok","ha_version":"2026.11.3"}`)
+		send(ctx, ws, `{"type":"auth_ok","ha_version":"2026.12.2"}`)
 		first := true
 		for {
 			_, b, err := ws.Read(ctx)

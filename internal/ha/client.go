@@ -393,7 +393,7 @@ func (c *Client) serve(ctx context.Context, h Handler) (up time.Duration, authed
 // (websocket_api/auth.py:25-46, 86-131 at 2026.12.2). A first auth_ok is
 // a connection the server already identified: Core's own Unix socket
 // skips the auth phase (homeassistant/components/websocket_api/
-// http.py:406-409 at 4bd327bcfb7), and whether the per-app socket the
+// http.py:406-409 at 2026.12.2), and whether the per-app socket the
 // Supervisor reserves for Core will do the same is open. The Supervisor's
 // proxy over its socket still sends auth_required and ignores the token
 // of the reply (supervisor api/proxy.py:389-400 at 35a0ef4), so an empty

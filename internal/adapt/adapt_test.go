@@ -599,7 +599,7 @@ func TestEntityNameShapes(t *testing.T) {
 	}
 }
 
-// TestEntityNameFixture: against the fixtures, which mirror 2026.11.3, an
+// TestEntityNameFixture: against the fixtures, which mirror 2026.12.2, an
 // entity of a device takes its own name, not the friendly_name that
 // already carries the device's; the main feature's is empty; a camera
 // without a device and without an original_name keeps its friendly_name.
