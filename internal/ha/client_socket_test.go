@@ -57,7 +57,7 @@ func unixServer(t *testing.T, h http.Handler) string {
 // socket: auth_required, an auth message whose token it ignores, auth_ok
 // (supervisor api/proxy.py:389-400 at 35a0ef4); with authOKFirst, a
 // server that identified the connection already and sends auth_ok at
-// once (Core's own Unix socket, websocket_api/http.py:406-409 at
+// once (Core's own Unix socket, websocket_api/http.py:411-414 at
 // 4bd327bcfb7). Both answer every command with a success.
 func proxyLike(s *seen, authOKFirst bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

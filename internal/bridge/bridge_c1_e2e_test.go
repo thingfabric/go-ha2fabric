@@ -91,13 +91,13 @@ func (e *env) noCall(mark int, entityID string) {
 }
 
 // TestCoverCommandGates drives go-hamapping's cover rows
-// (rows/cover.yaml at v0.15.0, the commands of window_covering since
+// (rows/cover.yaml at v0.15.1, the commands of window_covering since
 // v0.4.4, #42, PositionAwareLift on every cover since v0.9.0, #44):
 // StopMotion calls stop_cover only with STOP, GoToLiftPercentage calls
 // set_cover_position only with SET_POSITION, and without it
 // LiftPercent100thsValue 0 opens, 10000 closes and any value between is
 // refused with FAILURE and calls nothing. The feature flags are Home
-// Assistant's (cover/const.py:44-54 @2026.11.3).
+// Assistant's (cover/const.py:48-58 @2026.12.2).
 func TestCoverCommandGates(t *testing.T) {
 	e := newEnv(t, expose.Rule{Assist: true})
 	e.commission()

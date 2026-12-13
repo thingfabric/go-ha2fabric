@@ -7,7 +7,7 @@
 // subscriptions, commands whose events follow their result
 // (camera/webrtc/offer), the camera proxy's still over HTTP, and a
 // reconnect with back-off. Every payload shape is
-// taken from Home Assistant core at the pinned release 2026.11.3; the
+// taken from Home Assistant core at the pinned release 2026.12.2; the
 // citations are file:line at that tag.
 //
 // The access token (a long-lived token stand-alone, SUPERVISOR_TOKEN in
@@ -390,7 +390,7 @@ func (c *Client) serve(ctx context.Context, h Handler) (up time.Duration, authed
 }
 
 // auth runs the handshake: auth_required, auth, auth_ok or auth_invalid
-// (websocket_api/auth.py:25-46, 86-128 at 2026.11.3). A first auth_ok is
+// (websocket_api/auth.py:25-46, 86-131 at 2026.12.2). A first auth_ok is
 // a connection the server already identified: Core's own Unix socket
 // skips the auth phase (homeassistant/components/websocket_api/
 // http.py:406-409 at 4bd327bcfb7), and whether the per-app socket the
@@ -550,7 +550,7 @@ func (s *session) call(ctx context.Context, cmd map[string]any, sub bool) (Messa
 //
 // A stream whose ctx ends after the command was written may still be
 // taken by Home Assistant, which registers the subscription's teardown
-// before it sends the result (camera/webrtc.py:275-280 at 2026.11.3) and
+// before it sends the result (camera/webrtc.py:275-280 at 2026.12.2) and
 // runs it only on unsubscribe_events or when the connection closes
 // (websocket_api/connection.py:332-352): the late result is awaited and
 // a successful one unsubscribed (unsubscribeLate).
@@ -604,7 +604,7 @@ func (s *session) callWith(ctx context.Context, cmd map[string]any, sub bool, st
 		}
 		// A ping's reply is a pong; every other command's a result with
 		// success (core websocket_api/messages.py:63-65 result_message,
-		// :81-104 error_message; commands.py:779-785 pong, at 2026.11.3).
+		// :81-104 error_message; commands.py:824-830 pong, at 2026.12.2).
 		// Anything else is no answer to trust (HR-P3-ha-09).
 		want := TypeResult
 		if cmd["type"] == TypePing {
@@ -654,8 +654,8 @@ func (s *session) unsubscribeLate(ctx context.Context, id int64, ch chan Message
 }
 
 // subscribe is subscribe_events for one event type
-// (websocket_api/commands.py:185-224 at 2026.11.3; an event outside
-// SUBSCRIBE_ALLOWLIST needs an administrator, :199-205).
+// (websocket_api/commands.py:192-231 at 2026.12.2; an event outside
+// SUBSCRIBE_ALLOWLIST needs an administrator, :206-212).
 func (c *Client) subscribe(ctx context.Context, s *session, eventType string) error {
 	sctx, cancel := context.WithTimeout(ctx, c.opts.CallTimeout)
 	defer cancel()
@@ -694,7 +694,7 @@ func (c *Client) Call(ctx context.Context, cmd map[string]any, out any) error {
 }
 
 // ListEntities is config/entity_registry/list
-// (homeassistant/components/config/entity_registry.py:38-63 at 2026.11.3).
+// (homeassistant/components/config/entity_registry.py:43-68 at 2026.12.2).
 // Entries that do not decode come back as a [*SkippedError] with their
 // entity ids, beside the entries that did; one whose entity id cannot be
 // read fails the list.
@@ -703,7 +703,7 @@ func (c *Client) ListEntities(ctx context.Context) ([]EntityEntry, error) {
 }
 
 // ListDevices is config/device_registry/list
-// (homeassistant/components/config/device_registry.py:75-101 at 2026.11.3).
+// (homeassistant/components/config/device_registry.py:75-101 at 2026.12.2).
 // Entries that do not decode come back as a [*SkippedError] with their
 // ids, beside the entries that did; one whose id cannot be read fails the
 // list.
@@ -712,7 +712,7 @@ func (c *Client) ListDevices(ctx context.Context) ([]DeviceEntry, error) {
 }
 
 // ListAreas is config/area_registry/list
-// (homeassistant/components/config/area_registry.py:23-37 at 2026.11.3).
+// (homeassistant/components/config/area_registry.py:23-37 at 2026.12.2).
 // An entry that does not decode is left out (an area is only a device's
 // location name).
 func (c *Client) ListAreas(ctx context.Context) ([]Area, error) {
@@ -720,8 +720,8 @@ func (c *Client) ListAreas(ctx context.Context) ([]Area, error) {
 }
 
 // ListLabels is config/label_registry/list, which needs no
-// administrator (homeassistant/components/config/label_registry.py:53-67
-// at 2026.11.3). Entries that do not decode come back as a
+// administrator (homeassistant/components/config/label_registry.py:26-40
+// at 2026.12.2). Entries that do not decode come back as a
 // [*SkippedError] with their label ids where readable, beside the entries
 // that did.
 func (c *Client) ListLabels(ctx context.Context) ([]Label, error) {
@@ -729,7 +729,7 @@ func (c *Client) ListLabels(ctx context.Context) ([]Label, error) {
 }
 
 // GetStates is get_states: every state the user may read
-// (websocket_api/commands.py:418-434 at 2026.11.3). A state that does not
+// (websocket_api/commands.py:463-479 at 2026.12.2). A state that does not
 // decode is left out: its entity has no state for the sync and stays out
 // until its next state_changed. A state over MaxStateBytes comes without
 // its attributes (State.Oversized) and is logged with its entity id, at
@@ -758,8 +758,8 @@ func (c *Client) GetStates(ctx context.Context) ([]State, error) {
 	return states, err
 }
 
-// GetConfig is get_config (websocket_api/commands.py:707-715 at
-// 2026.11.3).
+// GetConfig is get_config (websocket_api/commands.py:752-760 at
+// 2026.12.2).
 func (c *Client) GetConfig(ctx context.Context) (Config, error) {
 	var out Config
 	err := c.Call(ctx, map[string]any{"type": "get_config"}, &out)
@@ -768,7 +768,7 @@ func (c *Client) GetConfig(ctx context.Context) (Config, error) {
 
 // ListExposed is homeassistant/expose_entity/list, an administrator's
 // command (homeassistant/components/homeassistant/exposed_entities.py:
-// 452-477 at 2026.11.3).
+// 585-610 at 2026.12.2).
 func (c *Client) ListExposed(ctx context.Context) (Exposed, error) {
 	var out Exposed
 	err := c.Call(ctx, map[string]any{"type": "homeassistant/expose_entity/list"}, &out)
@@ -777,7 +777,7 @@ func (c *Client) ListExposed(ctx context.Context) (Exposed, error) {
 
 // CallService is call_service with target.entity_id; Home Assistant runs
 // the service blocking and answers when it has run
-// (websocket_api/commands.py:315-344 at 2026.11.3).
+// (websocket_api/commands.py:345-374 at 2026.12.2).
 func (c *Client) CallService(ctx context.Context, sc ServiceCall) error {
 	cmd := map[string]any{"type": "call_service", "domain": sc.Domain, "service": sc.Service}
 	if sc.EntityID != "" {

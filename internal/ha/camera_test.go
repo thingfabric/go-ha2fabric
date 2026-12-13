@@ -279,8 +279,8 @@ func TestClientImage(t *testing.T) {
 }
 
 // TestFakeRefusesAsCore (HR-P3-test-10): the fake refuses the camera
-// commands core 2026.11.3 refuses — an unknown camera and one that is off
-// (camera/helper.py:14-26), a camera without WebRTC
+// commands core 2026.12.2 refuses — an unknown camera and one that is off
+// (camera/helper.py:14-34), a camera without WebRTC
 // (camera/webrtc.py:213-248), a candidate that is not an
 // RTCIceCandidateInit (:325-339) — and fires device_registry_updated
 // remove for a removed device.

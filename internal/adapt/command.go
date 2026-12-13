@@ -29,7 +29,7 @@ var ErrCommand = errors.New("adapt: command has no service")
 // The daemon's one service table: a model.Command — the command binding's
 // payload, or a named method with its payload, as go-hamapping's command
 // rows render them — becomes one call_service. Services and data keys are
-// Home Assistant core's at 2026.11.3, cited per entry from the domain's
+// Home Assistant core's at 2026.12.2, cited per entry from the domain's
 // services.yaml (the action's fields) and services.py (its schema).
 
 // payloads are the command binding's raw payloads per domain: the
@@ -54,8 +54,8 @@ var payloads = map[string][]struct{ key, service string }{
 var services = map[string]map[string]string{
 	// button/services.py:11-15 press, no fields; row button/plug.
 	"button": {hamapping.MethodPress: "press"},
-	// climate/services.py:171-182 turn_on, turn_off, no fields;
-	// climate/services.yaml:145-151 toggle (TURN_ON and TURN_OFF, which
+	// climate/services.py:188-199 turn_on, turn_off, no fields;
+	// climate/services.yaml:146-152 toggle (TURN_ON and TURN_OFF, which
 	// the row requires); row climate/air_conditioner.
 	"climate": {hamapping.MethodTurnOn: "turn_on", hamapping.MethodTurnOff: "turn_off", hamapping.MethodToggle: "toggle"},
 	// cover/services.py:58-70 open_cover_tilt, close_cover_tilt, no
@@ -133,7 +133,7 @@ func Service(cmd model.Command, cur *ha.State) (ha.ServiceCall, error) {
 			return call("set_cover_tilt_position", map[string]any{"tilt_position": n})
 		}
 	case domain == "climate" && cmd.Method == hamapping.MethodMode:
-		// climate/services.yaml:92-102 set_hvac_mode, hvac_mode.
+		// climate/services.yaml:92-103 set_hvac_mode, hvac_mode.
 		if payload != "" {
 			return call("set_hvac_mode", map[string]any{"hvac_mode": payload})
 		}
@@ -143,11 +143,11 @@ func Service(cmd model.Command, cur *ha.State) (ha.ServiceCall, error) {
 			return call("set_temperature", map[string]any{"temperature": f})
 		}
 	case domain == "climate" && cmd.Method == hamapping.MethodTemperatureRange:
-		// climate/services.py:34-56: target_temp_low and target_temp_high
+		// climate/services.py:35-57: target_temp_low and target_temp_high
 		// are Inclusive — both or neither. go-hamapping hands out the pair
 		// the thermostat holds after its deadband adjustment, so one
 		// set_temperature carries both and a low above the high (refused
-		// at :114-131) cannot arise from it.
+		// at :115-132) cannot arise from it.
 		var r struct {
 			Low  *float64 `json:"target_temp_low"`
 			High *float64 `json:"target_temp_high"`
@@ -179,7 +179,7 @@ func Service(cmd model.Command, cur *ha.State) (ha.ServiceCall, error) {
 			return call("set_direction", map[string]any{"direction": payload})
 		}
 	case domain == "climate" && cmd.Method == hamapping.MethodFanMode:
-		// climate/services.py:219-224 set_fan_mode, fan_mode.
+		// climate/services.py:236-241 set_fan_mode, fan_mode.
 		if payload != "" {
 			return call("set_fan_mode", map[string]any{"fan_mode": option})
 		}
@@ -253,7 +253,7 @@ const (
 )
 
 // waterHeaterOnOff is WaterHeaterEntityFeature.ON_OFF
-// (water_heater/const.py:65-71).
+// (water_heater/const.py:70-76).
 const waterHeaterOnOff = 8
 
 // waterHeaterMode is row water_heater/thermostat's SystemMode write,
@@ -374,13 +374,13 @@ func light(id string, payload []byte) (ha.ServiceCall, error) {
 // loadMQTT is go-ha-catalog's MQTT extract, loaded once per process:
 // LoadMQTT returns a deep copy per call (go-ha-catalog hacatalog.go:296 at
 // v0.6.1), which every command would otherwise pay, as go-hamapping loads
-// its catalog tables once (value.go:109-113 at v0.15.0; go-ha-catalog
+// its catalog tables once (value.go:109-113 at v0.15.1; go-ha-catalog
 // CR-P1-api-155). The extract is only read.
 var loadMQTT = sync.OnceValues(hacatalog.LoadMQTT)
 
 // catalogPayload is the payload the row rendered for a catalog key: the
 // entity's Extra[key], else the catalog's default for the platform
-// (go-hamapping value.go extra/catalogDefault at v0.15.0).
+// (go-hamapping value.go extra/catalogDefault at v0.15.1).
 func catalogPayload(e model.Entity, key string) (string, bool) {
 	if v, ok := e.Desc().Extra[key].(string); ok {
 		return v, true
@@ -415,13 +415,13 @@ func integer(s string, lo, hi int) (int, bool) {
 }
 
 // kelvinMin and kelvinMax bound color_temp_kelvin to what go-hamapping
-// renders: 1e6 / ColorTemperatureMireds (go-hamapping rows_gen.go:3076,
-// 3360, 3625 at v0.15.0, the extended-color, rgb and color-temperature
+// renders: 1e6 / ColorTemperatureMireds (go-hamapping rows_gen.go:3096,
+// 3380, 3645 at v0.15.1, the extended-color, rgb and color-temperature
 // rows alike, "reciprocal" with scale 1e6) with the mireds 1 to 65279 (each
 // row's bounds on its line, Matter's 0xFEFF; 0 is refused by
-// "reciprocal", value.go:361-364 at v0.15.0), so 15 (1e6/65279, rounded) to
-// 1000000. Home Assistant takes any int from 0 (light/const.py:172,
-// cv.positive_int at helpers/config_validation.py:184, 2026.11.3); both
+// "reciprocal", value.go:361-364 at v0.15.1), so 15 (1e6/65279, rounded) to
+// 1000000. Home Assistant takes any int from 0 (light/const.py:209-211,
+// cv.positive_int at helpers/config_validation.py:180, 2026.12.2); both
 // bounds fit an int32.
 const (
 	kelvinMin = 15

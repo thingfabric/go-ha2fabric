@@ -5,7 +5,7 @@ go 1.27.5
 require (
 	github.com/coder/websocket v1.8.16
 	sukramj.dev/go-ha-catalog v0.6.1
-	sukramj.dev/go-hamapping v0.15.0
+	sukramj.dev/go-hamapping v0.15.1
 	sukramj.dev/go-hamqtt v0.44.0
 	thingfabric.dev/go-fabric v0.38.2
 	thingfabric.dev/go-fabric-ui v0.23.0

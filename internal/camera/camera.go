@@ -73,7 +73,7 @@ const NominalStreamID uint16 = 1
 var (
 	// ErrSolicitOffer refuses SolicitOffer: Home Assistant's WebRTC API
 	// takes the client's offer only (camera/webrtc.py:252-258 at
-	// 2026.11.3, "offer" required).
+	// 2026.12.2, "offer" required).
 	ErrSolicitOffer = errors.New("camera: Home Assistant takes the controller's offer only (ProvideOffer)")
 	// ErrProvideAnswer refuses ProvideAnswer: without a solicited offer
 	// there is no answer to take.
@@ -137,7 +137,7 @@ const MaxCandidateBytes = 1024
 // (ProviderConfig.MaxSessions, cluster/camera/provider.go:56-77 at
 // v0.38.2): go-hamapping's camera row passes it, with
 // MaxSessionsPerFabric, from a host that implements its
-// WebRTCSessionBounds (go-hamapping ports.go:57-118 at v0.15.0), as this
+// WebRTCSessionBounds (go-hamapping ports.go:57-118 at v0.15.1), as this
 // one does ([Host.WebRTCSessionBounds]). A controller ecosystem opens one
 // live view per viewer, and eight viewers of one camera is beyond any
 // household.
@@ -311,7 +311,7 @@ var dryHost = New("", nil, Options{})
 // DryPorts is go-hamapping's Options.Ports for a plan without a node
 // (--dump-plan, the web UI's previews): a camera entity gets a host that
 // serves nothing, every other entity none. go-hamapping decides a camera
-// row on the ports' interfaces (go-hamapping plan.go:176-188 at v0.15.0),
+// row on the ports' interfaces (go-hamapping plan.go:176-188 at v0.15.1),
 // so the stand-in is a real *Host; the bridge's live hosts take its place
 // when it builds.
 func DryPorts(e model.Entity) any {
@@ -613,14 +613,14 @@ func (h *Host) EndSession(ctx context.Context, sessionID uint16, reason wpdef.We
 }
 
 // WebRTCSessionBounds implements go-hamapping's WebRTCSessionBounds
-// (ports.go:57-77 at v0.15.0): the camera row declares MaxSessions and
+// (ports.go:57-77 at v0.15.1): the camera row declares MaxSessions and
 // MaxSessionsPerFabric as the kit's bounds.
 func (h *Host) WebRTCSessionBounds() (total, perFabric int) {
 	return MaxSessions, MaxSessionsPerFabric
 }
 
 // WebRTCSessionEviction implements go-hamapping's WebRTCSessionEviction
-// (ports.go:79-97 at v0.15.0): the kit evicts at the bounds after
+// (ports.go:79-97 at v0.15.1): the kit evicts at the bounds after
 // Options.EvictIdle, across fabrics (decision 80; [MaxSessionsPerFabric]).
 func (h *Host) WebRTCSessionEviction() (idle time.Duration, acrossFabrics bool) {
 	return h.opts.EvictIdle, true

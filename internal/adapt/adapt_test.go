@@ -194,7 +194,7 @@ func TestEntityDescription(t *testing.T) {
 // tilt_start_angle and tilt_end_angle reach Description.Extra unchanged,
 // so go-hamapping folds the tilt onto Matter's axis by the cover's own ends
 // (go-hamapping changelog.md [0.15.0], "What a host must do"; the values of
-// its rows_cover_test.go TestCoverTiltFolds, "50/[0,100]", at v0.15.0):
+// its rows_cover_test.go TestCoverTiltFolds, "50/[0,100]", at v0.15.1):
 // open at 50 and closed at both ends, Home Assistant's 25 and 75 are half
 // closed and 50 open. Without them the default ends hold, 100 - position.
 func TestCoverTiltEnds(t *testing.T) {
@@ -280,7 +280,7 @@ func cmd(id, method, payload string) model.Command {
 
 func TestService(t *testing.T) {
 	climate := state("climate.a", "heat_cool", map[string]any{"target_temp_low": 19.0, "target_temp_high": 24.0})
-	// water_heater/const.py:65-71: TARGET_TEMPERATURE 1, OPERATION_MODE 2,
+	// water_heater/const.py:70-76: TARGET_TEMPERATURE 1, OPERATION_MODE 2,
 	// ON_OFF 8.
 	heater := state("water_heater.a", "eco", map[string]any{"supported_features": 11.0, "operation_list": []any{"off", "eco", "performance"}})
 	heaterNoOnOff := state("water_heater.a", "off", map[string]any{"supported_features": 3.0, "operation_list": []any{"off", "eco"}})

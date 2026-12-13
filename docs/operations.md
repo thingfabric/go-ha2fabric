@@ -318,7 +318,7 @@ The daemon reaches Home Assistant as an administrator:
 - **Stand-alone** with `HA_TOKEN`, a long-lived access token created on a
   Home Assistant user's profile (Security tab). The user needs to be an
   administrator: `homeassistant/expose_entity/list` is an administrator's
-  command (`homeassistant/exposed_entities.py:452-458` at 2026.11.3); the
+  command (`homeassistant/exposed_entities.py:585-591` at 2026.12.2); the
   three events are on the subscribe allowlist
   (`auth/permissions/events.py:30-49`).
 
@@ -356,15 +356,15 @@ set the variable (`-v /path/ca.pem:/ca.pem:ro -e SSL_CERT_FILE=/ca.pem`).
 
 ## What the daemon reads and writes
 
-| Command | When | Home Assistant core at 2026.11.3 |
+| Command | When | Home Assistant core at 2026.12.2 |
 | --- | --- | --- |
 | `auth` | each connection | `websocket_api/auth.py:25-46` |
-| `subscribe_events` `state_changed`, `entity_registry_updated`, `device_registry_updated`, `label_registry_updated` | each connection | `websocket_api/commands.py:185-224`; `helpers/label_registry.py:23-26` |
-| `config/entity_registry/list`, `config/device_registry/list`, `config/area_registry/list`, `config/label_registry/list`, `get_states`, `get_config`, `homeassistant/expose_entity/list` | each connection and each registry change, one read shared by every node on the connection; a sync that failed is retried after 5 s, doubling to 5 minutes | `config/entity_registry.py:38-63`, `config/device_registry.py:75-101`, `config/area_registry.py:23-37`, `config/label_registry.py:53-67`, `websocket_api/commands.py:418-434, 707-715`, `homeassistant/exposed_entities.py:452-477` |
-| `call_service` | a controller's command | `websocket_api/commands.py:315-344` |
-| `ping` | every 30 s | `websocket_api/commands.py:779-785` |
-| `camera/webrtc/offer`, `camera/webrtc/candidate`, `unsubscribe_events` | a controller's camera session, with `CAMERA` | `camera/webrtc.py:252-303, 333-348`, `websocket_api/commands.py:295-312` |
-| `GET /api/camera_proxy/<entity_id>` (HTTP) | a controller's snapshot, with `CAMERA` | `camera/__init__.py:335-391` |
+| `subscribe_events` `state_changed`, `entity_registry_updated`, `device_registry_updated`, `label_registry_updated` | each connection | `websocket_api/commands.py:192-231`; `helpers/label_registry.py:23-26` |
+| `config/entity_registry/list`, `config/device_registry/list`, `config/area_registry/list`, `config/label_registry/list`, `get_states`, `get_config`, `homeassistant/expose_entity/list` | each connection and each registry change, one read shared by every node on the connection; a sync that failed is retried after 5 s, doubling to 5 minutes | `config/entity_registry.py:43-68`, `config/device_registry.py:75-101`, `config/area_registry.py:23-37`, `config/label_registry.py:26-40`, `websocket_api/commands.py:463-479, 752-760`, `homeassistant/exposed_entities.py:585-610` |
+| `call_service` | a controller's command | `websocket_api/commands.py:345-374` |
+| `ping` | every 30 s | `websocket_api/commands.py:824-830` |
+| `camera/webrtc/offer`, `camera/webrtc/candidate`, `unsubscribe_events` | a controller's camera session, with `CAMERA` | `camera/webrtc.py:252-303, 333-348`, `websocket_api/commands.py:325-342` |
+| `GET /api/camera_proxy/<entity_id>` (HTTP) | a controller's snapshot, with `CAMERA` | `camera/__init__.py:338-394` |
 
 A connection that drops is retried with a back-off that doubles from one
 second to one minute; it starts again at one second only after a
@@ -513,7 +513,7 @@ Assistant's own setting: open the lock entity's settings in Home
 Assistant and enter the default code; Home Assistant stores it in the
 entity registry's lock options and inserts it into every call that
 carries none (`homeassistant/components/lock/entity.py:63-83,
-228-245` at 2026.11.3). Without a stored code such a call fails in Home
+228-245` at 2026.12.2). Without a stored code such a call fails in Home
 Assistant with "The code for <entity> doesn't match pattern
 <code_format>" (`lock/strings.json:106`), and the daemon logs
 `bridge.call_service_failed`. No code passes through the daemon, its
@@ -522,7 +522,7 @@ log or its selection file.
 ## Cameras (opt-in)
 
 With `CAMERA=true` (the add-on option `camera`) a camera entity with the
-`STREAM` feature (`camera/const.py:78-82` at 2026.11.3) becomes a Matter
+`STREAM` feature (`camera/const.py:78-82` at 2026.12.2) becomes a Matter
 Camera (device type 0x0142) through go-hamapping's camera row; a camera
 without it stays unmapped. The option is **off by default**: go-fabric's
 ecosystem gate keeps camera clusters out of host devices until a live test
@@ -537,13 +537,13 @@ What the daemon does — signalling only:
   `IceCandidates`, one per candidate as they arrive; the controller's
   candidates go to `camera/webrtc/candidate`; `EndSession` unsubscribes the
   offer, which closes Home Assistant's session
-  (`camera/webrtc.py:252-303, 333-348`, `websocket_api/commands.py:295-312`).
+  (`camera/webrtc.py:252-303, 333-348`, `websocket_api/commands.py:325-342`).
 - Home Assistant's WebRTC provider — go2rtc, or a camera integration with
   native WebRTC — produces the stream and talks to the controller directly
   (`camera/entity.py:513-536`); no media passes through the daemon.
 - A controller's `CaptureSnapshot` is the camera proxy's still,
   `GET /api/camera_proxy/<entity_id>` with the token as a Bearer header
-  (`camera/__init__.py:335-391`, `http/auth.py:224-228`); a camera that is
+  (`camera/__init__.py:338-394`, `http/auth.py:225-229`); a camera that is
   off answers 503 there and the snapshot fails.
 
 **TCP.** A signal carries an SDP, which rarely fits one UDP message (1178
@@ -734,7 +734,7 @@ Assistant's own names, manufacturers, models, versions and serials reach
 the controllers without them. A bridged device names Home Assistant's manufacturer
 as its VendorName and the device's model, else its model id, as its
 ProductName, cut to 32 bytes (go-hamapping `docs/by_design.md` at
-v0.15.0); it states no ProductLabel, VendorID or ProductID. The status page
+v0.15.1); it states no ProductLabel, VendorID or ProductID. The status page
 lists the configuration's warnings: unresolved label values
 (`label_unresolved`), a sync with Home Assistant that keeps failing
 (`sync_failed`, with the error; `bridge.sync_failed` or `bridge.batch` in Logs), an overrides file moved aside at start
