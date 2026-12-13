@@ -17,7 +17,7 @@
 // probes. GET /livez, under the same gate, answers 200 "ok" whenever the
 // server serves: the add-on's watchdog asks it. The UI's URLs are relative, so it
 // works under Ingress's path prefix (go-fabric-ui docs/embedding.md,
-// "Behind an Ingress", at v0.22.0). Since go-fabric-ui v0.10 the handler checks every
+// "Behind an Ingress", at v0.23.0). Since go-fabric-ui v0.10 the handler checks every
 // request's Host: loopback names and IP addresses pass, a DNS name only
 // when it is in UI.AllowedHosts (WEB_ALLOWED_HOSTS) or UI.AllowHost admits
 // the request — in the add-on the Ingress proxy's source address, since
