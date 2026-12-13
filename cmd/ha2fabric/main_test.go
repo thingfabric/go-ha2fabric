@@ -90,7 +90,7 @@ func TestRun(t *testing.T) {
 	var logs safeBuffer
 	done := make(chan int, 1)
 	go func() { done <- run(ctx, nil, env, io.Discard, &logs) }()
-	// The web listener comes up after the node's start, which the Windows
+	// The node starts after its bridge's first sync, which the Windows
 	// runner took close to 30 s for in CI (PR #49: ha2fabric.start at
 	// 09:34:09, the first device build at 09:34:37); the deadline is the
 	// slowest runner's, not the fast path's, and ends early on success.
@@ -98,11 +98,12 @@ func TestRun(t *testing.T) {
 	for {
 		// The status page answers once the web UI is up — the one page the
 		// stand-alone default (no WEB_ADMIN) serves since go-fabric-ui
-		// v0.10 — and the bridge has read Home Assistant once it synced.
+		// v0.10 — and the node runs once its pairing line is written, the
+		// last of its start (served.primed).
 		res, err := http.Get("http://" + webAddr + "/api/v1/node/status") //nolint:noctx // the test's own daemon
 		if err == nil {
 			_ = res.Body.Close()
-			if res.StatusCode == http.StatusOK && strings.Contains(logs.String(), "bridge.synced") {
+			if res.StatusCode == http.StatusOK && strings.Contains(logs.String(), "msg=ha2fabric.pairing") {
 				break
 			}
 		}

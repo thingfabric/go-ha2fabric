@@ -62,6 +62,9 @@ type Server struct {
 	down    bool
 	callCh  chan ha.ServiceCall
 	authed  int
+	// cuts is how many connections are still to be closed at their first
+	// read ([Server.CutReads]).
+	cuts int
 	// OnCall, when set, runs for every call_service after it is recorded
 	// (a test's model of the entity: a turn_on that sets the state).
 	OnCall func(ha.ServiceCall)
@@ -171,6 +174,23 @@ func (s *Server) Down() {
 	}
 }
 
+// CutReads closes each of the next n connections when its first read
+// arrives — a registry list, the states, the configuration —, before it
+// answers: Home Assistant going away between the handshake and the
+// client's first read.
+func (s *Server) CutReads(n int) {
+	s.mu.Lock()
+	s.cuts = n
+	s.mu.Unlock()
+}
+
+// CutsLeft is how many of [Server.CutReads]'s cuts are still to come.
+func (s *Server) CutsLeft() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cuts
+}
+
 // Up accepts connections again.
 func (s *Server) Up() {
 	s.mu.Lock()
@@ -257,6 +277,12 @@ func (s *Server) handshake(ctx context.Context, c *conn) bool {
 func (s *Server) command(ctx context.Context, c *conn, id int64, cmd map[string]any) {
 	typ, _ := cmd["type"].(string)
 	s.mu.Lock()
+	if s.cuts > 0 && (strings.HasSuffix(typ, "/list") || typ == "get_states" || typ == "get_config") {
+		s.cuts--
+		s.mu.Unlock()
+		_ = c.ws.Close(websocket.StatusGoingAway, "cut")
+		return
+	}
 	var result any
 	switch typ {
 	case "ping":
