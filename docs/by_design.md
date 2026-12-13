@@ -238,9 +238,9 @@ matter-hub's `runStart` awaits `this.refreshDevices()`
 `:775-780`, matter-hub #438), so `runStart` goes on to `server.start()`.
 Whether a bridge's start is reached at all while Home Assistant is
 unreachable is not verified. go-ha2fabric also applies its first batch
-before the node's Start, and with Home Assistant away waits up to a bound
-(two minutes at the daemon's start; `docs/operations.md`, Files) before it
-starts without devices, saying so (`ha2fabric.start_unsynced`, the status
-warning `start_unsynced`): a node started without its devices tells every
-re-established subscription that the bridge has none (#99; go-fabric's
-cookbook "Embed in a daemon", §4 at commit `c07b56ac2`).
+before the node's Start, and with Home Assistant away it does not start the
+node at all: the node stays pending, offline, until its first list is
+applied, however long that takes, and the web UI shows the reason
+(`docs/operations.md`, Files, the start order): a node started without its
+devices tells every re-established subscription that the bridge has none
+(#99; go-fabric's cookbook "Embed in a daemon", §4 at commit `c07b56ac2`).

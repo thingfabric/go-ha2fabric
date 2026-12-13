@@ -8,12 +8,14 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -24,6 +26,39 @@ import (
 	"thingfabric.dev/go-ha2fabric/internal/config"
 	"thingfabric.dev/go-ha2fabric/internal/ha/hatest"
 )
+
+// pendingPort is a node's UDP listen address for a test whose node stays
+// pending for a while, and so binds its port long after the address was
+// chosen. LISTEN takes no port 0 (internal/config/config.go:527), so the
+// OS cannot pick the port at the bind; freePort's port lies in the OS's
+// ephemeral range, which another socket may draw from meanwhile (this
+// host: net.inet.ip.portrange 49152-65535; Linux's
+// ip_local_port_range, not read on the CI runner, defaults to
+// 32768-60999). This one is free at the call and below both ranges, as
+// are the registry nodes' ports allocated above it (nodes.Registry.port),
+// so only a test that chose the same port can take it.
+func pendingPort(t *testing.T) string {
+	t.Helper()
+	for range 200 {
+		addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(10000+rand.IntN(18000)))
+		ok := true
+		for i := range 4 {
+			_, p, _ := net.SplitHostPort(addr)
+			n, _ := strconv.Atoi(p)
+			c, err := net.ListenPacket("udp", net.JoinHostPort("127.0.0.1", strconv.Itoa(n+i)))
+			if err != nil {
+				ok = false
+				break
+			}
+			_ = c.Close()
+		}
+		if ok {
+			return addr
+		}
+	}
+	t.Fatal("no free UDP port below the ephemeral ranges")
+	return ""
+}
 
 // starts records every call of the startNode seam: the size of the
 // Aggregator's set at the call (Aggregator.Endpoints), and starts the
@@ -71,7 +106,7 @@ func registryEnv(t *testing.T, srv *hatest.Server) (env config.Env, web string) 
 	web = freePort(t, "tcp")
 	env = config.MapEnv(map[string]string{
 		"HA_URL": srv.URL(), "HA_TOKEN": hatest.Token, "STORE_PATH": filepath.Join(t.TempDir(), "ha2fabric.db"),
-		"LISTEN": freePort(t, "udp"), "WEB_LISTEN": web, "WEB_ADMIN": "true", "NODE_LIMIT": "2", "LOG_LEVEL": "debug",
+		"LISTEN": pendingPort(t), "WEB_LISTEN": web, "WEB_ADMIN": "true", "NODE_LIMIT": "2", "LOG_LEVEL": "debug",
 	})
 	d := startDaemon(t, env, web)
 	d.want(http.MethodPost, "/api/v1/nodes", `{"label":"Alexa"}`, http.StatusCreated)
@@ -230,7 +265,7 @@ func TestPendingNotice(t *testing.T) {
 	web := freePort(t, "tcp")
 	env := config.MapEnv(map[string]string{
 		"HA_URL": srv.URL(), "HA_TOKEN": hatest.Token, "STORE_PATH": filepath.Join(t.TempDir(), "ha2fabric.db"),
-		"LISTEN": freePort(t, "udp"), "WEB_LISTEN": web,
+		"LISTEN": pendingPort(t), "WEB_LISTEN": web,
 	})
 	d := startDaemonPending(t, env, web)
 	d.eventually("the pending notice", func() bool {
@@ -257,7 +292,7 @@ func TestStopWhilePending(t *testing.T) {
 	srv.Down()
 	env := config.MapEnv(map[string]string{
 		"HA_URL": srv.URL(), "HA_TOKEN": hatest.Token, "STORE_PATH": filepath.Join(t.TempDir(), "ha2fabric.db"),
-		"LISTEN": freePort(t, "udp"), "WEB_LISTEN": "",
+		"LISTEN": pendingPort(t), "WEB_LISTEN": "",
 	})
 	var mu sync.Mutex
 	started, stopped := 0, 0

@@ -55,8 +55,9 @@ running node", at v0.38.1):
   `node.Node.SnapshotStore`: one read transaction, so the copy holds the
   whole store as of one moment; the node's writers wait under the busy
   timeout instead of failing; the copy is compacted and written
-  atomically, mode 0600. A store no running node holds — a node that did
-  not start or did not come back from an erase, a store no node names —
+  atomically, mode 0600; a pending node's store the same way. A store no
+  node holds — a node whose start failed or that did not come back from
+  an erase, a store no node names —
   is copied as the closed file it is; one with a journal or write-ahead
   log beside it fails the request. While it runs, no node is created,
   renamed, erased or deleted, and it waits for one that is. The request is
@@ -65,9 +66,10 @@ running node", at v0.38.1):
   `ha2fabric.backup.snapshot_failed`; on success it prints
   `{"files": [...]}` and the log says `ha2fabric.backup.snapshot`. One
   backup's snapshots are written at a time; take one per backup.
-  `--backup snapshot` waits up to two and a half minutes for the socket,
-  so a backup during the start (the nodes wait up to two minutes for Home
-  Assistant before the socket opens) is taken once the daemon runs.
+  `--backup snapshot` waits up to a minute for the socket, which opens
+  once every node is built, before any wait for Home Assistant; a pending
+  node's store is copied through `SnapshotStore` as well, which waits for
+  a Start under way.
 - **Leave the live files out.** The backup excludes `*.db`,
   `*.db-journal`, `*.db-wal` and `*.db-shm` and keeps the `.snapshot`
   files; then `--backup remove` deletes them
@@ -142,18 +144,26 @@ the controllers' subscriptions from the store, and each one's first report
 reads the endpoints present at that moment (go-fabric's cookbook "Embed in
 a daemon", §4 at commit `c07b56ac2`). A node started
 before its devices tells every controller that the bridge has none, and
-Apple Home may then drop the accessories' rooms (#99). The wait is bounded: at
-the daemon's start one deadline of two minutes covers every node (several of
-the connection's reconnect attempts), a node created in the web UI waits at most
-10 seconds, an erased node's come-back the rest of the erase's 30 seconds.
-When the bound runs out, the node starts without devices, logs
-`ha2fabric.start_unsynced` and shows the status warning `start_unsynced`;
-the devices follow as soon as Home Assistant answers. For that start #99
-recurs: the store keeps the endpoint numbers, not the endpoints, so the
-controllers' first report lists none. Restart once Home Assistant is up.
-The web UI comes up after the nodes have started, so with Home Assistant
-away it answers only after the bound; a stop during the wait is an
-ordinary stop.
+Apple Home may then drop the accessories' rooms (#99). So a node never
+starts without them: the daemon builds every node and serves the web UI at
+once, and each node stays **pending** — offline, nothing announced — until
+its bridge applied Home Assistant's first list; the bridge's worker then
+starts it, and no batch runs beside the start. There is no bound: with Home
+Assistant away a node stays pending for as long as it is away. The log says
+`ha2fabric.node_pending` with the `reason` when a node becomes pending, at
+warn once more when it is still pending after two minutes, and
+`ha2fabric.node_started` with `waited` when it starts. The web UI's status
+page and `GET /api/v1/nodes` show `state: pending` with the reason (Home
+Assistant refuses the token, is not connected, its list could not be read
+— retrying —, or the list is being read) and since when; the node's other
+routes answer `503 node_pending`. A node created in the web UI is answered
+within 10 seconds, pending if Home Assistant has not answered by then; an
+erased node's come-back is pending when the erase returns. A node whose
+start fails once its list is applied (its port taken meanwhile, say): the
+configured node ends the daemon with exit 1, a registry node is listed not
+enabled with the status warning `node_start_failed`
+(`ha2fabric.node_start`). A stop while a node is pending is an ordinary
+stop.
 
 `selection.json` is `{"version": 1, "entities": {"<entity_id>": {"enabled":
 true, "name": "…"}}}`, written atomically (a temporary file, then a rename)
@@ -398,7 +408,10 @@ The lines to know:
 | --- | --- | --- |
 | `ha2fabric.fabrics` | info | The fabrics the store holds, at start: `count`, and per fabric its index, vendor id and label. `count=0` means no controller has paired — or the store was lost; see Files. |
 | `ha2fabric.pairing` | info | At start and after an erase: the manual code and the QR payload while the node has no fabric; a paired node logs only `fabrics=<n>` and that the codes are on the administrator's pairing page. |
-| `ha2fabric.start_unsynced` | warn | A node started before its bridge's first sync, after waiting `waited` for Home Assistant (`node=<key>` for a registry node): controllers were told the bridge has no devices, and Apple Home may lose rooms (#99). The devices follow once Home Assistant answers; the status page shows `start_unsynced`. See Files, the start order. |
+| `ha2fabric.node_pending` | info, warn | A node is pending, offline until its bridge applied Home Assistant's first list (`reason`; `node=<key>` for a registry node); at warn once when it is still pending after two minutes (`waited`). See Files, the start order. |
+| `ha2fabric.node_started` | info | A pending node started after its first list was applied (`waited`; `node=<key>` for a registry node). |
+| `ha2fabric.node_start` | error | A registry node did not start (`error`): its store did not open, or its start failed once its list was applied; it is listed not enabled with the status warning `node_start_failed`. |
+| `ha2fabric.node` | error | The configured node did not start (`error`); the daemon exits 1. |
 | `ha2fabric.passcode_created` | info | Without `PASSCODE`, the configured node's random passcode was drawn and written to `passcode.json` (`file`); once, on the first start. |
 | `ha2fabric.passcode_test_value` | warn | `PASSCODE` is the public test value 20202021 (Pairing). |
 | `ha2fabric.token_in_clear` | warn | `HA_URL` is `ws://` to a host that is neither loopback nor the Supervisor (`host`; The token). |
@@ -728,8 +741,9 @@ lists the configuration's warnings: unresolved label values
 (`selection_corrupt`), the token sent unencrypted (`token_in_clear`,
 The token), the token refused by Home Assistant (`ha_token_refused`,
 What the daemon reads and writes), the public test passcode (`passcode_test_value`, Pairing), a
-passcode that could not be kept (`passcode_not_kept`, Files), a node
-started before Home Assistant answered (`start_unsynced`, Files) and,
+passcode that could not be kept (`passcode_not_kept`, Files), a registry
+node whose start failed once its list was applied (`node_start_failed`,
+Files) and,
 in the add-on, a Supervisor too old or not read yet for an administrator
 (`supervisor_too_old`, `supervisor_unknown`); under them the daemon's counters (`discards`,
 Health).
@@ -853,8 +867,10 @@ for all its fabrics, so a different scope is a different node.
   `alexa`, `apple-home`), its port (the first above `LISTEN`'s port that
   no node names and that binds now, over TCP too with `CAMERA`), its
   discriminator (random in 12 bits, unique among the nodes) and its
-  passcode (random, valid), starts it, and writes `nodes.json`; the log
-  says `ha2fabric.node_created`. The node shares the vendor and product
+  passcode (random, valid), begins it, waits up to 10 seconds for it to
+  start, and writes `nodes.json`; the log says `ha2fabric.node_created`.
+  A node still pending then is answered pending; one whose start failed
+  is rolled back. The node shares the vendor and product
   ids and `CAMERA` with the configured node.
 - **Its scope** is its own selection page alone: a new node serves
   nothing until its entities are picked there. `EXPOSE_ASSIST`,
@@ -882,11 +898,11 @@ for all its fabrics, so a different scope is a different node.
   store and its endpoint records are erased, and its record, its
   selection and its pairing codes stay. Delete, by contrast, ends the
   node and removes its files.
-- **Restart**: every registry node starts with the daemon, after its
-  bridge's first sync and within the start's one deadline (Files, the
-  start order). One that cannot (its port taken) is logged
-  (`ha2fabric.node_start`) and listed as not enabled; deleting it removes
-  its files.
+- **Restart**: every registry node is pending with the daemon and starts
+  after its bridge's first sync (Files, the start order). One that cannot
+  (its port taken) is logged (`ha2fabric.node_start`) and listed as not
+  enabled with `node_start_failed`; deleting it removes its files. A
+  pending node can be deleted; it cannot be erased until it runs.
 - **Limit**: `NODE_LIMIT` (`--node-limit`, the add-on's `node_limit`,
   default 8, 0 to 32) bounds how many nodes the web UI may create beside
   the configured one; one more is refused with 409 `node_limit`. Nodes
@@ -913,9 +929,10 @@ fixtures' entities take the numbers they had before the erase). The
 controllers see a new device either way: the fabric is new. It keeps the configuration, `selection.json` (a registry node's
 `selection-<key>.json`), a registry node's record, the passcode and the
 discriminator, so the pairing codes stay the same. The node comes back
-at once, with its commissioning window open: the log says
-`ha2fabric.node_erased`, then `ha2fabric.fabrics count=0` and
-`ha2fabric.pairing`. The controllers keep a dead bridge until it is
+pending and starts once its bridge applied Home Assistant's list, with its
+commissioning window open: the log says `ha2fabric.node_erased`, then
+`ha2fabric.node_started`, `ha2fabric.fabrics count=0` and
+`ha2fabric.pairing`. A pending node is not erased (`503 node_pending`). The controllers keep a dead bridge until it is
 removed there. A node that does not come back (`ha2fabric.node_lost`)
 leaves the daemon running, and every node's status page shows
 `node_erase_failed`: Erase again, or restart the daemon, which comes up
