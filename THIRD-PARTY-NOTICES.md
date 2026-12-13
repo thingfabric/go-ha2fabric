@@ -82,7 +82,7 @@ defaults the table's commands render.
 The WebSocket transport of the Home Assistant client: pure Go,
 context-aware, concurrent writes; the server family's choice.
 
-- Source: <https://github.com/coder/websocket>, module `github.com/coder/websocket`, pinned `v1.8.15`.
+- Source: <https://github.com/coder/websocket>, module `github.com/coder/websocket`, pinned `v1.8.16`.
 - Copyright (c) 2025 Coder. ISC License, see
   [`licenses/modules/github.com/coder/websocket/LICENSE.txt`](licenses/modules/github.com/coder/websocket/LICENSE.txt).
 
