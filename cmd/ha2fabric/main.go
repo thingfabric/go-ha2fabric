@@ -67,15 +67,6 @@ const defaultStopBudget = 25 * time.Second
 
 var stopBudget = defaultStopBudget
 
-// defaultStartWait is the daemon start's one deadline for every node's
-// first batch before its Start (launch): several of the client's
-// reconnect attempts, whose backoff is 1 s doubling to 60 s
-// (internal/ha/client.go:54-55). startWait
-// is it, which the daemon test shortens; not a setting.
-const defaultStartWait = 2 * time.Minute
-
-var startWait = defaultStartWait
-
 // events are the subscriptions the bridge reads.
 var events = []string{ha.EventStateChanged, ha.EventEntityRegistryUpdated, ha.EventDeviceRegistryUpdated, ha.EventLabelRegistryUpdated}
 
@@ -164,27 +155,36 @@ func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.W
 	}
 
 	// The order of go-fabric's cookbook "Embed in a daemon", §4 and §6
-	// at commit c07b56ac2 (go-fabric PR #756, in no tag yet): the backend runs first, and each node starts after its
-	// bridge applied the first batch, so the subscriptions Start
-	// re-establishes prime from the bridged endpoints (#99); every node
-	// stops after the backend. The one Home Assistant connection fans out
-	// to every node's bridge (concept U6, C.3): the configured node's and
-	// the registry's. Their waits share one deadline, startWait.
+	// at commit c07b56ac2 (go-fabric PR #756, in no tag yet): the backend
+	// runs first, and each node starts after its bridge applied the first
+	// batch, so the subscriptions Start re-establishes prime from the
+	// bridged endpoints (#99); every node stops after the backend. The
+	// one Home Assistant connection fans out to every node's bridge
+	// (concept U6, C.3): the configured node's and the registry's. Nothing
+	// here waits for Home Assistant: every node is built and pending, its
+	// bridge's worker starts it after its first batch (served.primed) and
+	// never without one, and the web UI comes up at once and shows why a
+	// node is pending. A configured node whose Start then fails ends the
+	// daemon through startFailed, exit 1.
 	rctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	fan := &ha.Fanout{}
 	var wg sync.WaitGroup
 	wg.Go(func() { _ = client.Run(rctx, fan) })
-	first, firstCancel := context.WithTimeout(rctx, startWait)
-	defer firstCancel()
-	def, err := serve(rctx, first, client, fan, cfg.Node(logger), input, sel, logger)
+	startFailed := make(chan error, 1)
+	def, err := serve(rctx, client, fan, cfg.Node(logger), input, sel, logger, func(err error) {
+		select {
+		case startFailed <- err:
+		default:
+		}
+	})
 	if err != nil {
 		// The connection ends before run returns: it already runs.
 		cancel()
 		wg.Wait()
 	}
 	if err != nil && ctx.Err() != nil {
-		// A stop during the start, its wait included, is an ordinary stop.
+		// A stop during the start is an ordinary stop.
 		logger.Info("ha2fabric.stopping", slog.String("during", "start"), slog.String("error", err.Error()))
 		return 0
 	}
@@ -192,14 +192,14 @@ func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.W
 		logger.Error("ha2fabric.node", slog.String("error", err.Error()))
 		return 1
 	}
-	fl := newFleet(rctx, first, cfg, client, fan, reg, logger)
-	firstCancel()
+	fl := newFleet(rctx, cfg, client, fan, reg, logger)
 	if gate != nil {
 		wg.Go(func() { gate.run(rctx) })
 	}
 	if cfg.BackupSocket != "" {
-		// The hot backup's socket (#104): opened once every node runs, so
-		// a snapshot never meets a node's start; the hook waits for it.
+		// The hot backup's socket (#104): opened once every node is built;
+		// a snapshot of a pending node waits for a Start under way
+		// (hotBackup.snapshot); the hook waits for the socket.
 		if l, err := listenBackup(rctx, cfg.BackupSocket); err != nil {
 			logger.Error("ha2fabric.backup", slog.String("socket", cfg.BackupSocket), slog.String("error", err.Error()),
 				slog.String("hint", "the daemon serves no hot backup: the add-on's backups fail until the socket opens"))
@@ -237,6 +237,10 @@ func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.W
 	code := 0
 	select {
 	case <-ctx.Done():
+	case err := <-startFailed:
+		logger.Error("ha2fabric.node", slog.String("error", err.Error()),
+			slog.String("hint", "the configured node did not start once Home Assistant's device list was applied; the daemon stops"))
+		code = 1
 	case err := <-webErr:
 		if err != nil {
 			logger.Error("ha2fabric.web", slog.String("error", err.Error()))
@@ -286,7 +290,7 @@ func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.W
 // warnings is the web UI's Options.Warnings: the host's (startWarnings),
 // the configured node's findings and the registry nodes', which every
 // node's status page reports (a registry node's handler inherits the
-// default's, go-fabric-ui fabricui/handler.go:650-661 at v0.22.0).
+// default's, go-fabric-ui fabricui/handler.go:650-661 at v0.23.0).
 func warnings(def *served, fl *fleet, host func() []fabricui.Warning) func(context.Context) []fabricui.Warning {
 	return func(ctx context.Context) []fabricui.Warning {
 		out := host()
@@ -320,7 +324,7 @@ const discardsMessage = "Controller commands answered with success that called n
 
 // counters is the web UI's Options.Counters (go-fabric-ui contract
 // 0.8.0): host-wide as warnings are — every node's status reads the
-// default's list (go-fabric-ui fabricui/handler.go:650-661 at v0.22.0) —, so discards is the sum
+// default's list (go-fabric-ui fabricui/handler.go:650-661 at v0.23.0) —, so discards is the sum
 // over the configured node's bridge and the registry nodes' (the
 // bridge.command_discarded lines, docs/operations.md).
 func counters(def *served, fl *fleet) func(context.Context) []fabricui.Counter {

@@ -27,10 +27,10 @@ const (
 	// auth_invalid; the client retries after minutes, then hourly
 	// (decision 28 of the 2026-11-23 review).
 	warningTokenRefused = "ha_token_refused"
-	// warningStartUnsynced: a node started before its first batch, as
-	// Home Assistant did not answer within launch's bound; one per node,
-	// for its run.
-	warningStartUnsynced = "start_unsynced"
+	// warningNodeStartFailed: a registry node's Start failed once Home
+	// Assistant's first list was applied; it is listed not enabled until
+	// the daemon restarts or the node is erased.
+	warningNodeStartFailed = "node_start_failed"
 )
 
 // startWarnings are what the configuration holds that the daemon accepts

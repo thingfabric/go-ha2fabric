@@ -29,7 +29,7 @@ import (
 // store's directory, written while the daemon runs, so the Supervisor
 // backs the add-on up without stopping it. The recipe is go-fabric's
 // (docs/guides/persistence.md, "Hot backup of a running node", at
-// v0.38.0): the pre-backup hook asks the daemon for the snapshots
+// v0.38.1): the pre-backup hook asks the daemon for the snapshots
 // (ha2fabric --backup snapshot), the backup leaves the live store files
 // out (*.db and SQLite's companions) and keeps the snapshots, the
 // post-backup hook deletes them (ha2fabric --backup remove), and a start
@@ -67,11 +67,11 @@ type hotBackup struct {
 	mu sync.Mutex
 }
 
-// snapshot writes the snapshot of every store in dir: a running node's
-// through node.Node.SnapshotStore under its owner's lock (no erase, no
-// stop meanwhile), any other — a node that did not start or did not come
-// back from an erase, a store no node names — copied as the closed file
-// it is. The fleet's lock is held throughout, so no node is created or
+// snapshot writes the snapshot of every store in dir: a pending or
+// running node's through node.Node.SnapshotStore under its owner's lock
+// (no erase, no stop meanwhile; it waits for a Start under way), any
+// other — a node whose Start failed or that did not come back from an
+// erase, a store no node names — copied as the closed file it is. The fleet's lock is held throughout, so no node is created or
 // deleted meanwhile. It is all or nothing: on a failure the snapshots
 // written are removed again, since the Supervisor runs no post-backup
 // hook after a failed pre-backup hook (supervisor apps/app.py:1782-1796 and
@@ -125,8 +125,9 @@ func (b *hotBackup) snapshotOne(ctx context.Context, s *served, store string) er
 		}
 		defer s.op.Unlock()
 		s.mu.RLock()
-		n, stale := s.n, s.stale
+		stale := s.stale
 		s.mu.RUnlock()
+		n := s.snapshotNode()
 		switch {
 		case s.closed && s.unstopped, stale != nil:
 			return errors.New("a node that did not stop still holds it")
@@ -409,9 +410,10 @@ func serveBackup(ctx context.Context, l net.Listener, path string, b *hotBackup)
 }
 
 // backupWait is how long --backup snapshot waits for the daemon's
-// socket: a backup during the start, whose nodes wait up to startWait for
-// Home Assistant before the socket opens. The test shortens it.
-var backupWait = startWait + 30*time.Second
+// socket: a backup during the start, whose socket opens once every node
+// is built — no node waits for Home Assistant before it. The test
+// shortens it.
+var backupWait = time.Minute
 
 // The hook's lines on stderr.
 const (

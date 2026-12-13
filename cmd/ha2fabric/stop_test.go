@@ -36,7 +36,7 @@ func restoreSeams(t *testing.T) {
 
 // TestEraseResetFailedKeepsNode (HR-P1-err-61, HR-P1-test-70): a reset
 // that returns without stopping the node — go-fabric's FactoryReset can
-// (node/factory_reset.go:49-53 at v0.38.0) — does not orphan it: the
+// (node/factory_reset.go:49-53 at v0.38.1) — does not orphan it: the
 // daemon stops it before the come-back, so the node comes back on its
 // port. The erase answers the reset's error.
 func TestEraseResetFailedKeepsNode(t *testing.T) {
@@ -47,7 +47,8 @@ func TestEraseResetFailedKeepsNode(t *testing.T) {
 	factoryReset = func(*node.Node, context.Context) error { return sentinel }
 	d.want(http.MethodPost, "/api/v1/node/maintenance/erase", eraseBody, http.StatusInternalServerError)
 	factoryReset = (*node.Node).FactoryReset
-	if st := d.status("/api/v1/node/status"); st.warned("node_erase_failed", "") || !st.Enabled {
+	d.awaitRunning()
+	if st := d.status("/api/v1/node/status"); st.warned("node_erase_failed", "") || st.State != "running" {
 		t.Fatalf("the node did not come back after a reset that did not stop it: %+v\n%s", st, d.logs.String())
 	}
 	d.want(http.MethodPost, "/api/v1/node/maintenance/erase", eraseBody, http.StatusNoContent)
@@ -66,12 +67,16 @@ func TestEraseResetAndStopFailedKeepsNode(t *testing.T) {
 	factoryReset = func(*node.Node, context.Context) error { return sentinel }
 	stopNode = func(*node.Node, context.Context) error { return sentinel }
 	d.want(http.MethodPost, "/api/v1/node/maintenance/erase", eraseBody, http.StatusInternalServerError)
-	if st := d.status("/api/v1/node/status"); !st.warned("node_erase_failed", "") {
-		t.Fatalf("no node_erase_failed while the old node holds its port: %+v", st)
-	}
+	// The come-back is pending when the erase returns; its Start, once
+	// the first list is applied, fails on the port the old node holds.
+	d.eventually("node_erase_failed while the old node holds its port", func() bool {
+		st := d.status("/api/v1/node/status")
+		return st.warned("node_erase_failed", "")
+	})
 	factoryReset, stopNode = (*node.Node).FactoryReset, (*node.Node).Stop
 	d.want(http.MethodPost, "/api/v1/node/maintenance/erase", eraseBody, http.StatusNoContent)
-	if st := d.status("/api/v1/node/status"); st.warned("node_erase_failed", "") || !st.Enabled || st.FabricCount != 0 {
+	d.awaitRunning()
+	if st := d.status("/api/v1/node/status"); st.warned("node_erase_failed", "") || st.State != "running" || st.FabricCount != 0 {
 		t.Fatalf("the kept node was not reset by the next erase: %+v\n%s", st, d.logs.String())
 	}
 	d.stop()
@@ -346,7 +351,6 @@ func TestEraseStopsAnEarlierStaleNode(t *testing.T) {
 	close(done)
 	run := &node.Node{}
 	s := &served{base: context.Background(), fan: &ha.Fanout{}, n: run, stale: stale, cancel: func() {}, done: done, log: slog.New(slog.DiscardHandler)}
-	s.live.Store(true)
 	if err := s.erase(context.Background()); err == nil {
 		t.Fatal("an erase whose earlier node did not stop answered nil")
 	}

@@ -43,6 +43,37 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **Start order** (#101): a node never goes online without Home
+  Assistant's device list. The daemon builds every node and comes up at
+  once — the web UI included, before any wait — and each node stays
+  pending, offline, until its bridge applied Home Assistant's first list;
+  its bridge's worker then starts it, so no batch runs beside the node's
+  Start. There is no bound any more: with Home Assistant away a node stays
+  pending for as long as it is away, instead of starting empty after two
+  minutes and telling the controllers the bridge has no devices (#99).
+  The status page and `GET /nodes` show `state: pending` with the reason
+  (the token refused, Home Assistant not connected, its list not read,
+  the read under way) and since when; the node's other routes answer `503
+  node_pending`. An erase's come-back is pending when the erase returns;
+  an erase of a pending node is refused. `/healthz` and `/livez` are
+  unchanged.
+- **Create** answers within `createWait` (10 s) as before, but a node
+  still pending then is answered pending, never started without its
+  list; a Start that fails within that time still rolls the Create back.
+- A Start that fails once the first list is applied: the configured node
+  ends the daemon with exit 1, as at a start before, only later; a
+  registry node is listed not enabled with the new status warning
+  `node_start_failed` (log `ha2fabric.node_start`); an erase's come-back
+  keeps `node_erase_failed` (log `ha2fabric.node_lost`).
+- New log lines `ha2fabric.node_pending` (info when a run begins, with
+  its `reason`; warn once when it is still pending after two minutes) and
+  `ha2fabric.node_started` (info, with `waited`).
+- **Web UI:** go-fabric-ui `v0.22.0` → `v0.23.0`: a pending node (contract
+  0.23.0) — `state`, `pending_reason` and `pending_since` in `GET
+  /node/status` and `GET /nodes`, the problem code `node_pending`, the
+  pages naming a pending node and offering no pairing codes for it.
+- **Wire:** go-fabric `v0.38.0` → `v0.38.1`: a SQLite transaction takes
+  the write lock at its begin (go-fabric#778).
 - **Add-on:** the daemon reaches the Supervisor over its Unix socket
   (`SUPERVISOR_SOCKET`) when the Supervisor mounts one (#107): the
   WebSocket proxy to Home Assistant, the camera proxy, `GET /info` and
@@ -75,6 +106,12 @@ All notable changes to this project are documented here. The format follows
   end-to-end tests subscribe with `client.SubscribeRequest` (go-fabric
   review wave C, charge 6: one IM status type, `client.SubscribePaths`
   removed). No behaviour change.
+
+### Removed
+
+- The start's bound of two minutes, the log line `ha2fabric.start_unsynced`
+  and the status warning `start_unsynced` (#101): the state they named, a
+  node started without its devices, no longer occurs.
 
 ### Fixed
 

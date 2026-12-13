@@ -59,7 +59,19 @@ func newDaemon(t *testing.T, web string) *daemon {
 	}
 }
 
+// startDaemon starts the daemon and waits until its web UI answers and
+// every node runs: Home Assistant is up, and a node starts once its
+// bridge applied the first list.
 func startDaemon(t *testing.T, env config.Env, web string) *daemon {
+	t.Helper()
+	d := startDaemonPending(t, env, web)
+	d.awaitRunning()
+	return d
+}
+
+// startDaemonPending starts the daemon and waits until its web UI
+// answers, whatever its nodes' state.
+func startDaemonPending(t *testing.T, env config.Env, web string) *daemon {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	d := newDaemon(t, web)
@@ -82,6 +94,26 @@ func startDaemon(t *testing.T, env config.Env, web string) *daemon {
 		return true
 	})
 	return d
+}
+
+// awaitRunning waits until no node is pending (GET /api/v1/nodes, every
+// entry's state; go-fabric-ui contract 0.23.0): after the daemon's start,
+// a Create or an erase, whose come-back is pending when it returns.
+func (d *daemon) awaitRunning() {
+	d.t.Helper()
+	d.eventually("every node runs", func() bool {
+		code, b, err := d.do(http.MethodGet, "/api/v1/nodes", "")
+		var l nodeList
+		if err != nil || code != http.StatusOK || json.Unmarshal(b, &l) != nil {
+			return false
+		}
+		for _, n := range l.Nodes {
+			if n.State == "pending" {
+				return false
+			}
+		}
+		return true
+	})
 }
 
 // stop ends the run and wants exit 0; a second call does nothing.
@@ -190,6 +222,10 @@ type nodeListEntry struct {
 	Enabled  bool   `json:"enabled"`
 	Managed  bool   `json:"managed"`
 	Exposure bool   `json:"exposure"`
+	// State is disabled, pending or running; PendingReason the host's
+	// reason while pending.
+	State         string `json:"state"`
+	PendingReason string `json:"pending_reason"`
 }
 
 func (d *daemon) nodes() nodeList {
@@ -373,10 +409,13 @@ func mdnsLogged(logs, key string) bool {
 
 // nodeStatus is the part of GET /api/v1/node/status the erase tests read.
 type nodeStatus struct {
-	Enabled     bool `json:"enabled"`
-	Erase       bool `json:"erase"`
-	FabricCount int  `json:"fabric_count"`
-	Warnings    []struct {
+	State         string `json:"state"`
+	PendingReason string `json:"pending_reason"`
+	PendingSince  string `json:"pending_since"`
+	Enabled       bool   `json:"enabled"`
+	Erase         bool   `json:"erase"`
+	FabricCount   int    `json:"fabric_count"`
+	Warnings      []struct {
 		Code    string `json:"code"`
 		Message string `json:"message"`
 	} `json:"warnings"`
@@ -520,7 +559,7 @@ func TestNodeEraseFailed(t *testing.T) {
 	fail()
 	d.want(http.MethodPost, "/api/v1/node/maintenance/erase", eraseBody, http.StatusInternalServerError)
 	// The switch keeps the stopped node (go-fabric-ui fabricui/nodeswitch.go:
-	// 71-75 at v0.22.0: Set panics on nil), so the status is the stopped node's.
+	// 132-136 at v0.23.0: Set panics on nil), so the status is the stopped node's.
 	st := d.status("/api/v1/node/status")
 	if !st.warned("node_erase_failed", "the node did not come back after the erase: node: "+sentinel.Error()) {
 		t.Fatalf("no node_erase_failed: %+v", st)
@@ -618,7 +657,7 @@ func TestDaemonDoKeepsTheError(t *testing.T) {
 // so the subscriptions Start re-establishes prime from them (go-fabric's
 // cookbook "Embed in a daemon", §4 at commit c07b56ac2). The startNode seam
 // reads the set at the call (Aggregator.Endpoints, go-fabric
-// node/aggregator.go:469-470 at v0.38.0): for the configured node and a
+// node/aggregator.go:469-470 at v0.38.1): for the configured node and a
 // registry node at the daemon's start, and for the come-back of each after
 // an erase. The registry node gets a selection first, as a new one exposes
 // nothing until picked.
@@ -645,6 +684,8 @@ func TestLaunchAppliesTheFirstBatchBeforeStart(t *testing.T) {
 	d = startDaemon(t, env, web)
 	d.want(http.MethodPost, "/api/v1/nodes/alexa/maintenance/erase", eraseBody, http.StatusNoContent)
 	d.want(http.MethodPost, "/api/v1/node/maintenance/erase", eraseBody, http.StatusNoContent)
+	// The come-backs are pending when the erases return.
+	d.awaitRunning()
 	d.stop()
 	mu.Lock()
 	got := slices.Clone(at)
@@ -657,8 +698,5 @@ func TestLaunchAppliesTheFirstBatchBeforeStart(t *testing.T) {
 		if got[i] == 0 {
 			t.Errorf("%s started with an empty Aggregator: its first batch came after Start (%v)", what, got)
 		}
-	}
-	if strings.Contains(d.logs.String(), "ha2fabric.start_unsynced") {
-		t.Fatalf("a node started unsynced with Home Assistant up\n%s", d.logs.String())
 	}
 }

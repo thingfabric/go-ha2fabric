@@ -21,15 +21,14 @@ import (
 // is a start-up log line and a status-page warning — the token over ws://
 // to another host (HR-P0-ha-23).
 func TestStartWarnings(t *testing.T) {
-	// Nothing answers: the node starts after the bound.
-	shortStartWait(t, time.Second)
+	// Nothing answers: the node stays pending; the web UI answers.
 	web := freePort(t, "tcp")
 	env := config.MapEnv(map[string]string{
 		// TEST-NET-1 (RFC 5737): nothing answers, the daemon keeps trying.
 		"HA_URL": "ws://192.0.2.1:8123/api/websocket", "HA_TOKEN": "t",
 		"STORE_PATH": filepath.Join(t.TempDir(), "ha2fabric.db"), "LISTEN": freePort(t, "udp"), "WEB_LISTEN": web,
 	})
-	d := startDaemon(t, env, web)
+	d := startDaemonPending(t, env, web)
 	if st := d.status("/api/v1/node/status"); !st.warned(warningTokenInClear, "") {
 		t.Fatalf("no %s: %+v", warningTokenInClear, st)
 	}
@@ -129,21 +128,23 @@ func TestPasscodeNotKept(t *testing.T) {
 // Assistant refuses is a status-page warning while the daemon keeps
 // serving and retries slowly.
 func TestTokenRefusedWarning(t *testing.T) {
-	// No sync without a token: the node starts after the bound.
-	shortStartWait(t, time.Second)
+	// No sync without a token: the node stays pending.
 	srv := hatest.New(t)
 	web := freePort(t, "tcp")
 	env := config.MapEnv(map[string]string{
 		"HA_URL": srv.URL(), "HA_TOKEN": "wrong",
 		"STORE_PATH": filepath.Join(t.TempDir(), "ha2fabric.db"), "LISTEN": freePort(t, "udp"), "WEB_LISTEN": web,
 	})
-	d := startDaemon(t, env, web)
+	d := startDaemonPending(t, env, web)
 	deadline := time.Now().Add(10 * time.Second)
 	for st := d.status("/api/v1/node/status"); !st.warned(warningTokenRefused, ""); st = d.status("/api/v1/node/status") {
 		if time.Now().After(deadline) {
 			t.Fatalf("no %s", warningTokenRefused)
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+	if st := d.status("/api/v1/node/status"); st.State != "pending" || !strings.Contains(st.PendingReason, "refuses the access token") {
+		t.Fatalf("the node with a refused token: %+v, want pending for that reason", st)
 	}
 	if strings.Contains(d.logs.String(), "wrong") {
 		t.Fatal("the token reached the log")
