@@ -5,6 +5,25 @@ tracks the project release; the project's
 [changelog.md](https://github.com/thingfabric/go-ha2fabric/blob/main/changelog.md)
 has the details.
 
+## 0.13.0
+
+- A bridge now waits for its entities from Home Assistant without a time
+  limit (issue #101): until Home Assistant has answered, the web
+  interface shows the bridge as pending, with the reason, and the bridge
+  stays offline instead of starting empty after two minutes.
+- Home Assistant backups no longer stop the add-on (issue #104): the
+  add-on is backed up while it runs, so the controllers keep their
+  connection during a nightly backup.
+- The add-on talks to the Supervisor over its socket where the
+  Supervisor offers one (issue #107), has its own AppArmor profile and
+  the Supervisor's watchdog (issue #72), and no longer logs
+  `sh: invalid number '--'` when it stops (issue #105).
+- A cover that states where its slats are open and closed (for example
+  open at 50 and closed at both ends) now shows its tilt by those
+  positions in the controllers.
+- Updated libraries (go-fabric 0.38.2, go-fabric-ui 0.23.0,
+  go-hamapping 0.15.0, go-hamqtt 0.44.0, go-ha-catalog 0.6.1).
+
 ## 0.12.0
 
 - Fixes Apple Home losing rooms and functions after a restart of the

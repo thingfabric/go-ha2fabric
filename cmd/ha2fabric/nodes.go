@@ -35,7 +35,7 @@ import (
 // once over the owner, and the switch the web UI reads the node through
 // (fabricui.NodeSwitch). The run is the go-fabric node and its bridge on
 // the one Home Assistant connection; an erase ends it and starts a new
-// one (a Go node is single-use, go-fabric node/node.go:44-48 at v0.38.1),
+// one (a Go node is single-use, go-fabric node/node.go:44-48 at v0.38.2),
 // so the web UI's handler, which keeps the values it was given, follows
 // the new node through the switch: one value, pending until the run's
 // node started, running, and pending again after an erase (go-fabric-ui
@@ -443,7 +443,7 @@ func (s *served) pending() bool {
 
 // snapshotNode is the node a hot backup snapshots through go-fabric: the
 // run's, pending or running (SnapshotStore runs on a built node, started
-// or not, go-fabric node/snapshot.go:43-44 at v0.38.1), nil when it
+// or not, go-fabric node/snapshot.go:43-44 at v0.38.2), nil when it
 // failed — a stopped node has closed its file, which is copied instead.
 // s.op is held.
 func (s *served) snapshotNode() *node.Node {
@@ -567,7 +567,7 @@ func (s *served) Warnings(ctx context.Context) []fabricui.Warning {
 // without the fabrics' removal. Without a run — a come-back whose node was
 // not built — it only starts, after resetting a node an earlier reset did
 // not stop (stale). A reset that fails may leave the node running
-// (go-fabric node/factory_reset.go:49-53 at v0.38.1: "the node is not
+// (go-fabric node/factory_reset.go:49-53 at v0.38.2: "the node is not
 // stopped and keeps its store"): it is stopped before the come-back, and
 // kept as stale when that fails too. A come-back whose node is not built
 // leaves s without a run and the switch on the stopped node; the daemon
@@ -669,7 +669,7 @@ func (s *served) erase(context.Context) error { //nolint:contextcheck // detache
 		if rerr == nil && s.store != "" {
 			// The hot backup's snapshot is a copy of the keys outside
 			// FactoryReset's erase (go-fabric docs/guides/persistence.md,
-			// "Hot backup of a running node", at v0.38.1: the host deletes
+			// "Hot backup of a running node", at v0.38.2: the host deletes
 			// it).
 			if err := os.Remove(nodes.SnapshotName(s.store)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 				rerr = fmt.Errorf("the store's backup snapshot: %w", err)
@@ -910,7 +910,7 @@ func newFleet(base context.Context, cfg *config.Config, client *ha.Client, fan *
 }
 
 // nodeLabel is a registry label as the node's NodeLabel: at most 32 bytes
-// (go-fabric cluster/core/basic_information.go:603 at v0.38.1, as config's
+// (go-fabric cluster/core/basic_information.go:603 at v0.38.2, as config's
 // LABEL), cut
 // at a character boundary.
 func nodeLabel(label string) string {
@@ -1048,7 +1048,7 @@ func (f *fleet) find(key string) *member {
 
 // Rename implements [fabricui.NodeRegistry]: the label in the registry
 // and the selector, then the running node's own NodeLabel
-// (Node.SetNodeLabel, go-fabric node/node_label.go:39 at v0.38.1: a host
+// (Node.SetNodeLabel, go-fabric node/node_label.go:39 at v0.38.2: a host
 // write, persisted, reported to the controllers' subscriptions), cut as
 // at start (nodeLabel). The node's error is logged and leaves the
 // registry's rename standing; a node without a run takes the label from
