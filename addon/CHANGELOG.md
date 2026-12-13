@@ -5,6 +5,13 @@ tracks the project release; the project's
 [changelog.md](https://github.com/thingfabric/go-ha2fabric/blob/main/changelog.md)
 has the details.
 
+## 0.13.2
+
+- A cover that cannot open (or close) now refuses that command to the
+  controller instead of a call Home Assistant rejects; a cover with only
+  a position moves to 100 (0) instead.
+- Updated library (go-hamapping 0.15.2).
+
 ## 0.13.1
 
 - A cover with only one tilt end (open or close) and no tilt position
