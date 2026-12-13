@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.13.3] - 2026-12-13
+
+A patch release: go-hamapping v0.15.3.
+
+### Changed
+
+- go-hamapping `v0.15.2` → `v0.15.3`: a cover with none of `OPEN`, `CLOSE`
+  and `SET_POSITION` (nor a tilt feature) refuses the controller's up/open,
+  down/close and go-to-lift 0 % / 100 % with `INVALID_COMMAND` instead of
+  a call Home Assistant rejects (go-hamapping changelog [0.15.3]). Covers
+  with a lift or tilt feature are unchanged.
+
 ## [0.13.2] - 2026-12-13
 
 A patch release: go-hamapping v0.15.2.
