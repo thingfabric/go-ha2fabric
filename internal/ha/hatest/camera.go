@@ -125,16 +125,17 @@ func (s *Server) SetWebRTC(entityID string, supported bool) {
 // (camera/webrtc.py:213-248 require_webrtc_support, camera/helper.py:14-34
 // get_camera_from_entity_id, websocket_api/connection.py:384-386 the
 // HomeAssistantError's code, at 2026.12.2): an unknown camera and one
-// that is off are home_assistant_error, one without WebRTC failCode.
+// that is off are home_assistant_error, with core's translated message
+// (camera/strings.json:38-43), one without WebRTC failCode.
 func (s *Server) cameraRefusal(entity, failCode string) map[string]any {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	known := slices.ContainsFunc(s.states, func(st map[string]any) bool { return st["entity_id"] == entity })
 	switch {
 	case !known || !strings.HasPrefix(entity, "camera."):
-		return map[string]any{"code": "home_assistant_error", "message": "Camera not found"}
+		return map[string]any{"code": "home_assistant_error", "message": "Camera " + entity + " not found."}
 	case s.cam.off[entity]:
-		return map[string]any{"code": "home_assistant_error", "message": "Camera is off"}
+		return map[string]any{"code": "home_assistant_error", "message": "Camera " + entity + " is off."}
 	case s.cam.noWebRTC[entity]:
 		return map[string]any{"code": failCode, "message": "Camera does not support WebRTC, frontend_stream_types={<StreamType.HLS: 'hls'>}"}
 	}
