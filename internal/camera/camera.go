@@ -73,7 +73,7 @@ const NominalStreamID uint16 = 1
 var (
 	// ErrSolicitOffer refuses SolicitOffer: Home Assistant's WebRTC API
 	// takes the client's offer only (camera/webrtc.py:252-258 at
-	// 2026.11.3, "offer" required).
+	// 2026.12.2, "offer" required).
 	ErrSolicitOffer = errors.New("camera: Home Assistant takes the controller's offer only (ProvideOffer)")
 	// ErrProvideAnswer refuses ProvideAnswer: without a solicited offer
 	// there is no answer to take.

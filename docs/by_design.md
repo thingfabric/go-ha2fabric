@@ -30,7 +30,7 @@ slugifies it (NFD, diacritics stripped, lower case, other runs to `_`;
 the slug with the label ids. go-ha2fabric uses an unresolved value as a
 label id exactly as given (`expose.Labels.Resolve`, owner decision D1 of
 2026-10-25) and warns: a slug of a name is Home Assistant's id generation
-(`helpers/label_registry.py:130-132` at 2026.11.3) only for a label created
+(`helpers/label_registry.py:130-132` at 2026.12.2) only for a label created
 under that name, so guessing it can match a different label.
 
 ## Label refresh
@@ -87,10 +87,10 @@ endpoint on the next sync, without a grace (the owner's decision on H3 Q1,
 entity that comes back gets its number again (F1 test `TestWebUI`). The
 exception is an entity deleted from the entity registry
 (`entity_registry_updated` with action `remove`,
-`homeassistant/helpers/entity_registry.py:196-200`, `:1810-1858` at
-2026.11.3): the bridge calls go-fabric's `Forget` for its key on the next
+`homeassistant/helpers/entity_registry.py:196-200`, `:1824-1872` at
+2026.12.2): the bridge calls go-fabric's `Forget` for its key on the next
 sync, so a re-created entity — which Home Assistant gives its old registry
-id (`:1699`) — gets a fresh number (the owner's decision on F1 Q1,
+id (`:1703`) — gets a fresh number (the owner's decision on F1 Q1,
 2026-10-26; F2 test `TestRemovedEntityIsForgotten`). A disabled, hidden or
 merely unexposed entity keeps its number.
 
@@ -101,7 +101,7 @@ name (behind `preferEntityRegistryName`), then `friendly_name`, then the
 entity id, each cut to 32 bytes (`matter/behaviors/basic-information-server.ts:41-48`).
 go-ha2fabric takes the registry name, else the registry's
 `original_name`, which the list states without the device name
-(`homeassistant/helpers/entity_registry.py:398-402, :421` at 2026.11.3;
+(`homeassistant/helpers/entity_registry.py:398-402, :421` at 2026.12.2;
 empty for the device's main feature), else — without a registry entry,
 or without a device and an `original_name` — `friendly_name`
 (`internal/adapt` `entityName`), the web UI's rename over all of them, and
@@ -114,7 +114,7 @@ Where the list still carries `has_entity_name` (Home Assistant before
 
 A registered entity without a device and with a null `original_name` has
 no own name in Home Assistant: `RegistryEntry.entity_name` is then ""
-(`homeassistant/helpers/entity_registry.py:329-336` at 2026.11.3).
+(`homeassistant/helpers/entity_registry.py:329-336` at 2026.12.2).
 go-ha2fabric takes its `friendly_name` instead (decision L1b-2), so the
 entity's own name is never empty where no device stands for it. The node
 label does not change by it: such an entity is grouped under a device of
@@ -123,7 +123,7 @@ empty name. What changes is the name the description carries (a
 ModeSelect's description among it), and with it the device's
 signature once. The case is rare: Home Assistant states a
 `friendly_name` only for an entity with a name
-(`homeassistant/helpers/entity.py:1208-1209` at 2026.11.3).
+(`homeassistant/helpers/entity.py:1209-1210` at 2026.12.2).
 
 ## Composition
 
@@ -153,7 +153,7 @@ alone (`selection-<key>.json`; `docs/operations.md`, Nodes).
 ## Volume as a level
 
 A speaker's `volume_level` (0 to 1, `media_player/services.py:168-182` at
-2026.11.3) is LevelControl's CurrentLevel 0 to 254 (go-fabric
+2026.12.2) is LevelControl's CurrentLevel 0 to 254 (go-fabric
 `cluster/spec/levelcontrol/values.go:14-44` at v0.38.2, `LevelFromUnit` and
 `UnitFromLevel`), as matter-hub maps it
 (`matter/behaviors/speaker-level-control-server.ts:37-40, 55-59, 85-96,
@@ -168,7 +168,7 @@ reaches Home Assistant as the nearest hundredth.
 matter-hub exposes the cameras its camera plugin lists by entity id, a
 plugin it calls experimental (`backend/src/plugins/builtin/camera/camera-plugin.ts:16-20, 28-29,
 131-135`). go-ha2fabric maps every exposed camera with the `STREAM` feature
-(`camera/const.py:78-82` at 2026.11.3) through go-hamapping's camera row,
+(`camera/const.py:78-82` at 2026.12.2) through go-hamapping's camera row,
 but only with `CAMERA=true`, off by default: go-fabric's ecosystem gate
 keeps camera clusters out of host devices until a live test with Apple Home
 has passed (go-fabric `docs/guides/camera.md:681-703` at v0.38.2). The gate

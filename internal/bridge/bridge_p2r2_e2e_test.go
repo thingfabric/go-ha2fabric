@@ -60,7 +60,7 @@ func (e *env) coverTiltNull(ep datatype.EndpointNumber) bool {
 // TestCoverTilt (HR-P2-adpt-33, decision 47): the fixtures' covers with
 // tilt are served — a venetian blind with every feature (255) and a
 // tilt-only one (240: OPEN_TILT, CLOSE_TILT, STOP_TILT, SET_TILT_POSITION;
-// cover/const.py:44-54 @2026.11.3) — and their commands reach Home
+// cover/const.py:48-58 @2026.12.2) — and their commands reach Home
 // Assistant: the tilt-only cover's open and close move the tilt — with
 // OPEN_TILT and CLOSE_TILT through open_cover_tilt and close_cover_tilt
 // since go-hamapping v0.15.0 (rows/cover.yaml at v0.15.0, UpOrOpen and

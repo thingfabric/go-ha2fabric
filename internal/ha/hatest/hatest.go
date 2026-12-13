@@ -10,7 +10,7 @@
 // camera/webrtc/candidate, unsubscribe_events) and the camera proxy's
 // still over HTTP. Its data is the recorded
 // fixtures under testdata/ha/ of the repository, each of which names the
-// Home Assistant core lines (tag 2026.11.3) whose shape it mirrors.
+// Home Assistant core lines (tag 2026.12.2) whose shape it mirrors.
 package hatest
 
 import (
@@ -305,7 +305,7 @@ func (s *Server) command(ctx context.Context, c *conn, id int64, cmd map[string]
 		result = clone(map[string]any{"exposed_entities": s.exposed})
 	case "subscribe_events":
 		// Without an event type every event (MATCH_ALL,
-		// websocket_api/commands.py:190 at 2026.11.3; HR-P4-test-68).
+		// websocket_api/commands.py:197 at 2026.12.2; HR-P4-test-68).
 		et, _ := cmd["event_type"].(string)
 		if et == "" {
 			et = matchAll
@@ -381,8 +381,8 @@ func clone[T any](v T) T {
 }
 
 // fire sends an event to every connection subscribed to its type
-// (websocket_api/messages.py:107-109, core.py Event._as_dict :1459-1474 at
-// 2026.11.3).
+// (websocket_api/messages.py:107-109, core.py Event._as_dict :1463-1478 at
+// 2026.12.2).
 func (s *Server) fire(eventType string, data any) {
 	ev := map[string]any{
 		"event_type": eventType, "data": data, "origin": "LOCAL",
@@ -451,7 +451,7 @@ func (s *Server) State(entityID string) map[string]any {
 
 // UpdateEntity merges changes into an entity's registry entry and fires
 // entity_registry_updated with action update
-// (homeassistant/helpers/entity_registry.py:203-209 at 2026.11.3).
+// (homeassistant/helpers/entity_registry.py:203-209 at 2026.12.2).
 func (s *Server) UpdateEntity(entityID string, changes map[string]any) {
 	s.mu.Lock()
 	old := map[string]any{}
@@ -470,7 +470,7 @@ func (s *Server) UpdateEntity(entityID string, changes map[string]any) {
 // UpdateDevice merges changes into a device's registry entry and fires
 // device_registry_updated with action update
 // (homeassistant/helpers/device_registry.py:79-81 and its update event
-// data, device_id and changes, at 2026.11.3).
+// data, device_id and changes, at 2026.12.2).
 func (s *Server) UpdateDevice(deviceID string, changes map[string]any) {
 	s.mu.Lock()
 	old := map[string]any{}
@@ -488,7 +488,7 @@ func (s *Server) UpdateDevice(deviceID string, changes map[string]any) {
 
 // RemoveDevice removes a device's registry entry and fires
 // device_registry_updated with action remove and the removed entry
-// (homeassistant/helpers/device_registry.py:341-346 at 2026.11.3). It
+// (homeassistant/helpers/device_registry.py:409-414 at 2026.12.2). It
 // removes the device entry only; its entities are the test's to remove
 // (RemoveEntity).
 func (s *Server) RemoveDevice(deviceID string) {
@@ -510,7 +510,7 @@ func (s *Server) RemoveDevice(deviceID string) {
 // RenameEntity changes an entity's id in its registry entry and state,
 // keeping the entry's id, and fires entity_registry_updated with
 // old_entity_id (homeassistant/helpers/entity_registry.py:196-214,
-// :2134-2144 at 2026.11.3).
+// :2150-2160 at 2026.12.2).
 func (s *Server) RenameEntity(oldID, newID string) {
 	s.mu.Lock()
 	for _, e := range s.entities {
@@ -536,7 +536,7 @@ func (s *Server) RenameEntity(oldID, newID string) {
 
 // UpdateLabel renames a label and fires label_registry_updated with
 // action update (homeassistant/helpers/label_registry.py:181-223 at
-// 2026.11.3).
+// 2026.12.2).
 func (s *Server) UpdateLabel(labelID, name string) {
 	s.mu.Lock()
 	for _, l := range s.labels {
@@ -565,7 +565,7 @@ func (s *Server) UpdateLabelFields(labelID string, changes map[string]any) {
 // RemoveLabel deletes a label, clears it from every entity and device
 // that carries it, and fires label_registry_updated with action remove
 // (homeassistant/helpers/label_registry.py:169-179; the registries clear
-// the id, helpers/entity_registry.py:2681-2684, at 2026.11.3).
+// the id, helpers/entity_registry.py:2702-2705, at 2026.12.2).
 func (s *Server) RemoveLabel(labelID string) {
 	s.mu.Lock()
 	s.labels = slices.DeleteFunc(s.labels, func(l map[string]any) bool { return l["label_id"] == labelID })
@@ -597,8 +597,8 @@ func (s *Server) SetExposed(entityID string, exposed bool) {
 // RemoveEntity deletes an entity's registry entry and its state and fires
 // entity_registry_updated with action remove; the entry is kept for
 // [Server.RestoreEntity] as Home Assistant keeps it in deleted_entities
-// (homeassistant/helpers/entity_registry.py:196-200, :1810-1858 at
-// 2026.11.3).
+// (homeassistant/helpers/entity_registry.py:196-200, :1824-1872 at
+// 2026.12.2).
 func (s *Server) RemoveEntity(entityID string) {
 	s.mu.Lock()
 	var kept [2]map[string]any
@@ -625,7 +625,7 @@ func (s *Server) RemoveEntity(entityID string) {
 }
 
 // RestoreEntity creates a removed entity again with its old registry
-// entry id (homeassistant/helpers/entity_registry.py:1699 at 2026.11.3)
+// entry id (homeassistant/helpers/entity_registry.py:1703 at 2026.12.2)
 // and its state, and fires entity_registry_updated with action create.
 func (s *Server) RestoreEntity(entityID string) {
 	s.mu.Lock()

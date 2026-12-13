@@ -13,7 +13,7 @@
 // WebSocket entity names a few of these differently (hvac_modes,
 // hs_color, min_color_temp_kelvin); the adapter states them under the
 // catalog's names. Every such key is in this file, with the Home
-// Assistant core line it reads (tag 2026.11.3) and the row that reads it.
+// Assistant core line it reads (tag 2026.12.2) and the row that reads it.
 package adapt
 
 import (
@@ -40,7 +40,7 @@ const (
 // Device is the model.Device of a registry device: name (the user's
 // name over the integration's), manufacturer, model, versions, serial,
 // configuration URL, area and identifiers
-// (helpers/device_registry.py:750-790 at 2026.11.3). Its first identifier
+// (helpers/device_registry.py:814-854 at 2026.12.2). Its first identifier
 // is the registry id, so its UID survives a rename. Its free text is
 // cleaned (text.Clean): a controller shows it as it is (HR-P2-data-31).
 func Device(d *ha.DeviceEntry, areas map[string]string) *model.Device {
@@ -111,7 +111,7 @@ type Input struct {
 // device_class, unit or supported_features (helpers/entity_registry.py:
 // 393-425 as_partial_dict); the state's attributes do, the registry's
 // device_class already over the integration's (helpers/entity.py:
-// 1167-1212), so the adapter reads them there.
+// 1168-1213), so the adapter reads them there.
 func Entity(in Input) *model.Basic {
 	domain := ha.Domain(in.EntityID)
 	attrs := map[string]any{}
@@ -129,7 +129,7 @@ func Entity(in Input) *model.Basic {
 		d.Name = model.Localized{Default: n}
 	}
 	if domain == "climate" || domain == "water_heater" {
-		// climate/entity.py:207-239, water_heater/entity.py:105-160
+		// climate/entity.py:210-239, water_heater/entity.py:105-160
 		// (show_temp, :23): the temperatures are shown in the
 		// installation's unit.
 		d.Unit = model.Unit(in.TemperatureUnit)
@@ -157,11 +157,11 @@ func Entity(in Input) *model.Basic {
 
 // entityName is the entity's own name: the user's registry name, else the
 // registry's original_name, which the list states without the device's
-// name (helpers/entity_registry.py:398-402, :421 at 2026.11.3); for an
+// name (helpers/entity_registry.py:398-402, :421 at 2026.12.2); for an
 // entry with a device an empty one is the device's main feature, which
 // go-hamapping names after the device. Without a registry entry, and for
 // an entry with neither a device nor an original_name, it is the
-// friendly_name (helpers/entity.py:1189-1209), so the description's name
+// friendly_name (helpers/entity.py:1190-1210), so the description's name
 // is never empty without a device to stand for it (decision L1b-2; the
 // node label is the own device's friendly_name either way). Where the list
 // still carries has_entity_name (Home Assistant before 2026.11) the rule
@@ -193,13 +193,13 @@ func entityName(reg *ha.EntityEntry, attrs map[string]any) string {
 func description(domain string, attrs map[string]any) map[string]any {
 	ex := map[string]any{}
 	if v, ok := toInt(attrs["supported_features"]); ok {
-		// helpers/entity.py:1212; go-hamapping decodes the mask with
+		// helpers/entity.py:1213; go-hamapping decodes the mask with
 		// go-ha-catalog data/features.json (binding.go features at v0.15.0).
 		ex["supported_features"] = v
 	}
 	switch domain {
 	case "light":
-		// light/entity.py:193-215 (capability attributes). Rows
+		// light/entity.py:161-183 (capability attributes). Rows
 		// light/*: extra.supported_color_modes, extra.color_temp_kelvin,
 		// extra.min_kelvin, extra.max_kelvin, extra.brightness_scale.
 		if m := strings_(attrs["supported_color_modes"]); m != nil {
@@ -211,7 +211,7 @@ func description(domain string, attrs map[string]any) map[string]any {
 		ex["color_temp_kelvin"] = true
 		copyNum(ex, "min_kelvin", attrs, "min_color_temp_kelvin")
 		copyNum(ex, "max_kelvin", attrs, "max_color_temp_kelvin")
-		// light/const.py:152 VALID_BRIGHTNESS: brightness is 0 to 255.
+		// light/const.py:153 VALID_BRIGHTNESS: brightness is 0 to 255.
 		ex["brightness_scale"] = 255
 	case "climate":
 		// climate/const.py:119-141 (fan_modes, preset_modes, max_temp,
@@ -247,7 +247,7 @@ func description(domain string, attrs map[string]any) map[string]any {
 			ex["preset_modes"] = m
 		}
 	case "water_heater":
-		// water_heater/entity.py:105-124 (capability attributes min_temp,
+		// water_heater/entity.py:105-127 (capability attributes min_temp,
 		// max_temp, operation_list with OPERATION_MODE). Row
 		// water_heater/thermostat: extra.min_temp, extra.max_temp.
 		copyNum(ex, "min_temp", attrs, "min_temp")
@@ -262,7 +262,7 @@ func description(domain string, attrs map[string]any) map[string]any {
 // State is the model.State of a state object: Value the state string,
 // Extra its attributes with the state keys the rows read under the
 // catalog's names (a light's color_temp and color), Available false for
-// unavailable only (homeassistant/const.py:313 at 2026.11.3). An unknown
+// unavailable only (homeassistant/const.py:313 at 2026.12.2). An unknown
 // state (:303) stays available with the Value "unknown", which
 // go-hamapping serves as no value (HM-P1-consumer-12).
 func State(st *ha.State) model.State {
@@ -276,7 +276,7 @@ func State(st *ha.State) model.State {
 	if ha.Domain(st.EntityID) == "light" {
 		// Rows light/*: state.color_temp (kelvin, extra.color_temp_kelvin
 		// true), state.color.h/.s from hs_color, state.color.x/.y from
-		// xy_color (light/entity.py:355-405, light/const.py:111-116).
+		// xy_color (light/entity.py:323-373, light/const.py:111-116).
 		delete(ex, "color_temp")
 		if k, ok := toFloat(ex["color_temp_kelvin"]); ok {
 			ex["color_temp"] = k

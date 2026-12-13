@@ -169,7 +169,7 @@ func TestQueueFullRemoveIsForgotten(t *testing.T) {
 
 // rangeBridge is a bridge whose climate.a is in heat_cool with the range
 // 18 to 24, on an upstream that refuses a low above the high, as Home
-// Assistant does (climate/services.py:114-131 at 2026.11.3).
+// Assistant does (climate/services.py:115-132 at 2026.12.2).
 func rangeBridge(t *testing.T) (*Bridge, *fakeUp) {
 	t.Helper()
 	up := &fakeUp{calls: make(chan ha.ServiceCall, 16)}

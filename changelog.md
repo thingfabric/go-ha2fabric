@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Home Assistant core citations re-read and pinned at 2026.12.2 (go-ha-catalog
+  v0.6.1's snapshot).
+
 ## [0.13.0] - 2026-12-13
 
 A minor release: every node starts once its bridge has applied Home
