@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-15
+
+A minor release: diagnostic reports with Home Assistant's side of a command, and the `issue_url` option; go-fabric v0.41.0, go-fabric-ui v0.24.0, go-hamapping v0.16.0.
+
 ### Added
 
 - Diagnostic reports (go-fabric concept v14, wave H). The web UI's
