@@ -28,7 +28,7 @@ All notable changes to this project are documented here. The format follows
 ### Changed
 
 - go-fabric `v0.38.2` → `v0.41.0`, go-fabric-ui `v0.23.0` → `v0.24.0`,
-  go-hamapping `v0.15.3` → TODO (the release with the diagnostic
+  go-hamapping `v0.15.3` → `v0.16.0` (the diagnostic
   sections); github.com/oapi-codegen/runtime `v1.9.1` → `v1.10.0`
   (indirect, through go-fabric-ui). No break reaches the daemon: go-fabric's
   `bridge.OperationalResolver` change is not used here, and
