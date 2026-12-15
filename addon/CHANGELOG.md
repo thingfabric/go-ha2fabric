@@ -5,6 +5,18 @@ tracks the project release; the project's
 [changelog.md](https://github.com/thingfabric/go-ha2fabric/blob/main/changelog.md)
 has the details.
 
+## 0.14.0
+
+- Diagnostic reports: the web UI's Diagnostics page lists each node's
+  reports, runs a diagnosis on demand and downloads a report in full or
+  as a public variant without names and addresses, ready for an issue.
+  Reports show how each entity was mapped and what Home Assistant
+  answered to a controller's commands.
+- New option `issue_url`: where "Open issue" files an issue; remove it to
+  offer only "Copy issue text".
+- Updated libraries (go-fabric 0.41.0, go-fabric-ui 0.24.0,
+  go-hamapping 0.16.0).
+
 ## 0.13.3
 
 - A cover that cannot open, close or move to a position now refuses those
