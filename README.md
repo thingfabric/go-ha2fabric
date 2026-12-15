@@ -33,7 +33,7 @@ device, is reserved to Alliance members and certified products under the
 *Connectivity Standards Alliance Trademark and Logo Usage Guidelines and
 Terms* (<https://csa-iot.org/resources/governing-documents/>; the terms are
 restated in go-fabric's
-[`licenses/NOTICE-matter.js.txt`](https://github.com/thingfabric/go-fabric/blob/v0.38.2/licenses/NOTICE-matter.js.txt)
+[`licenses/NOTICE-matter.js.txt`](https://github.com/thingfabric/go-fabric/blob/v0.41.0/licenses/NOTICE-matter.js.txt)
 at v0.36.0, shipped in this project's `licenses/` tree:
 "Only the Alliance and its members may use Alliance trademarks and logos,
 including, without limitation, the Matter trademarks and logos"). This
@@ -189,6 +189,7 @@ environment only and never logged or stored.
 | `BACKUP_SOCKET` | empty; add-on `/run/ha2fabric/backup.sock` | The hot backup's Unix socket: `ha2fabric --backup snapshot` and `--backup remove` ask the running daemon there for a consistent snapshot of every store and remove them ([`docs/operations.md`](docs/operations.md#hot-backup)). Empty serves none. |
 | `SNAPSHOT_ON_STOP` | `false`; add-on `true` | Copy every store to its snapshot when the daemon stops, for a backup that leaves the live stores out. |
 | `NODE_LIMIT` | `8` | How many nodes the web UI may create beside the configured one, 0 to 32 ([`docs/operations.md`](docs/operations.md#nodes)). |
+| `ISSUE_URL` | this project's issue form | Where the web UI's **Open issue** files an issue about a diagnostic report, `{title}` and `{body}` its placeholders; `off` offers only the copy ([`docs/operations.md`](docs/operations.md#diagnostic-reports)). |
 | `WEB_LISTEN` | `127.0.0.1:8099` | The web UI; empty disables it. |
 | `WEB_ALLOW` | empty (all) | Client addresses (IP addresses) the web UI serves. An address filter, not authentication. |
 | `WEB_ALLOWED_HOSTS` | empty | Stand-alone: DNS names the web UI answers under besides `localhost` and IP addresses (comma-separated host names, no port). The add-on needs none. |

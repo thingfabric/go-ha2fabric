@@ -66,3 +66,15 @@ func TestWebOptionsWatchdog(t *testing.T) {
 		}
 	}
 }
+
+// TestWebOptionsIssueURL: the configured issue template reaches the web
+// UI (fabricui.Options.IssueURL, contract 0.24.0's issue_url).
+func TestWebOptionsIssueURL(t *testing.T) {
+	quiet := slog.New(slog.DiscardHandler)
+	for _, u := range []string{config.DefaultIssueURL, ""} {
+		cfg := &config.Config{IssueURL: u}
+		if got := webOptions(cfg, nil, quiet, func() bool { return true }, fabricui.Options{}).UI.IssueURL; got != u {
+			t.Fatalf("IssueURL %q, want %q", got, u)
+		}
+	}
+}

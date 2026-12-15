@@ -6,6 +6,38 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Diagnostic reports (go-fabric concept v14, wave H). The web UI's
+  Diagnostics page lists each node's reports, runs a diagnosis on demand
+  and downloads a report in full or in its public variant (go-fabric-ui
+  `v0.24.0`). Every node's reports carry go-hamapping's mapping sections
+  (command and composition: row, device type, clusters, verdict, the
+  mapping's refusals) and the daemon's own: per entity the last Home
+  Assistant calls a controller's commands became, with result, error and
+  duration, and on a composition report the exposure counts and the build
+  refusals (`docs/operations.md`, Diagnostic reports).
+- `ISSUE_URL` (`--issue-url`, the add-on's `issue_url`): where the web
+  UI's "Open issue" files an issue with a report's public variant. Default
+  this project's issue form; `off` (in the add-on: removing the option)
+  offers only "Copy issue text".
+
+### Changed
+
+- go-fabric `v0.38.2` → `v0.41.0`, go-fabric-ui `v0.23.0` → `v0.24.0`,
+  go-hamapping `v0.15.3` → TODO (the release with the diagnostic
+  sections); github.com/oapi-codegen/runtime `v1.9.1` → `v1.10.0`
+  (indirect, through go-fabric-ui). No break reaches the daemon: go-fabric's
+  `bridge.OperationalResolver` change is not used here, and
+  `fabricui.NodeSource`'s new report methods are served by
+  `fabricui.NodeSwitch`. Every go-fabric and go-fabric-ui citation is
+  re-pinned: the cited ranges were compared between the tags and moved
+  where their lines moved.
+- A node the web UI removes, or whose creation fails, also loses its
+  store's `.lock` and `.pid` files: go-fabric v0.41.0 takes an instance
+  lock on the store (`<store>.lock`, beside `<store>.pid`), and the lock
+  file stays after the store closes.
+
 ## [0.13.3] - 2026-12-13
 
 A patch release: go-hamapping v0.15.3.

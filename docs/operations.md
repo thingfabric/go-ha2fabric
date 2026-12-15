@@ -49,7 +49,7 @@ node's `ha2fabric-<key>.db` `ha2fabric-<key>.db.snapshot`. The socket is
 a Unix socket, created mode 0600 in a directory of mode 0700, and removed
 at the stop; the commands need neither the Home Assistant URL nor its token.
 This is go-fabric's recipe (`docs/guides/persistence.md`, "Hot backup of a
-running node", at v0.38.2):
+running node", at v0.41.0):
 
 - **What is copied.** A running node's store through go-fabric's
   `node.Node.SnapshotStore`: one read transaction, so the copy holds the
@@ -229,7 +229,7 @@ again on every connection.
 | --- | --- | --- |
 | UDP `LISTEN` | `:5540` | Every Matter message. The add-on's `port` option sets it; change it when another Matter node on the same host uses 5540. |
 | UDP each node's `listen` | the next free port above `LISTEN`'s | A node created in the web UI (Nodes, below); the add-on's host networking needs no mapping. |
-| TCP `LISTEN` | off; on with `CAMERA` | Matter over TCP on the same port, for a camera's signals (Cameras, below; go-fabric `docs/guides/operations.md:73, 77` at v0.38.2). |
+| TCP `LISTEN` | off; on with `CAMERA` | Matter over TCP on the same port, for a camera's signals (Cameras, below; go-fabric `docs/guides/operations.md:73, 77` at v0.41.0). |
 | UDP 5353, `224.0.0.251`, `ff02::fb` | — | mDNS, below. |
 | IPv6 on the LAN | required | Matter's operational network is IPv6. |
 | TCP `WEB_LISTEN` | `127.0.0.1:8099`, the image's too; add-on `0.0.0.0:8486` | The web UI. Empty disables it. The image keeps it on loopback: `-e WEB_LISTEN=0.0.0.0:8099` (with `WEB_ALLOW` for `WEB_ADMIN`) opens it to the network. Reached by a DNS name, the name must be in `WEB_ALLOWED_HOSTS` (The web UI, below). |
@@ -527,7 +527,7 @@ Camera (device type 0x0142) through go-hamapping's camera row; a camera
 without it stays unmapped. The option is **off by default**: go-fabric's
 ecosystem gate keeps camera clusters out of host devices until a live test
 with Apple Home has passed (go-fabric `docs/guides/camera.md:681-703` at
-v0.38.2), and the daemon follows it until that test is recorded.
+v0.41.0), and the daemon follows it until that test is recorded.
 
 What the daemon does — signalling only:
 
@@ -549,7 +549,7 @@ What the daemon does — signalling only:
 **TCP.** A signal carries an SDP, which rarely fits one UDP message (1178
 bytes of payload); go-fabric sends it over the controller's TCP session
 and refuses it on a UDP session (go-fabric `docs/guides/camera.md:159-166`
-at v0.38.2).
+at v0.41.0).
 With `CAMERA` on, the node therefore accepts Matter over TCP on its port;
 let TCP 5540 through a firewall. A controller that reached the bridge over
 UDP cannot receive the answer: the log says `camera.signal_too_large` and
@@ -750,6 +750,46 @@ Health).
 
 The Operation page shows the daemon's version and uptime, its recent log
 and the log level (see Logs); changing the level is a write.
+
+## Diagnostic reports
+
+go-fabric keeps a diagnostic report of an operation that failed or that
+an administrator asked to explain (go-fabric `docs/guides/diagnostic-reports.md`
+at v0.41.0): pairing, reachability, composition, command, OTA, camera and
+startup. The web UI's Diagnostics page (go-fabric-ui `v0.24.0`) lists a
+node's reports, runs a diagnosis on demand, downloads a report in full
+(JSON, every identifier) or in the public variant (Markdown, every
+identifier replaced by a hash), copies the public variant as issue text
+and — with an issue URL — opens an issue with it.
+
+Each node's reports carry two host sections besides go-fabric's own:
+
+- **go-hamapping** (command and composition reports): per entity the row
+  that mapped it, the device type, the clusters, the verdict and the
+  options applied, and on a command report the last commands the mapping
+  refused or discarded (`refusal.N.kind`: `no-action`, `not-delivered`,
+  `no-consumer`, `out-of-range`, `discarded`) with the status the
+  controller got.
+- **ha2fabric** (`internal/bridge/diagnostics.go`): on a command report,
+  per entity on the endpoint, the last eight commands the daemon handed
+  Home Assistant — the service (`call.N.command`, never its data), the
+  result (`done`, `failed`, `unmapped`, `unserved`, `queue-full`), Home
+  Assistant's error and how long the call ran; go-fabric sees a command
+  answered once go-hamapping queued it, so whether Home Assistant took it
+  is only here. On a composition report, the exposure counts (candidates,
+  exposed, served, left out per layer of the rule) and the entities
+  go-fabric refused at the build.
+
+Entity ids and names sit in attributes go-fabric hashes in the public
+variant, and every hashed value is scrubbed from the report's texts.
+
+**Issue URL.** `ISSUE_URL` (`--issue-url`, the add-on's `issue_url`) is
+where **Open issue** goes: an `http` or `https` URL in which `{title}` and
+`{body}` stand for the issue's title and the public variant. The default
+is this project's tracker
+(`https://github.com/thingfabric/go-ha2fabric/issues/new?title={title}&body={body}`);
+`ISSUE_URL=off` (in the add-on: removing the option) offers only **Copy
+issue text**. A URL with credentials or another scheme is refused at start.
 
 ## Health
 

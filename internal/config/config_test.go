@@ -123,6 +123,32 @@ func TestNodeLimit(t *testing.T) {
 	}
 }
 
+// TestIssueURL: the web UI's issue template defaults to this project's
+// tracker, takes an http or https URL, and "off" offers none.
+func TestIssueURL(t *testing.T) {
+	base := map[string]string{"HA_URL": "ws://a/api/websocket", "HA_TOKEN": "t"}
+	load := func() (*Config, error) {
+		return Load([]string{"--store-path", t.TempDir() + "/s.db"}, MapEnv(base), io.Discard)
+	}
+	if c, err := load(); err != nil || c.IssueURL != DefaultIssueURL {
+		t.Fatalf("default: %+v %v", c, err)
+	}
+	base["ISSUE_URL"] = IssueURLOff
+	if c, err := load(); err != nil || c.IssueURL != "" {
+		t.Fatalf("off: %+v %v", c, err)
+	}
+	base["ISSUE_URL"] = "https://git.example/issues/new?title={title}&body={body}"
+	if c, err := load(); err != nil || c.IssueURL != base["ISSUE_URL"] {
+		t.Fatalf("own tracker: %+v %v", c, err)
+	}
+	for _, bad := range []string{"javascript:alert(1)", "ftp://x/y", "https://", "https://user:pw@git.example/new", "not a url"} {
+		base["ISSUE_URL"] = bad
+		if _, err := load(); err == nil || !strings.Contains(err.Error(), "ISSUE_URL") {
+			t.Errorf("%q: %v", bad, err)
+		}
+	}
+}
+
 func TestFlagsWin(t *testing.T) {
 	env := MapEnv(map[string]string{"HA_URL": "ws://a/api/websocket", "HA_TOKEN": "t", "LISTEN": ":6000", "LOG_LEVEL": "debug"})
 	c, err := Load([]string{"--listen", "[::]:5541", "--passcode", "34567890", "--discriminator", "0xABC", "--vendor-id", "65521", "--label", "Home", "--web-listen", "", "--dump-plan"}, env, io.Discard)

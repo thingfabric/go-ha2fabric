@@ -48,7 +48,7 @@ const (
 )
 
 // Defaults. The commissioning values are the public test values of
-// go-fabric's cookbook (docs/guides/embed-in-a-daemon.md §2 at v0.38.2, CSA test
+// go-fabric's cookbook (docs/guides/embed-in-a-daemon.md §2 at v0.41.0, CSA test
 // vendor 0xFFF1, product 0x8001). The passcode has no default: without
 // PASSCODE the configured node's is random, drawn on the first start and
 // kept beside the store (internal/nodes ConfiguredPasscode).
@@ -64,6 +64,12 @@ const (
 	// node is a Matter node of its own — a port, mDNS records, a store —
 	// and every one re-plans on each Home Assistant registry change.
 	DefaultNodeLimit = 8
+	// DefaultIssueURL is where the web UI files an issue about a
+	// diagnostic report unless ISSUE_URL says otherwise: this project's
+	// tracker, with go-fabric-ui's placeholders.
+	DefaultIssueURL = "https://github.com/thingfabric/go-ha2fabric/issues/new?title={title}&body={body}"
+	// IssueURLOff is the ISSUE_URL that offers no issue link.
+	IssueURLOff      = "off"
 	MaxNodeLimit     = 32
 	DefaultStoreFile = "ha2fabric.db"
 	// AddonStorePath is the store in the add-on's persistent /data.
@@ -72,7 +78,7 @@ const (
 	SelectionFile = "selection.json"
 	// TestPasscode is the public test passcode of go-fabric's examples and
 	// test harness (fabrictest.DefaultPasscode, fabrictest/device.go:35 at
-	// v0.38.2) and the default before 0.7.0: valid, so it is honoured when
+	// v0.41.0) and the default before 0.7.0: valid, so it is honoured when
 	// set explicitly, with a warning. go-fabric exposes no list of such
 	// values; its validator refuses only the trivial ones.
 	TestPasscode = 20202021
@@ -162,13 +168,20 @@ type Config struct {
 	// relays their WebRTC signalling (CAMERA, default false). It is off
 	// until a live test with Apple Home has passed: go-fabric's ecosystem
 	// gate keeps camera clusters out of host devices before that
-	// (go-fabric docs/guides/camera.md:681-703 at v0.38.2).
+	// (go-fabric docs/guides/camera.md:681-703 at v0.41.0).
 	Camera bool
 
 	// NodeLimit is how many nodes the web UI may create beside the
 	// configured one (NODE_LIMIT, default 8, 0 to 32); the registry's
 	// nodes live in nodes.json beside the store (internal/nodes).
 	NodeLimit int
+
+	// IssueURL is the web UI's issue template for a diagnostic report
+	// (ISSUE_URL, go-fabric-ui's Options.IssueURL): an http or https URL
+	// with {title} and {body} for the URL-encoded issue title and the
+	// report's public variant; empty (ISSUE_URL=off) offers only the
+	// copy. Default [DefaultIssueURL].
+	IssueURL string
 
 	// DumpPlan prints every candidate entity's verdict and exits.
 	DumpPlan bool
@@ -300,6 +313,7 @@ func Load(args []string, env Env, out io.Writer) (*Config, error) {
 	webAdmin := str("web-admin", "WEB_ADMIN", "false", "stand-alone: let the web UI write and show the pairing code")
 	cam := str("camera", "CAMERA", "false", "map camera entities and relay their WebRTC signalling (opt-in)")
 	limit := str("node-limit", "NODE_LIMIT", strconv.Itoa(DefaultNodeLimit), "how many nodes the web UI may create beside the configured one")
+	issue := str("issue-url", "ISSUE_URL", DefaultIssueURL, "where the web UI files an issue about a diagnostic report, {title} and {body} its placeholders; off offers none")
 	dump := fs.Bool("dump-plan", false, "print every candidate entity's verdict and exit")
 	ver := fs.Bool("version", false, "print the version and exit")
 	backup := fs.String("backup", "", "snapshot or remove: ask the running daemon on BACKUP_SOCKET for the hot backup's store snapshots, or to remove them, and exit (the add-on's backup hooks)")
@@ -414,7 +428,7 @@ func Load(args []string, env Env, out io.Writer) (*Config, error) {
 		add("LABEL must not be empty")
 	} else if len(c.Label) > 32 {
 		// NodeLabel is at most 32 bytes (go-fabric
-		// cluster/core/basic_information.go:601-603 at v0.38.2).
+		// cluster/core/basic_information.go:601-603 at v0.41.0).
 		add("LABEL is %d bytes, at most 32", len(c.Label))
 	} else if !text.Safe(c.Label) {
 		add("LABEL must be UTF-8 text without control or bidirectional control characters, got %q", c.Label)
@@ -446,6 +460,13 @@ func Load(args []string, env Env, out io.Writer) (*Config, error) {
 		add("NODE_LIMIT must be 0..%d, got %q", MaxNodeLimit, *limit)
 	} else {
 		c.NodeLimit = v
+	}
+	switch v := strings.TrimSpace(*issue); {
+	case v == IssueURLOff || v == "":
+	case validIssueURL(v):
+		c.IssueURL = v
+	default:
+		add("ISSUE_URL must be an http or https URL with a host, or %s, got %q", IssueURLOff, v)
 	}
 	if err := c.LogLevel.UnmarshalText([]byte(*level)); err != nil {
 		add("LOG_LEVEL must be debug, info, warn or error, got %q", *level)
@@ -546,7 +567,7 @@ func loopback(hostPort string) bool {
 
 // allowedHost says what is wrong with a WEB_ALLOWED_HOSTS entry, or "":
 // go-fabric-ui's rules for Options.AllowedHosts (fabricui/host.go:101-121
-// at v0.23.0), checked here so a wrong value fails at start like every
+// at v0.24.0), checked here so a wrong value fails at start like every
 // other option instead of after the node opened its store. An IP address
 // needs no entry: the Host check admits every one.
 func allowedHost(h string) string {
@@ -573,7 +594,7 @@ func allowedHost(h string) string {
 // add-on hands a list one item per line). Blank is every interface; an
 // empty name between separators or a name given twice is refused, as
 // go-fabric's node.Config.Validate refuses them (node/config.go:1247-1254
-// at v0.38.2),
+// at v0.41.0),
 // so the operator reads it here, with the variable's name, first.
 func splitInterfaces(s string, add func(string, ...any)) []string {
 	s = strings.TrimSpace(s)
@@ -611,3 +632,10 @@ var ErrHelp = flag.ErrHelp
 
 // IsHelp reports whether err is the -h of [Load].
 func IsHelp(err error) bool { return errors.Is(err, flag.ErrHelp) }
+
+// validIssueURL reports whether v is an http or https URL with a host:
+// the shape go-fabric-ui opens in a new tab (Options.IssueURL).
+func validIssueURL(v string) bool {
+	u, err := url.Parse(v)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" && u.User == nil
+}
