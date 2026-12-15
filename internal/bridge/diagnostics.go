@@ -5,16 +5,21 @@ package bridge
 
 import (
 	"context"
+	"errors"
 	"maps"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"sukramj.dev/go-hamapping"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/diagreport"
 	"thingfabric.dev/go-fabric/node"
 
+	"thingfabric.dev/go-ha2fabric/internal/adapt"
+	"thingfabric.dev/go-ha2fabric/internal/ha"
 	"thingfabric.dev/go-ha2fabric/internal/plan"
 )
 
@@ -46,12 +51,50 @@ const (
 )
 
 // outcome is what became of one command go-hamapping handed the daemon.
+// It holds no text of Home Assistant's or of the command's: an error
+// message can echo the call's data ("Value 42 for … is outside the valid
+// range"), and an adapt error quotes the payload; both stay in the log.
 type outcome struct {
-	at      time.Time
-	service string // domain.service, never the call's data
+	at time.Time
+	// service is the call's domain.service, or the command's method when
+	// no call was made; never the call's data.
+	service string
 	result  string
-	err     string
-	took    time.Duration
+	// code is the failure's class: Home Assistant's error code, or one
+	// of the daemon's own ([failureCode], [unmappedCode]).
+	code string
+	took time.Duration
+}
+
+// haCode is the shape of a Home Assistant error code the record keeps
+// (home_assistant_error, service_validation_error, …): anything else is
+// recorded as "other", so no text of an integration's rides in it.
+var haCode = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
+
+// failureCode is the class of a failed service call.
+func failureCode(err error) string {
+	var he *ha.Error
+	switch {
+	case errors.As(err, &he):
+		if haCode.MatchString(he.Code) {
+			return he.Code
+		}
+		return "other"
+	case errors.Is(err, context.DeadlineExceeded):
+		return "timeout"
+	case errors.Is(err, ha.ErrNotConnected), errors.Is(err, ha.ErrDisconnected):
+		return "not-connected"
+	}
+	return "error"
+}
+
+// unmappedCode is the class of a command adapt could not turn into a
+// service call.
+func unmappedCode(err error) string {
+	if errors.Is(err, adapt.ErrCommand) {
+		return "no-service"
+	}
+	return "error"
 }
 
 // now is the clock of the outcome record; a test replaces it.
@@ -131,9 +174,14 @@ func (b *Bridge) RegisterDiagnostics(n *node.Node) (remove func()) {
 // DiagnosticSection is the source of the daemon's own sections of
 // go-fabric's diagnostic reports of kind, nil for a kind it has none for:
 //
-//   - command: per entity on the report's endpoint, the last commands
-//     go-hamapping handed the daemon and what became of each — the Home
-//     Assistant service called, its result and error, how long it ran.
+//   - command: per entity on the report's endpoint (a part's endpoint
+//     names its owner's), the last commands go-hamapping handed the daemon
+//     and what became of each — the Home Assistant service called (or the
+//     command's method when no call was made), its result, the failure's
+//     class (Home Assistant's error code, never its message), how long it
+//     ran. An outcome is recorded when the call returns, so a report cut
+//     while a call is still running (go-fabric's own after a host failure)
+//     shows the calls before it; one cut on demand afterwards shows it.
 //     go-fabric sees the controller's command answered as soon as
 //     go-hamapping queued it; whether Home Assistant then took it is only
 //     the daemon's to tell.
@@ -155,22 +203,61 @@ func (b *Bridge) DiagnosticSection(kind node.DiagnosticReportKind) node.Diagnost
 	return nil
 }
 
-func (b *Bridge) commandSections(_ context.Context, r *diagreport.Report) []diagreport.Section {
-	if r == nil || r.Command == nil || r.Command.Endpoint == 0 {
+// window is how far back a command report's window reaches, on the
+// report's own clock: from Command.Since to the cut (End); 0 for the
+// whole record. The outcomes are stamped on the daemon's clock, so one is
+// compared by its age against this span, never by its time against
+// Since.
+func window(r *diagreport.Report) time.Duration {
+	if r.Command.Since.IsZero() || r.End.IsZero() {
+		return 0
+	}
+	return max(r.End.Sub(r.Command.Since), time.Nanosecond)
+}
+
+// entitiesAt are the entities whose built device, or one of whose parts,
+// the node serves as endpoint n — the primary first, then its riders —
+// from the first plan that serves it.
+func entitiesAt(plans []*hamapping.Plan, n datatype.EndpointNumber) []string {
+	for _, p := range plans {
+		for i := range p.Endpoints {
+			e := &p.Endpoints[i]
+			d := p.DeviceFor(e.Key)
+			if d == nil {
+				continue
+			}
+			hit := false
+			if m, ok := d.EndpointNumber(); ok && m == n {
+				hit = true
+			}
+			for _, part := range d.Parts() {
+				if m, ok := part.EndpointNumber(); ok && m == n {
+					hit = true
+				}
+			}
+			if hit {
+				return append([]string{e.Key}, e.Riders...)
+			}
+		}
+	}
+	return nil
+}
+
+func (b *Bridge) commandSections(ctx context.Context, r *diagreport.Report) []diagreport.Section {
+	if r == nil || r.Command == nil || ctx.Err() != nil {
+		return nil
+	}
+	ids := entitiesAt(b.Plans(), datatype.EndpointNumber(r.Command.Endpoint))
+	if len(ids) == 0 {
 		return nil
 	}
 	b.mu.Lock()
-	var ids []string
-	for i := range b.verdicts {
-		if v := &b.verdicts[i]; v.Exposed && uint16(v.Endpoint) == r.Command.Endpoint {
-			ids = append(ids, v.EntityID)
-		}
-	}
 	rec := make(map[string][]outcome, len(ids))
 	for _, id := range ids {
 		rec[id] = slices.Clone(b.outcomes[id])
 	}
 	b.mu.Unlock()
+	within := window(r)
 	at := now()
 	out := make([]diagreport.Section, 0, len(ids))
 	for _, id := range ids {
@@ -181,7 +268,7 @@ func (b *Bridge) commandSections(_ context.Context, r *diagreport.Report) []diag
 		}
 		n := 0
 		for _, o := range rec[id] {
-			if !r.Command.Since.IsZero() && o.at.Before(r.Command.Since) {
+			if within > 0 && at.Sub(o.at) > within {
 				continue
 			}
 			n++
@@ -193,7 +280,7 @@ func (b *Bridge) commandSections(_ context.Context, r *diagreport.Report) []diag
 			}
 			add("command", o.service)
 			add("result", o.result)
-			add("error", o.err)
+			add("code", o.code)
 			if o.took > 0 {
 				add("took", o.took.Round(time.Millisecond).String())
 			}

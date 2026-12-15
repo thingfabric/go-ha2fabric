@@ -466,7 +466,13 @@ func Load(args []string, env Env, out io.Writer) (*Config, error) {
 	case validIssueURL(v):
 		c.IssueURL = v
 	default:
-		add("ISSUE_URL must be an http or https URL with a host, or %s, got %q", IssueURLOff, v)
+		// The value is not echoed: a URL refused for its credentials
+		// would print them; its redacted form is safe.
+		got := "a value that is not a URL"
+		if u, err := url.Parse(v); err == nil {
+			got = strconv.Quote(u.Redacted())
+		}
+		add("ISSUE_URL must be an http or https URL with a host and no credentials, or %s, got %s", IssueURLOff, got)
 	}
 	if err := c.LogLevel.UnmarshalText([]byte(*level)); err != nil {
 		add("LOG_LEVEL must be debug, info, warn or error, got %q", *level)

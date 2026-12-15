@@ -141,7 +141,11 @@ func TestIssueURL(t *testing.T) {
 	if c, err := load(); err != nil || c.IssueURL != base["ISSUE_URL"] {
 		t.Fatalf("own tracker: %+v %v", c, err)
 	}
-	for _, bad := range []string{"javascript:alert(1)", "ftp://x/y", "https://", "https://user:pw@git.example/new", "not a url"} {
+	base["ISSUE_URL"] = "https://user:s3cr3t@git.example/new"
+	if _, err := load(); err == nil || strings.Contains(err.Error(), "s3cr3t") || !strings.Contains(err.Error(), "ISSUE_URL") {
+		t.Fatalf("credentials echoed or accepted: %v", err)
+	}
+	for _, bad := range []string{"javascript:alert(1)", "ftp://x/y", "https://", "https://user:pw@git.example/new", "not a url", "%zz"} {
 		base["ISSUE_URL"] = bad
 		if _, err := load(); err == nil || !strings.Contains(err.Error(), "ISSUE_URL") {
 			t.Errorf("%q: %v", bad, err)

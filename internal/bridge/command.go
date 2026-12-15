@@ -28,7 +28,7 @@ func (b *Bridge) onCommand(c model.Command) {
 	default:
 		b.drops.cmds.drop(slog.String("entity", c.Entity.Key()))
 		b.setStatus(func(s *Status) { s.CommandErrs++; s.LastCommand = "queue full" })
-		b.note(c.Entity.Key(), outcome{result: resultQueueFull})
+		b.note(c.Entity.Key(), outcome{service: c.Method, result: resultQueueFull})
 		b.restore(c.Entity.Key())
 	}
 }
@@ -88,7 +88,7 @@ func (b *Bridge) command(ctx context.Context, c model.Command) {
 		b.mu.Unlock()
 		b.log.Warn("bridge.command_unserved", slog.String("entity", id), slog.String("hint", "the entity left the bridge while its command was queued"))
 		b.setStatus(func(s *Status) { s.CommandErrs++; s.LastCommand = id + ": no longer exposed" })
-		b.note(id, outcome{result: resultUnserved})
+		b.note(id, outcome{service: c.Method, result: resultUnserved})
 		return
 	}
 	cur := b.states[id]
@@ -97,7 +97,7 @@ func (b *Bridge) command(ctx context.Context, c model.Command) {
 	if err != nil {
 		b.log.Warn("bridge.command_unmapped", slog.String("entity", id), slog.String("error", err.Error()))
 		b.setStatus(func(s *Status) { s.CommandErrs++; s.LastCommand = err.Error() })
-		b.note(id, outcome{result: resultUnmapped, err: err.Error()})
+		b.note(id, outcome{service: c.Method, result: resultUnmapped, code: unmappedCode(err)})
 		b.restore(id)
 		return
 	}
@@ -119,7 +119,7 @@ func (b *Bridge) command(ctx context.Context, c model.Command) {
 	})
 	o := outcome{service: sc.Domain + "." + sc.Service, result: resultDone, took: time.Since(started)}
 	if err != nil {
-		o.result, o.err = resultFailed, err.Error()
+		o.result, o.code = resultFailed, failureCode(err)
 	}
 	b.note(id, o)
 	if err != nil {

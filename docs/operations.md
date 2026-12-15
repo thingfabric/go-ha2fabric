@@ -771,17 +771,29 @@ Each node's reports carry two host sections besides go-fabric's own:
   `no-consumer`, `out-of-range`, `discarded`) with the status the
   controller got.
 - **ha2fabric** (`internal/bridge/diagnostics.go`): on a command report,
-  per entity on the endpoint, the last eight commands the daemon handed
-  Home Assistant — the service (`call.N.command`, never its data), the
-  result (`done`, `failed`, `unmapped`, `unserved`, `queue-full`), Home
-  Assistant's error and how long the call ran; go-fabric sees a command
-  answered once go-hamapping queued it, so whether Home Assistant took it
-  is only here. On a composition report, the exposure counts (candidates,
+  per entity on the endpoint (a part's endpoint names its owner's
+  entities), the last eight commands the daemon handed Home Assistant —
+  the service (`call.N.command`, never its data; the command's method
+  when no call was made), the result (`done`, `failed`, `unmapped`,
+  `unserved`, `queue-full`), the failure's class (`call.N.code`: Home
+  Assistant's error code such as `service_validation_error`, or
+  `timeout`, `not-connected`, `no-service`, `error`) and how long the call
+  ran. Home Assistant's error message and an unmappable command's payload
+  are not in the report — a message can echo the call's values; they are
+  in the log (`bridge.call_service_failed`, `bridge.command_unmapped`).
+  go-fabric sees a command answered once go-hamapping queued it, so
+  whether Home Assistant took it is only here. The outcome is recorded
+  when the call returns: a report go-fabric cuts on its own at a host
+  failure may come before it; a report run on demand afterwards
+  (Diagnostics → Command) shows it. On a composition report, the exposure counts (candidates,
   exposed, served, left out per layer of the rule) and the entities
   go-fabric refused at the build.
 
 Entity ids and names sit in attributes go-fabric hashes in the public
-variant, and every hashed value is scrubbed from the report's texts.
+variant, and every hashed value is scrubbed from the report's texts —
+from three characters up: a name of one or two characters is hashed in
+its attribute but can stay in a free text (go-fabric's scrubber). A
+command report's window ("since") is measured on the report's own clock.
 
 **Issue URL.** `ISSUE_URL` (`--issue-url`, the add-on's `issue_url`) is
 where **Open issue** goes: an `http` or `https` URL in which `{title}` and

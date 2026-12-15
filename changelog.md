@@ -16,7 +16,10 @@ All notable changes to this project are documented here. The format follows
   mapping's refusals) and the daemon's own: per entity the last Home
   Assistant calls a controller's commands became, with result, error and
   duration, and on a composition report the exposure counts and the build
-  refusals (`docs/operations.md`, Diagnostic reports).
+  refusals (`docs/operations.md`, Diagnostic reports). A failed call is
+  recorded by its class (Home Assistant's error code, `timeout`,
+  `not-connected`, `no-service`), never by Home Assistant's message or the
+  command's payload, which stay in the log.
 - `ISSUE_URL` (`--issue-url`, the add-on's `issue_url`): where the web
   UI's "Open issue" files an issue with a report's public variant. Default
   this project's issue form; `off` (in the add-on: removing the option)
