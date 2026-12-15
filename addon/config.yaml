@@ -114,6 +114,7 @@ options:
   log_level: info
   node_limit: 8
   mdns_interfaces: []
+  issue_url: "https://github.com/thingfabric/go-ha2fabric/issues/new?title={title}&body={body}"
 
 schema:
   port: port
@@ -140,3 +141,5 @@ schema:
   node_limit: int(0,32)
   mdns_interfaces:
     - str
+  # Optional: removed, the web UI offers no "Open issue", only the copy.
+  issue_url: url?

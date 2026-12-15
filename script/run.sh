@@ -81,6 +81,14 @@ if bashio::config.has_value 'mdns_interfaces'; then
 fi
 export MDNS_INTERFACES
 
+# Where the web UI files an issue about a diagnostic report; an empty
+# option offers only the copy of the report's text.
+if bashio::config.has_value 'issue_url'; then
+  export ISSUE_URL="$(bashio::config 'issue_url')"
+else
+  export ISSUE_URL="off"
+fi
+
 # --- Web UI through Ingress ---
 # On the host's network: listen on ingress_port and serve only the Ingress
 # proxy (172.30.32.2); the daemon's administrator there is a Home Assistant

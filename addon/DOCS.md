@@ -86,6 +86,7 @@ not mapped; the selection page shows each entity's verdict and reason.
 | `log_level` | list | `info` | `debug`, `info`, `warn` or `error`. |
 | `node_limit` | int | `8` | How many nodes the web UI may create beside this one (0 to 32; see Nodes). |
 | `mdns_interfaces` | list | `[]` | Host interfaces the bridge announces itself on over mDNS, by name (`enp0s18`, `vlan30`); empty is every interface. For a host on two networks whose router relays mDNS between them: name the one the controllers are on (the project's `docs/operations.md`, mDNS). Applies to every node. |
+| `issue_url` | url | this project's issue form | Where the web UI's **Open issue** files an issue about a diagnostic report: an `http` or `https` URL in which `{title}` and `{body}` stand for the issue's title and the report's public variant (every identifier hashed). Removed, the page offers only **Copy issue text**. Applies to every node. |
 
 ## Nodes
 

@@ -290,7 +290,7 @@ func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.W
 // warnings is the web UI's Options.Warnings: the host's (startWarnings),
 // the configured node's findings and the registry nodes', which every
 // node's status page reports (a registry node's handler inherits the
-// default's, go-fabric-ui fabricui/handler.go:650-661 at v0.23.0).
+// default's, go-fabric-ui fabricui/handler.go:656-667 at v0.24.0).
 func warnings(def *served, fl *fleet, host func() []fabricui.Warning) func(context.Context) []fabricui.Warning {
 	return func(ctx context.Context) []fabricui.Warning {
 		out := host()
@@ -324,7 +324,7 @@ const discardsMessage = "Controller commands answered with success that called n
 
 // counters is the web UI's Options.Counters (go-fabric-ui contract
 // 0.8.0): host-wide as warnings are — every node's status reads the
-// default's list (go-fabric-ui fabricui/handler.go:650-661 at v0.23.0) —, so discards is the sum
+// default's list (go-fabric-ui fabricui/handler.go:656-667 at v0.24.0) —, so discards is the sum
 // over the configured node's bridge and the registry nodes' (the
 // bridge.command_discarded lines, docs/operations.md).
 func counters(def *served, fl *fleet) func(context.Context) []fabricui.Counter {
@@ -358,6 +358,7 @@ func nodeConfig(cfg *config.Config) *fabricui.NodeConfigView {
 // server through it.
 func webOptions(cfg *config.Config, gate *supervisorGate, logger *slog.Logger, healthy func() bool, ui fabricui.Options) web.Options {
 	ui.Admin = admin(cfg, gate)
+	ui.IssueURL = cfg.IssueURL
 	ui.AllowedHosts, ui.AllowHost = cfg.WebAllowedHosts, allowHost(cfg)
 	// WEB_ADMIN without WEB_ALLOW was accepted for a loopback WEB_LISTEN
 	// by its text; the bound address must be loopback too.

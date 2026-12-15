@@ -8,7 +8,7 @@ github.com/coder/websocket v1.8.16
 github.com/dustin/go-humanize v1.1.0
 github.com/google/uuid v1.6.0
 github.com/miekg/dns v1.1.74
-github.com/oapi-codegen/runtime v1.9.1
+github.com/oapi-codegen/runtime v1.10.0
 github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec
 golang.org/x/net v0.65.0
 golang.org/x/sys v0.51.0
@@ -17,7 +17,7 @@ modernc.org/mathutil v1.7.1
 modernc.org/memory v1.13.2
 modernc.org/sqlite v1.64.0
 sukramj.dev/go-ha-catalog v0.6.1
-sukramj.dev/go-hamapping v0.15.3
+sukramj.dev/go-hamapping v0.16.0
 sukramj.dev/go-hamqtt v0.44.0
-thingfabric.dev/go-fabric v0.38.2
-thingfabric.dev/go-fabric-ui v0.23.0
+thingfabric.dev/go-fabric v0.41.0
+thingfabric.dev/go-fabric-ui v0.24.0
