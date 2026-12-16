@@ -42,7 +42,7 @@ var facade = map[string]bool{
 	// The daemon's log ring (issue #34, go-fabric #393; as in
 	// go-fabric-server's internal/arch): the slog.Handler in front of the
 	// daemon's own, whose records, level and stream go-fabric-ui's
-	// Operations port reads (go-fabric docs/guides/observability.md at v0.41.0).
+	// Operations port reads (go-fabric docs/guides/observability.md at v0.41.1).
 	"logring": true,
 	// The sections of go-fabric's diagnostic reports (concept v14 §I.3):
 	// the bridge's own (diagreport.Section, Attr, Report, Kind), which
@@ -54,13 +54,13 @@ var facade = map[string]bool{
 // testOnly are the go-fabric packages a test may import besides: the
 // in-process controller, its path helpers, the wall clock and the
 // scalar values a controller's attribute write carries
-// (cluster/spec/value.go:63 at v0.41.0, Uint8, which fabrictest.Write takes as a spec.Encodable).
+// (cluster/spec/value.go:63 at v0.41.1, Uint8, which fabrictest.Write takes as a spec.Encodable).
 var testOnly = map[string]bool{"fabrictest": true, "controller/client": true, "clock": true, "cluster/spec": true}
 
 // cameraOnly are the go-fabric packages internal/camera alone may import
 // besides the facade: cluster/camera, whose *camera.Provider carries the
 // camera's signals to the controller (go-fabric docs/guides/camera.md:
-// 114-136 at v0.41.0), whose ErrUnknownSession the relay retries on and
+// 114-136 at v0.41.1), whose ErrUnknownSession the relay retries on and
 // whose ErrPayloadTooLarge is the one error a signal over a UDP session
 // returns (:159-166). No other package reaches it.
 var cameraOnly = map[string]bool{"cluster/camera": true}
