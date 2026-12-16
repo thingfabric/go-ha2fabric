@@ -5,6 +5,12 @@ tracks the project release; the project's
 [changelog.md](https://github.com/thingfabric/go-ha2fabric/blob/main/changelog.md)
 has the details.
 
+## 0.14.1
+
+- Diagnostic reports: an IPv4 address with its port no longer stays in
+  a report's public variant, and a race at startup is gone (go-fabric
+  0.41.1, go-fabric-ui 0.24.1).
+
 ## 0.14.0
 
 - Diagnostic reports: the web UI's Diagnostics page lists each node's
