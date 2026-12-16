@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-16
+
+A patch release: go-fabric v0.41.1 and go-fabric-ui v0.24.1.
+
 ### Fixed
 
 - go-fabric `v0.41.1` (was `v0.41.0`): a data race in the start report's
