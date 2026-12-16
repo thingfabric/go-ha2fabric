@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- go-fabric `v0.41.1` (was `v0.41.0`): a data race in the start report's
+  probes, which `go test -race` showed on macOS, and an IPv4 address with
+  its port (`10.20.30.40:5580`) that a report's public variant left in
+  free text; the address is now hashed and the port kept.
+- go-fabric-ui `v0.24.1` (was `v0.24.0`): the web UI's contract parses
+  under a strict OpenAPI loader, and a node's reports refuse an unknown
+  endpoint or fabric the same way the report route does.
+
 ## [0.14.0] - 2026-12-15
 
 A minor release: diagnostic reports with Home Assistant's side of a command, and the `issue_url` option; go-fabric v0.41.0, go-fabric-ui v0.24.0, go-hamapping v0.16.0.
