@@ -4,6 +4,7 @@
 package bridge_test
 
 import (
+	"context"
 	"testing"
 
 	"thingfabric.dev/go-fabric/cluster/spec"
@@ -102,7 +103,7 @@ func TestNewDomainsEndToEnd(t *testing.T) {
 		t.Fatalf("valve %+v", st)
 	}
 	// volume_level 0.5 is CurrentLevel 127 (go-fabric
-	// cluster/spec/levelcontrol/values.go:34-39 at v0.41.1, LevelFromUnit).
+	// cluster/spec/levelcontrol/values.go:34-39 at v0.44.0, LevelFromUnit).
 	values, err = fabrictest.ReadCluster(e.ctx, e.pair, speaker, levelcontroldef.ClusterID)
 	if err != nil {
 		t.Fatal(err)
@@ -132,7 +133,7 @@ func TestNewDomainsEndToEnd(t *testing.T) {
 			client.EventAt(remote, switchdef.ClusterID, switchdef.EventInitialPress),
 			client.EventAt(remote, switchdef.ClusterID, switchdef.EventShortRelease),
 		},
-		Updated: func(r *client.Report) error { reports <- r; return nil },
+		Updated: func(_ context.Context, r *client.Report) error { reports <- r; return nil },
 	})
 	if err != nil {
 		t.Fatal(err)

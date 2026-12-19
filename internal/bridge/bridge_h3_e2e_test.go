@@ -126,9 +126,9 @@ func newUI(t *testing.T) (*env, *ui) {
 	ev := fabricui.NewEvents()
 	e := newEnv(t, expose.Rule{Assist: true}, func(o *setup) {
 		o.sel = sel
-		o.OnChange = func(keys []string, endpoints bool) {
+		o.OnChange = func(ctx context.Context, keys []string, endpoints bool) {
 			if len(keys) > 0 {
-				ev.Publish(fabricui.Event{Type: fabricui.EventExposureChanged, Data: fabricui.ExposureEvent{Keys: keys}})
+				ev.Publish(ctx, fabricui.Event{Type: fabricui.EventExposureChanged, Data: fabricui.ExposureEvent{Keys: keys}})
 			}
 		}
 	})

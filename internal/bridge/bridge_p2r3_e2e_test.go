@@ -115,7 +115,7 @@ func TestDroppedCommandAttributeBack(t *testing.T) {
 	// The queue full behind it: commands of an entity no longer served,
 	// dropped once the loop runs again.
 	gone := adapt.Entity(adapt.Input{EntityID: "switch.gone", Device: adapt.OwnDevice("switch.gone", "Gone")})
-	bridge.FillCommands(e.br, model.Command{Entity: gone, Method: hamapping.MethodTurnOn})
+	bridge.FillCommands(t.Context(), e.br, model.Command{Entity: gone, Method: hamapping.MethodTurnOn})
 	// Off, then On (an On on an on plug is no command): both dropped.
 	errs := e.br.Status().CommandErrs
 	for _, req := range []spec.RequestPayload{onoffdef.OffRequest{}, onoffdef.OnRequest{}} {

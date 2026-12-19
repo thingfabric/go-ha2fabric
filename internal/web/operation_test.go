@@ -153,7 +153,7 @@ func TestOperationsAdapter(t *testing.T) {
 	log, ring := NewLogger(io.Discard, lvl)
 	ops := NewOperations(ring, "1.2.3", time.Now().Add(-time.Minute))
 	got := make(chan fabricui.LogRecord, 1)
-	stop := ops.ObserveLog(func(r fabricui.LogRecord) { got <- r })
+	stop := ops.ObserveLog(func(_ context.Context, r fabricui.LogRecord) { got <- r })
 	defer stop()
 	log.With(slog.String("entity", "light.kitchen")).Info("bridge.synced")
 	select {
@@ -167,7 +167,7 @@ func TestOperationsAdapter(t *testing.T) {
 	if recs := ops.Log(1, 0); len(recs) != 1 || recs[0].Seq != 1 {
 		t.Fatalf("log %+v", recs)
 	}
-	if err := ops.SetLogLevel(slog.LevelError); err != nil || lvl.Level() != slog.LevelError || ops.LogLevel() != slog.LevelError {
+	if err := ops.SetLogLevel(t.Context(), slog.LevelError); err != nil || lvl.Level() != slog.LevelError || ops.LogLevel() != slog.LevelError {
 		t.Fatalf("SetLogLevel: %v, LevelVar %v", err, lvl.Level())
 	}
 	if in := ops.Info(); in.Uptime < time.Minute || in.StartedAt.IsZero() || in.Version != "1.2.3" {

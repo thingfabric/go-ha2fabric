@@ -87,7 +87,7 @@ type changes struct {
 	calls []change
 }
 
-func (c *changes) record(exposure []string, endpoints bool) {
+func (c *changes) record(_ context.Context, exposure []string, endpoints bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.calls = append(c.calls, change{slices.Clone(exposure), endpoints})

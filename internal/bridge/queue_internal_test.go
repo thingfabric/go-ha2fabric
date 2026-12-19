@@ -28,6 +28,15 @@ type fakeUp struct {
 	reads     atomic.Int32
 	call      func(ha.ServiceCall) error
 	calls     chan ha.ServiceCall
+	// ctxs, when set, takes each call_service's context as the call saw
+	// it: its value under requestKey and its Err.
+	ctxs chan seenCtx
+}
+
+// seenCtx is a call_service's context at the call.
+type seenCtx struct {
+	value any
+	err   error
 }
 
 var errFakeRead = errors.New("fake: no snapshot")
@@ -50,7 +59,10 @@ func (f *fakeUp) ListExposed(context.Context) (ha.Exposed, error) { return ha.Ex
 
 func (f *fakeUp) Connected() bool { return f.connected.Load() }
 
-func (f *fakeUp) CallService(_ context.Context, sc ha.ServiceCall) error {
+func (f *fakeUp) CallService(ctx context.Context, sc ha.ServiceCall) error {
+	if f.ctxs != nil {
+		f.ctxs <- seenCtx{value: ctx.Value(requestKey{}), err: ctx.Err()}
+	}
 	if f.calls != nil {
 		f.calls <- sc
 	}

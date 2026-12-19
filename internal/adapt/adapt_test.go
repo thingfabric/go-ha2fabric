@@ -194,7 +194,7 @@ func TestEntityDescription(t *testing.T) {
 // tilt_start_angle and tilt_end_angle reach Description.Extra unchanged,
 // so go-hamapping folds the tilt onto Matter's axis by the cover's own ends
 // (go-hamapping changelog.md [0.15.0], "What a host must do"; the values of
-// its rows_cover_test.go TestCoverTiltFolds, "50/[0,100]", at v0.16.0):
+// its rows_cover_test.go TestCoverTiltFolds, "50/[0,100]", at v0.17.0):
 // open at 50 and closed at both ends, Home Assistant's 25 and 75 are half
 // closed and 50 open. Without them the default ends hold, 100 - position.
 func TestCoverTiltEnds(t *testing.T) {
@@ -470,7 +470,7 @@ func TestAppliedStateIsNotACommand(t *testing.T) {
 	}
 	defer p.Close()
 	var got []model.Command
-	p.OnChange(func(c model.Command) { got = append(got, c) })
+	p.OnChange(func(_ context.Context, c model.Command) { got = append(got, c) })
 	p.Apply(context.Background(), "switch.coffee", adapt.State(st))
 	if len(got) != 0 {
 		t.Fatalf("an applied state was handed out: %+v", got)
