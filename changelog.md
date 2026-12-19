@@ -6,8 +6,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-19
+
+go-fabric v0.45.0, go-fabric-ui v0.28.0, go-hamapping v0.17.0. Host
+callbacks take a context; the Diagnostics page saves the public JSON
+report to attach to an issue.
+
 ### Changed
 
+- go-fabric `v0.44.0` → `v0.45.0` and go-fabric-ui `v0.27.0` → `v0.28.0`:
+  go-fabric's metrics carry the fabric index and the session type
+  (go-fabric issue 824), and the report view downloads a report's public
+  variant as JSON and saves it with an issue, whose text asks to attach
+  it (go-fabric-ui#146). The daemon implements no metrics port, so its
+  code is unchanged; every citation was compared between the tags and
+  re-pinned (none moved).
 - go-fabric `v0.41.1` → `v0.44.0`, go-fabric-ui `v0.24.1` → `v0.27.0`,
   go-hamapping `v0.16.0` → `v0.17.0`: host callbacks take a context
   first (go-fabric issue 811), and the daemon passes on the context it is
