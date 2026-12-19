@@ -6,6 +6,22 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- go-fabric `v0.41.1` → `v0.44.0`, go-fabric-ui `v0.24.1` → `v0.27.0`,
+  go-hamapping `v0.16.0` → `v0.17.0`: host callbacks take a context
+  first (go-fabric issue 811), and the daemon passes on the context it is
+  handed. A controller's command reaches Home Assistant's `call_service`
+  with the values of the controller's request (the node's handler
+  values, a tracing span), while the command queue, not the answered
+  request, still decides when the call is cancelled; a discarded command
+  is logged with that context, the web UI's events are published with the
+  sync's, and the Operation page's log stream and level change take the
+  record's and the request's. What reaches Home Assistant and what a
+  controller sees are unchanged. Every go-fabric citation is re-pinned:
+  the cited ranges were compared between the tags and moved where their
+  lines moved.
+
 ## [0.14.1] - 2026-12-16
 
 A patch release: go-fabric v0.41.1 and go-fabric-ui v0.24.1.

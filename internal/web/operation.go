@@ -4,6 +4,7 @@
 package web
 
 import (
+	"context"
 	"io"
 	"log/slog"
 	"time"
@@ -42,8 +43,9 @@ func NewOperations(ring *logring.Handler, version string, started time.Time) Ope
 // LogLevel is the level in force.
 func (o Operations) LogLevel() slog.Level { return o.ring.Level() }
 
-// SetLogLevel moves the level of the ring and of stderr together.
-func (o Operations) SetLogLevel(l slog.Level) error {
+// SetLogLevel moves the level of the ring and of stderr together; ctx
+// is the request's, which a level change does not need.
+func (o Operations) SetLogLevel(_ context.Context, l slog.Level) error {
 	o.ring.SetLevel(l)
 	return nil
 }
@@ -60,11 +62,13 @@ func (o Operations) Log(since uint64, limit int) []fabricui.LogRecord {
 }
 
 // ObserveLog registers fn for every record the ring takes from now on.
-func (o Operations) ObserveLog(fn func(fabricui.LogRecord)) func() {
+// ctx is the context the record was logged with, as the ring hands it on
+// (logring.Handler.Observe): its values without its cancellation.
+func (o Operations) ObserveLog(fn func(context.Context, fabricui.LogRecord)) func() {
 	if fn == nil {
 		return func() {}
 	}
-	return o.ring.Observe(func(r logring.Record) { fn(logRecord(r)) })
+	return o.ring.Observe(func(ctx context.Context, r logring.Record) { fn(ctx, logRecord(r)) })
 }
 
 // Info is the daemon's version and uptime; GoFabric is the build

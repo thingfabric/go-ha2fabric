@@ -41,10 +41,10 @@ func Serving(b *Bridge, id string) bool {
 func RunCommand(ctx context.Context, b *Bridge, c model.Command) { b.command(ctx, c) }
 
 // FillCommands queues c until the command queue is full.
-func FillCommands(b *Bridge, c model.Command) {
+func FillCommands(ctx context.Context, b *Bridge, c model.Command) {
 	for {
 		select {
-		case b.cmds <- c:
+		case b.cmds <- queuedCommand{ctx: ctx, c: c}:
 		default:
 			return
 		}

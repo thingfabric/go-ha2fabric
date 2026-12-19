@@ -20,11 +20,21 @@ import (
 // at 2026.12.2, blocking=True).
 const commandTimeout = 30 * time.Second
 
+// queuedCommand is a controller's command waiting for its call_service,
+// with the context go-hamapping's OnChange handed it.
+type queuedCommand struct {
+	ctx context.Context
+	c   model.Command
+}
+
 // onCommand is the plans' OnChange: it runs inline in the controller's
-// request, so it only queues (go-hamapping plan.go OnChange).
-func (b *Bridge) onCommand(c model.Command) {
+// request, so it only queues (go-hamapping plan.go OnChange). ctx goes
+// along, so the call_service runs with the request's values (the node's
+// HandlerContext values, a tracing span) under the command loop's
+// lifetime (requestValues).
+func (b *Bridge) onCommand(ctx context.Context, c model.Command) {
 	select {
-	case b.cmds <- c:
+	case b.cmds <- queuedCommand{ctx: ctx, c: c}:
 	default:
 		b.drops.cmds.drop(slog.String("entity", c.Entity.Key()))
 		b.setStatus(func(s *Status) { s.CommandErrs++; s.LastCommand = "queue full" })
@@ -62,8 +72,8 @@ func (b *Bridge) restore(id string) {
 // (an Off on a scene's plug, a Toggle of a mute). It is logged, so a
 // controller's "done" that changed nothing can be traced (#51); nothing
 // is called.
-func (b *Bridge) onDiscard(d hamapping.Discard) {
-	b.log.Info("bridge.command_discarded", slog.String("entity", d.Entity.Key()), slog.String("cluster", d.Cluster), slog.String("command", d.Command))
+func (b *Bridge) onDiscard(ctx context.Context, d hamapping.Discard) {
+	b.log.InfoContext(ctx, "bridge.command_discarded", slog.String("entity", d.Entity.Key()), slog.String("cluster", d.Cluster), slog.String("command", d.Command))
 	b.setStatus(func(s *Status) { s.Discards++ })
 }
 
@@ -73,8 +83,8 @@ func (b *Bridge) commandLoop(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			return
-		case c := <-b.cmds:
-			b.command(ctx, c)
+		case q := <-b.cmds:
+			b.command(requestValues(ctx, q.ctx), q.c)
 		}
 	}
 }
@@ -130,6 +140,29 @@ func (b *Bridge) command(ctx context.Context, c model.Command) {
 		return
 	}
 	b.log.Debug("bridge.call_service", slog.String("call", sc.String()))
+}
+
+// requestValues is run with the values of req: its Done, Err and
+// Deadline stay run's, so the command loop's end, not the controller's
+// finished request, ends a queued call_service, as before the request's
+// context went along. A key req does not carry is looked up in run.
+func requestValues(run, req context.Context) context.Context {
+	if req == nil {
+		return run
+	}
+	return valuesFrom{Context: run, req: req}
+}
+
+type valuesFrom struct {
+	context.Context
+	req context.Context
+}
+
+func (v valuesFrom) Value(key any) any {
+	if x := v.req.Value(key); x != nil {
+		return x
+	}
+	return v.Context.Value(key)
 }
 
 var _ ha.Handler = (*Bridge)(nil)
