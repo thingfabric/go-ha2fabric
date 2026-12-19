@@ -5,6 +5,12 @@ tracks the project release; the project's
 [changelog.md](https://github.com/thingfabric/go-ha2fabric/blob/main/changelog.md)
 has the details.
 
+## 0.15.0
+
+- A diagnostic report can be saved as a file (the public variant, without
+  identifiers) to attach to an issue, and opening an issue saves it too
+  (go-fabric 0.45.0, go-fabric-ui 0.28.0).
+
 ## 0.14.1
 
 - Diagnostic reports: an IPv4 address with its port no longer stays in
