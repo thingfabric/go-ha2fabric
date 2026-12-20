@@ -5,6 +5,13 @@ tracks the project release; the project's
 [changelog.md](https://github.com/thingfabric/go-ha2fabric/blob/main/changelog.md)
 has the details.
 
+## 0.16.0
+
+- **Open issue** on a diagnostic report opens the bug form with the report
+  in its **Generated diagnostic report** field, and the issue title tells
+  reports apart (kind, code, role, failed step, date, id); go-fabric-ui
+  0.30.0.
+
 ## 0.15.0
 
 - A diagnostic report can be saved as a file (the public variant, without

@@ -6,6 +6,20 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-20
+
+go-fabric-ui v0.30.0. Open issue goes through the bug form, and the issue
+title tells reports apart.
+
+### Changed
+
+- go-fabric-ui `v0.28.0` → `v0.30.0`: the issue title of a diagnostic
+  report names kind, code or outcome, role, failed step, start date and id
+  (go-fabric-ui#151), and `@thingfabric/fabric-ui/issue` exports the issue
+  schema (go-fabric-ui#154). Contract unchanged (0.26.0), so the daemon's
+  code is unchanged; every go-fabric-ui citation was compared between the
+  tags and re-pinned (none moved).
+
 ### Fixed
 
 - **Open issue** on a diagnostic report opens the bug form and puts the
