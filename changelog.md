@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **Open issue** on a diagnostic report opens the bug form and puts the
+  issue text into its new **Generated diagnostic report** field instead of
+  a free body, which the shared issue guard closed as a bypass; the field
+  stands in for the raw log and report uploads. The new default of
+  `ISSUE_URL` (the add-on's `issue_url`) is
+  `…/issues/new?template=bug_report.yml&title={title}&report={body}`; a
+  configured value equal to the old default is read as the new one, since
+  Home Assistant keeps an add-on's stored options.
+
 ## [0.15.0] - 2026-12-19
 
 go-fabric v0.45.0, go-fabric-ui v0.28.0, go-hamapping v0.17.0. Host

@@ -114,7 +114,7 @@ options:
   log_level: info
   node_limit: 8
   mdns_interfaces: []
-  issue_url: "https://github.com/thingfabric/go-ha2fabric/issues/new?title={title}&body={body}"
+  issue_url: "https://github.com/thingfabric/go-ha2fabric/issues/new?template=bug_report.yml&title={title}&report={body}"
 
 schema:
   port: port

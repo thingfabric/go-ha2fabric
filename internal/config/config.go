@@ -66,8 +66,17 @@ const (
 	DefaultNodeLimit = 8
 	// DefaultIssueURL is where the web UI files an issue about a
 	// diagnostic report unless ISSUE_URL says otherwise: this project's
-	// tracker, with go-fabric-ui's placeholders.
-	DefaultIssueURL = "https://github.com/thingfabric/go-ha2fabric/issues/new?title={title}&body={body}"
+	// tracker, with go-fabric-ui's placeholders. It opens the bug form and
+	// puts the issue text into the form's report field: the shared issue
+	// guard closes an issue whose body matches no form, and accepts the
+	// report field, which carries the report's schema marker, in place of
+	// the raw log and report uploads.
+	DefaultIssueURL = "https://github.com/thingfabric/go-ha2fabric/issues/new?template=bug_report.yml&title={title}&report={body}"
+	// LegacyIssueURL is the default before the issue form took the report:
+	// a free body, which the issue guard closes. Home Assistant keeps an
+	// add-on's stored options across updates, so an install carries it
+	// until the user edits it; Load reads it as [DefaultIssueURL].
+	LegacyIssueURL = "https://github.com/thingfabric/go-ha2fabric/issues/new?title={title}&body={body}"
 	// IssueURLOff is the ISSUE_URL that offers no issue link.
 	IssueURLOff      = "off"
 	MaxNodeLimit     = 32
@@ -463,6 +472,8 @@ func Load(args []string, env Env, out io.Writer) (*Config, error) {
 	}
 	switch v := strings.TrimSpace(*issue); {
 	case v == IssueURLOff || v == "":
+	case v == LegacyIssueURL:
+		c.IssueURL = DefaultIssueURL
 	case validIssueURL(v):
 		c.IssueURL = v
 	default:
