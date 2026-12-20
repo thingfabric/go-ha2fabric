@@ -528,7 +528,8 @@ func TestDefaultIssueURLOpensTheReportForm(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(form), "\n    id: report\n") {
+	// A Windows checkout carries CRLF line ends (core.autocrlf).
+	if !strings.Contains(strings.ReplaceAll(string(form), "\r\n", "\n"), "\n    id: report\n") {
 		t.Fatalf("%s has no field with id report", q.Get("template"))
 	}
 }
