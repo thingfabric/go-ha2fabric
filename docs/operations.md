@@ -798,8 +798,12 @@ command report's window ("since") is measured on the report's own clock.
 **Issue URL.** `ISSUE_URL` (`--issue-url`, the add-on's `issue_url`) is
 where **Open issue** goes: an `http` or `https` URL in which `{title}` and
 `{body}` stand for the issue's title and the public variant. The default
-is this project's tracker
-(`https://github.com/thingfabric/go-ha2fabric/issues/new?title={title}&body={body}`);
+is this project's bug form
+(`https://github.com/thingfabric/go-ha2fabric/issues/new?template=bug_report.yml&title={title}&report={body}`),
+with the text in the form's report field: the issue guard closes an issue
+whose body matches no form, and the report field stands in for the raw log
+and report uploads. The earlier default, a free `body`, is read as this
+one, since Home Assistant keeps an add-on's stored options across updates;
 `ISSUE_URL=off` (in the add-on: removing the option) offers only **Copy
 issue text**. A URL with credentials or another scheme is refused at start.
 

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -133,6 +134,11 @@ func TestIssueURL(t *testing.T) {
 	if c, err := load(); err != nil || c.IssueURL != DefaultIssueURL {
 		t.Fatalf("default: %+v %v", c, err)
 	}
+	base["ISSUE_URL"] = LegacyIssueURL
+	if c, err := load(); err != nil || c.IssueURL != DefaultIssueURL {
+		t.Fatalf("legacy default not mapped: %+v %v", c, err)
+	}
+	delete(base, "ISSUE_URL")
 	base["ISSUE_URL"] = IssueURLOff
 	if c, err := load(); err != nil || c.IssueURL != "" {
 		t.Fatalf("off: %+v %v", c, err)
@@ -503,5 +509,27 @@ func TestAddonSupervisorSocket(t *testing.T) {
 	// HA_URL and HA_TOKEN.
 	if c, err := Load(store, MapEnv(map[string]string{SupervisorSocketEnv: dir + "/absent.sock"}), io.Discard); err == nil || c != nil && c.Addon {
 		t.Fatalf("an absent socket made the add-on: %+v, %v", c, err)
+	}
+}
+
+// TestDefaultIssueURLOpensTheReportForm: the default opens the bug form
+// and fills its report field, the one the issue guard accepts in place of
+// the raw uploads; the form must carry that field.
+func TestDefaultIssueURLOpensTheReportForm(t *testing.T) {
+	u, err := url.Parse(DefaultIssueURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := u.Query()
+	if q.Get("template") != "bug_report.yml" || q.Get("report") != "{body}" || q.Get("title") != "{title}" || q.Has("body") {
+		t.Fatalf("default %q: want template=bug_report.yml, title={title}, report={body} and no body", DefaultIssueURL)
+	}
+	form, err := os.ReadFile(filepath.Join("..", "..", ".github", "ISSUE_TEMPLATE", q.Get("template")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A Windows checkout carries CRLF line ends (core.autocrlf).
+	if !strings.Contains(strings.ReplaceAll(string(form), "\r\n", "\n"), "\n    id: report\n") {
+		t.Fatalf("%s has no field with id report", q.Get("template"))
 	}
 }
