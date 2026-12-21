@@ -99,17 +99,17 @@ The owner's bar for go-fabric and its family, hosts included (go-fabric
 `CLAUDE.md`, "The architecture standard"; in the owner's words:
 "hervorragende Architektur, zukunftsweisend, innovativ, herausragend"). Here:
 
-- **Outstanding, not adequate.** Every layer is the best design we can
+- **The best design we can state.** Every layer is the best design we can
   state, coherent with the others, and judged as API design: one shape, no
   convenience seam.
 - **Forward-looking.** A decision is weighed against where Home Assistant,
   the ecosystems and the consumers are going, not only against today's need;
-  going ahead of matter-hub is allowed and recorded in `docs/by_design.md`,
+  going beyond matter-hub is allowed and recorded in `docs/by_design.md`,
   copying a limitation is not.
-- **Better than others, better than before, the right cut.** A concept
-  answers three questions in a section of its own: better than the comparison
-  target (matter-hub, for how a bridge behaves; never for Matter)? Better than
-  the state before? Is the split between go-fabric, go-hamapping, this host,
+- **Compared with the others and with before, the right cut.** A concept
+  answers three questions in a section of its own: how does it compare with
+  the comparison target (matter-hub, for how a bridge behaves; never for
+  Matter)? With the state before? Is the split between go-fabric, go-hamapping, this host,
   go-fabric-ui and go-fabric-server right? A concept without that section
   is not finished; `CONCEPT.md` has it.
 - **The check is stated, not assumed.** A recommendation put to the owner
