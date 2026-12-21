@@ -119,13 +119,13 @@ today's state until it lands.
 The three questions of the standard, for the target above. They compare
 design, not measured behaviour.
 
-- **Better than matter-hub?** In its form and in the single place for a
-  device's shape: one static binary embedding the protocol in process, and
+- **Compared with matter-hub.** Different in its form and in the single
+  place for a device's shape: one static binary embedding the protocol in process, and
   one table that decides what a device becomes. Not everywhere: matter-hub
   offers user-defined composed entities, go-ha2fabric composes nothing
   (`docs/by_design.md`, Composition). That is a recorded decision, not an
   advantage.
-- **Better than before?** Yes. Before A1, at `34075a6`, `Bridge.sync` held
+- **Compared with before.** Before A1, at `34075a6`, `Bridge.sync` held
   planning, the diff, the forget and replace rules, the batch and the
   status in one method (`internal/bridge/bridge.go:688-880`), so those
   rules were reachable only through a node. The rule with its overrides
