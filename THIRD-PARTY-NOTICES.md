@@ -31,10 +31,10 @@ sections of its diagnostic reports) and the generated
 `<cluster>def` packages; in tests its
 in-process controller (`fabrictest`).
 
-- Source: <https://github.com/thingfabric/go-fabric>, module `thingfabric.dev/go-fabric`, pinned `v0.45.0`.
-- Copyright (C) 2026 SukramJ. Apache License 2.0. Its `NOTICE` (go-fabric
-  is a semantic port of matter.js, Copyright matter.js contributors,
-  Apache License 2.0) and matter.js's `NOTICE`, with its own
+- Source: <https://github.com/thingfabric/go-fabric>, module `thingfabric.dev/go-fabric`, pinned `v0.46.0`.
+- Copyright (C) 2026 The go-fabric Authors. Apache License 2.0. Its `NOTICE`
+  (portions derived from matter.js, connectedhomeip, matterjs-server and the
+  smaller works it names) and those projects' notices, with its own
   `THIRD-PARTY-NOTICES.md`, are in
   [`licenses/modules/thingfabric.dev/go-fabric/`](licenses/modules/thingfabric.dev/go-fabric/).
 - Decision: concept v8 decision 0.2 — the daemon embeds go-fabric in
@@ -55,7 +55,7 @@ The web interface: the `fabricui` handlers and the built bundle embedded in
 the module (Svelte 5 pages compiled at go-fabric-ui's release; no Node.js
 in this build).
 
-- Source: <https://github.com/thingfabric/go-fabric-ui>, module `thingfabric.dev/go-fabric-ui`, pinned `v0.30.0`.
+- Source: <https://github.com/thingfabric/go-fabric-ui>, module `thingfabric.dev/go-fabric-ui`, pinned `v0.31.0`.
 - Copyright (C) 2026 SukramJ. Apache License 2.0; the bundle's npm
   licences and its `THIRD-PARTY-NOTICES.md` are in
   [`licenses/modules/thingfabric.dev/go-fabric-ui/`](licenses/modules/thingfabric.dev/go-fabric-ui/).

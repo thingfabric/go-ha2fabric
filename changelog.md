@@ -6,6 +6,28 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- go-fabric v0.45.0 → v0.46.0. The daemon's own code is unchanged; what a
+  controller or an operator sees:
+  - A pairing that ends without a session counts as one failed attempt,
+    whatever number of its messages were being handled, and a request that
+    arrives as a window opens is answered instead of refused after two seconds.
+  - The place of a removed fabric is given to a new one only once everything
+    kept for the old one is gone, its events included.
+  - A brightness step of 0 is refused, and so is one with a rate on a light whose
+    level is not known.
+  - An OnTime countdown no longer runs late on a busy machine.
+  - The archive and the images carry the licence texts of two small
+    MIT-licensed parts of go-fabric (zeroconf, cie-rgb-converter).
+  - The store moves to schema 13 at the first start, and 0.16.0 refuses to open
+    it afterwards: a way back needs the backup taken before.
+- go-fabric-ui `v0.30.0` → `v0.31.0`: the messages of the compatibility report
+  and of the mDNS findings are go-fabric's and worded anew; codes and
+  severities are unchanged. The rest of the release is the controller's half,
+  which this daemon does not serve. Every go-fabric and go-fabric-ui citation
+  was read again and re-pinned.
+
 ## [0.16.0] - 2026-12-20
 
 go-fabric-ui v0.30.0. Open issue goes through the bug form, and the issue
