@@ -153,7 +153,7 @@ its selection alone (`selection-<key>.json`; `docs/operations.md`, Nodes).
 A speaker's `volume_level` (0 to 1,
 `homeassistant/components/media_player/services.py:168-182` at 2026.12.2)
 is LevelControl's CurrentLevel 0 to 254 (go-fabric
-`cluster/spec/levelcontrol/values.go:14-46` at v0.46.0, `LevelFromUnit` and
+`cluster/spec/levelcontrol/values.go:14-46` at v0.47.0, `LevelFromUnit` and
 `UnitFromLevel`), as matter-hub maps it
 (`matter/behaviors/speaker-level-control-server.ts:37-40, 55-59, 85-96,
 165-166`). One difference: matter-hub sends `level / 254` as it is;
@@ -171,7 +171,7 @@ feature (`homeassistant/components/camera/const.py:78-82` at 2026.12.2;
 `camera/` below is that directory) through go-hamapping's camera row, but only
 with `CAMERA=true`, off by default: go-fabric's ecosystem gate keeps camera
 clusters out of host devices until a live test with Apple Home has passed
-(go-fabric `docs/guides/camera.md:699-714` at v0.46.0). The gate is go-fabric's
+(go-fabric `docs/guides/camera.md:699-714` at v0.47.0). The gate is go-fabric's
 rule, and a default that breaks it would ship an unverified device type to every
 user.
 
@@ -200,7 +200,7 @@ answer and candidates go back through go-fabric's `camera.Provider`
 signals, and the controller's peer connection is with Home Assistant's
 provider itself (`camera/webrtc.py:264-273`). The stream declaration is
 therefore nominal — one video, audio and snapshot stream, the values of
-go-hamapping's camera row and its caveat (`rows/camera.yaml` at v0.18.0) —
+go-hamapping's camera row and its caveat (`rows/camera.yaml` at v0.19.0) —
 since Home Assistant names no codec, resolution or frame rate
 (`camera/entity.py:513-536`). A relay without a media stack needs no
 codec of its own and adds no hop to the stream.
@@ -213,7 +213,7 @@ session, but does not send that offer to the controller yet
 go-ha2fabric refuses it: Home Assistant's WebRTC API takes the client's offer
 only (`camera/webrtc.py:252-258`), so the bridge has no offer of its own to
 give. The refusal carries INVALID_IN_STATE, which go-fabric's kit answers as is
-since `v0.15.6` (`cluster/camera/chime.go:260-268` at v0.46.0, `portError`,
+since `v0.15.6` (`cluster/camera/chime.go:260-268` at v0.47.0, `portError`,
 `specserver.CarriesStatus`; go-fabric #356). chip's camera controller starts a
 live view with `ProvideOffer`
 (`examples/camera-controller/commands/liveview/LiveViewCommands.cpp:40` at
@@ -251,4 +251,4 @@ at all: the node stays pending, offline, until its first list is applied,
 however long that takes, and the web UI shows the reason
 (`docs/operations.md`, Files, the start order): a node started without its
 devices tells every re-established subscription that the bridge has none
-(#99; go-fabric's cookbook "Embed in a daemon", §4 at `v0.46.0`).
+(#99; go-fabric's cookbook "Embed in a daemon", §4 at `v0.47.0`).
