@@ -15,6 +15,9 @@
 // size), and a package with statements and no floor fails. Raise a floor
 // in the commit that raises the coverage, to the whole percent below the
 // lowest of two runs; never lower one without a reason in that commit.
+//
+// The tool began in go-fabric-server (script/coverfloor at f1b2be0) and has
+// changed here since.
 package main
 
 import (
