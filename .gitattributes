@@ -1,0 +1,2 @@
+# The checks compare files byte for byte: LF on every checkout, Windows included.
+* text=auto eol=lf
