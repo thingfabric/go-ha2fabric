@@ -302,7 +302,7 @@ v0.6.1.
 - The camera host takes and passes WebRTC end reasons as go-fabric's
   `WebRTCEndReasonEnum` (#103) and reaches the camera's
   WebRtcTransportProvider through its typed server's `Host` instead of
-  asserting the kit server's type (go-fabric finding #45). No behaviour
+  asserting the kit server's type. No behaviour
   change.
 - The end-to-end tests invoke a command with the endpoint and the
   request that names it; `client.CommandAt` is gone (#106).
@@ -476,7 +476,7 @@ and the image are built for linux/amd64 and linux/arm64 only.
   makes as a command's (thingfabric/go-fabric#658), so go-hamapping drops
   its workaround for it; what reaches Home Assistant is unchanged (a level
   command "with On/Off" to the minimum still turns the light off there).
-  go-fabric's `WindowSnapshot` gains `Generation` (#657), unused here.
+  go-fabric's `WindowSnapshot` gains `Generation` (go-fabric #657), unused here.
 - go-fabric `v0.32.0` → `v0.34.0` and go-fabric-ui `v0.16.1` → `v0.18.1`.
   No deprecated go-fabric identifier was in use, so v0.34.0's removals
   change nothing here; the citations are read again at the new versions.
@@ -1408,7 +1408,7 @@ Dependency release: go-fabric `v0.15.4`, go-fabric-ui `v0.2.8`.
 - go-fabric `v0.15.3` → `v0.15.4`: `node.Observers.OnSurfaceChanged` announces
   an endpoint whose served surface an assembly changed; a withheld key's
   record leaves `Node.Surface().Withheld` on `Remove` and `Forget`; two test
-  flakes (#306). Nothing composed changes.
+  flakes (go-fabric #306). Nothing composed changes.
 - go-fabric-ui `v0.2.7` → `v0.2.8`: `surface_changed` comes from the node's
   observer, so a reassembly the host runs on its own reaches the stream too;
   the status page's warning count text is neutral; the Surface page shows the
@@ -1651,7 +1651,7 @@ Labels, the family's web UI, and the stable entity identity.
   step), and matter-hub does not say it; matter-hub's code says a lost endpoint number
   makes controllers "treat the recreated device as new and lose groups",
   naming Alexa (`packages/backend/src/services/bridges/bridge-endpoint-manager.ts:968-971`,
-  #438 at `:55-58`, at `664575a`). Expect to put the devices into rooms and
+  its issue #438 at `:55-58`, at `664575a`). Expect to put the devices into rooms and
   groups again.
 - go-fabric `v0.12.0`, go-hamapping `v0.2.0`; the command mapping uses
   go-hamapping's method constants.

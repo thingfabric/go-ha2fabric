@@ -81,7 +81,7 @@ registry snapshot (`ENDPOINT_REMOVAL_GRACE_MS`,
 reason it gives is the stored endpoint number, which goes with the
 endpoint, and with it the groups the controllers put the device in. An
 entity its filter drops is closed at once and keeps its number for a later
-re-inclusion (`:949-965`, issues #468, #404). go-ha2fabric removes the
+re-inclusion (`:949-965`, its issues #468, #404). go-ha2fabric removes the
 endpoint on the next sync, without a grace, and go-fabric keeps the
 removed key's number for its re-add (`v0.12.1`, and `v0.13.0` keeps a
 stored number until `Forget`), so an entity that comes back gets its
@@ -251,4 +251,4 @@ at all: the node stays pending, offline, until its first list is applied,
 however long that takes, and the web UI shows the reason
 (`docs/operations.md`, Files, the start order): a node started without its
 devices tells every re-established subscription that the bridge has none
-(#99; go-fabric's cookbook "Embed in a daemon", §4 at commit `c07b56ac2`).
+(#99; go-fabric's cookbook "Embed in a daemon", §4 at `v0.46.0`).

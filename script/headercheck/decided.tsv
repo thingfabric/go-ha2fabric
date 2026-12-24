@@ -1,3 +1,4 @@
 # path	work	what was read
 cmd/ha2fabric/backup.go	go-fabric-server	the same owner's repository, Apache-2.0; read function by function, both histories
 internal/web/operation.go	go-fabric-server	the same owner's repository, Apache-2.0; read function by function, both histories
+script/cite/main.go	go-hamapping	the same owner's repository, Apache-2.0; functions compared, both histories

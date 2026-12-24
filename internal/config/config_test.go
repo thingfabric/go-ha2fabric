@@ -511,7 +511,8 @@ func TestAddonSupervisorSocket(t *testing.T) {
 
 // TestDefaultIssueURLOpensTheReportForm: the default opens the bug form
 // and fills its report field, the one the issue guard accepts in place of
-// the raw uploads; the form must carry that field.
+// the raw uploads; the form must carry that field (after go-fabric-server's
+// TestDefaultIssueURLOpensTheBugForm).
 func TestDefaultIssueURLOpensTheReportForm(t *testing.T) {
 	u, err := url.Parse(DefaultIssueURL)
 	if err != nil {

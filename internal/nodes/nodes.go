@@ -22,7 +22,8 @@
 // rename), like the store beside it.
 //
 // The registry is the file and the allocation; starting and stopping the
-// nodes is the daemon's (cmd/ha2fabric).
+// nodes is the daemon's (cmd/ha2fabric). go-fabric-server's
+// internal/daemon/registry.go (2784372) follows this file.
 package nodes
 
 import (

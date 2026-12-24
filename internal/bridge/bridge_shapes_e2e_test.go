@@ -115,7 +115,7 @@ func TestCoverTilt(t *testing.T) {
 	if c := e.nextCall(e.coverInvoke(slats, wcdef.GoToTiltPercentageRequest{TiltPercent100thsValue: 0}), "cover.tilt_slats"); c.Service != "open_cover_tilt" {
 		t.Fatalf("GoToTiltPercentage 0 without SET_TILT_POSITION: %v", c)
 	}
-	// STOP_TILT without STOP: StopMotion is stop_cover_tilt (#43).
+	// STOP_TILT without STOP: StopMotion is stop_cover_tilt (go-hamapping #43).
 	if c := e.nextCall(e.coverInvoke(slats, wcdef.StopMotionRequest{}), "cover.tilt_slats"); c.Service != "stop_cover_tilt" || len(c.Data) != 0 {
 		t.Fatalf("StopMotion with STOP_TILT and no STOP: %v %v", c, c.Data)
 	}

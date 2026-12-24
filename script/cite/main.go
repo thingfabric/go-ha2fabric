@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (C) 2026 The go-ha2fabric Authors.
 
+// Structure: parallel to script/cite/main.go (go-hamapping) — both check that a citation names the version of go.mod and that its file and lines exist there.
+
+// The tool began here; go-hamapping took it over (script/cite at f7aa052), of
+// the same owner, and has changed it since.
+
 // Command cite checks the repository's citations of go-fabric,
 // go-fabric-ui and go-hamapping: each names go.mod's version of its module, and the
 // file and lines it cites exist there, in the module cache. A bump of

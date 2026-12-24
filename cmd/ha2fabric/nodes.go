@@ -159,7 +159,8 @@ func serve(base context.Context, client *ha.Client, fan *ha.Fanout, ncfg node.Co
 	return s, nil
 }
 
-// runPhase is where a run stands.
+// runPhase is where a run stands; go-fabric-server's
+// internal/daemon/nodes.go (bdec17e) has the same phases after these.
 type runPhase uint8
 
 const (
@@ -196,14 +197,13 @@ func (r *nodeRun) enter(p runPhase) {
 	r.phase = p
 }
 
-// prepare builds a run: node.New and the bridge on the unstarted node,
-// whose Primed starts it (go-fabric's cookbook "Embed in a daemon", §4 and
-// §6 at commit c07b56ac2, PR #756, in no tag yet: a batch before Start
-// only changes the set, and Start re-establishes the controllers' former
-// subscriptions, whose priming reports read the tree present then — a node
-// started before its first batch tells every controller that the bridge
-// has no devices, #99). comeback marks an erase's. It touches none of s's
-// state, so it needs no lock.
+// prepare builds a run: node.New and the bridge on the unstarted node, whose
+// Primed starts it (go-fabric's cookbook "Embed in a daemon", §4 and §6 at
+// v0.46.0, go-fabric PR #756: a batch before Start only changes the set, and
+// Start re-establishes the controllers' former subscriptions, whose priming
+// reports read the tree present then — a node started before its first batch
+// tells every controller that the bridge has no devices, #99). comeback marks
+// an erase's. It touches none of s's state, so it needs no lock.
 func (s *served) prepare(comeback bool) (*nodeRun, error) {
 	n, err := newNode(s.base, s.ncfg)
 	if err != nil {

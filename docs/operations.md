@@ -142,7 +142,7 @@ a new fabric, and every controller sees a new device.
 Assistant and applied the first batch of devices: starting re-establishes
 the controllers' subscriptions from the store, and each one's first report
 reads the endpoints present at that moment (go-fabric's cookbook "Embed in
-a daemon", §4 at commit `c07b56ac2`). A node started
+a daemon", §4 at `v0.46.0`). A node started
 before its devices tells every controller that the bridge has none, and
 Apple Home may then drop the accessories' rooms (#99). So a node never
 starts without them: the daemon builds every node and serves the web UI at

@@ -219,7 +219,7 @@ func TestImports(t *testing.T) {
 	}
 }
 
-// layerAllows reports whether a file of pkg may import the module's dep.
+// layerAllows (go-fabric-server's layerImport follows it) reports whether a file of pkg may import the module's dep.
 func layerAllows(pkg, dep string, isTest bool) bool {
 	if dep == pkg {
 		return true

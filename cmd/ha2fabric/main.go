@@ -153,16 +153,15 @@ func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.W
 		}
 	}
 
-	// The order of go-fabric's cookbook "Embed in a daemon", §4 and §6 at
-	// commit c07b56ac2 (go-fabric PR #756, in no tag yet): the backend runs
-	// first, and each node starts after its bridge applied the first batch, so
-	// the subscriptions Start re-establishes prime from the bridged endpoints
-	// (#99); every node stops after the backend. The one Home Assistant
-	// connection fans out to every node's bridge: the configured node's and
-	// the registry's. Nothing here waits for Home Assistant: every node is
-	// built and pending, its bridge's worker starts it after its first batch
-	// (served.primed) and never without one, and the web UI comes up at once
-	// and shows why a node is pending. A configured node whose Start then
+	// The order of go-fabric's cookbook "Embed in a daemon", §4 and §6 at v0.46.0
+	// (go-fabric PR #756): the backend runs first, and each node starts after its
+	// bridge applied the first batch, so the subscriptions Start re-establishes
+	// prime from the bridged endpoints (#99); every node stops after the backend.
+	// The one Home Assistant connection fans out to every node's bridge: the
+	// configured node's and the registry's. Nothing here waits for Home Assistant:
+	// every node is built and pending, its bridge's worker starts it after its
+	// first batch (served.primed) and never without one, and the web UI comes up
+	// at once and shows why a node is pending. A configured node whose Start then
 	// fails ends the daemon through startFailed, exit 1.
 	rctx, cancel := context.WithCancel(ctx)
 	defer cancel()

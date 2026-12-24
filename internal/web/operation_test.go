@@ -147,7 +147,8 @@ func TestOperationPage(t *testing.T) {
 }
 
 // TestOperationsAdapter: the port maps the ring one to one and observes
-// what arrives.
+// what arrives (after go-fabric-server's test of the same name,
+// internal/daemon/operation_test.go).
 func TestOperationsAdapter(t *testing.T) {
 	lvl := new(slog.LevelVar)
 	log, ring := NewLogger(io.Discard, lvl)

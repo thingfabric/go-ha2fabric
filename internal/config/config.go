@@ -76,6 +76,8 @@ const (
 	// a free body, which the issue guard closes. Home Assistant keeps an
 	// add-on's stored options across updates, so an install carries it
 	// until the user edits it; Load reads it as [DefaultIssueURL].
+	// The form's URL and this reading of the old one are go-fabric-server's
+	// (internal/daemon/guard.go, 5871ec7).
 	LegacyIssueURL = "https://github.com/thingfabric/go-ha2fabric/issues/new?title={title}&body={body}"
 	// IssueURLOff is the ISSUE_URL that offers no issue link.
 	IssueURLOff      = "off"
@@ -650,6 +652,7 @@ func IsHelp(err error) bool { return errors.Is(err, flag.ErrHelp) }
 
 // validIssueURL reports whether v is an http or https URL with a host:
 // the shape go-fabric-ui opens in a new tab (Options.IssueURL).
+// go-fabric-server's checkIssueURL (internal/daemon/guard.go) follows it.
 func validIssueURL(v string) bool {
 	u, err := url.Parse(v)
 	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" && u.User == nil

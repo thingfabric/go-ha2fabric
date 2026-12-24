@@ -37,7 +37,7 @@ type restartRun struct {
 // node restarts silently, and the report the re-established subscription primes
 // with names every bridged endpoint from before — when the node starts after its
 // bridge's first sync, as cmd/ha2fabric orders it (go-fabric's cookbook "Embed
-// in a daemon", §4 at commit c07b56ac2). The topology's Prepare runs after
+// in a daemon", §4 at v0.46.0). The topology's Prepare runs after
 // node.New and before Start on every start (fabrictest/device.go:65-71 at
 // v0.46.0), so it mirrors the daemon's steps up to its Primed; the helpers
 // mirror go-fabric's TestRestartPrimesPartsListFromTheTreeBuiltBeforeStart
@@ -187,9 +187,9 @@ func restartNode(t *testing.T, wait bool) (before, priming []datatype.EndpointNu
 	for len(reports) > 0 {
 		<-reports
 	}
-	// The silent restart (go-fabric fabrictest/silent_restart_test.go:27-38
-	// at v0.46.0, unchanged at c07b56ac2): every datagram the device sends while it stops is
-	// lost, as on a power cut; Start runs Prepare again.
+	// The silent restart (go-fabric fabrictest/silent_restart_test.go:27-38 at
+	// v0.46.0): every datagram the device sends while it stops is lost, as on a
+	// power cut; Start runs Prepare again.
 	addr := dev.Addr().String()
 	site.Net().Filter(func(d fabrictest.Datagram) bool { return d.From.String() != addr })
 	if err := dev.Stop(ctx); err != nil {

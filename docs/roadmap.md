@@ -284,7 +284,7 @@ was built the same day (go-ha2fabric 0.5.0):
   go-hamapping's camera row reads for `STREAM`.
 - [x] **go-hamapping** v0.4.0: `ports: host` in the row format,
   `Options.Ports`, the camera row (`rows/camera.yaml`).
-- [x] **go-fabric** v0.15.5 (#351): the signalling route — the provider invokes
+- [x] **go-fabric** v0.15.5 (go-fabric #351): the signalling route — the provider invokes
   `Answer`, `IceCandidates` and `End` on the session's peer node, fabric and
   originating endpoint, as chip's provider manager does
   (`examples/camera-app/linux/src/clusters/webrtc-provider/webrtc-provider-manager.cpp:1189-1219,
