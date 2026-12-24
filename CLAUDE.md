@@ -8,8 +8,7 @@ Home Assistant entities as a bridge for Matter controllers, in pure Go on go-fab
 [go-fabric](https://github.com/thingfabric/go-fabric) and share its project
 setup. **State: 0.14.1** (brief H3, two follow-ups, the family bump F1 and its follow-ups F2, brief R1–R5, brief R6, the go-fabric v0.15.6 and v0.17.0 bumps, the go-fabric v0.18.0 bump, brief C1, brief A1, brief E1, brief C2, brief C3 — go-hamapping v0.4.6, #51, the go-hamapping v0.4.7 bump, brief D1 — go-fabric v0.19.1, go-fabric-ui v0.8.0, go-hamapping v0.4.8, #41, #50, brief D2 — go-fabric v0.21.0, go-fabric-ui v0.9.0, go-hamapping v0.4.10, the go-fabric v0.22.1 bump with go-fabric-ui v0.9.1 and go-hamapping v0.4.11, the go-fabric v0.22.2 bump with go-fabric-ui v0.9.2 and go-hamapping v0.4.12, brief G1 — go-fabric v0.25.0 under thingfabric.dev, go-fabric-ui v0.13.0, go-hamapping v0.6.0, the review's go-hamapping v0.7.0 bump, brief M — the move to `thingfabric.dev/go-ha2fabric` and `ghcr.io/thingfabric/`, go-fabric-ui v0.14.0 under thingfabric.dev, brief R7 — go-fabric v0.26.0, go-fabric-ui v0.14.1, go-hamapping v0.7.1, the libraries under `sukramj.dev` (#80) — go-hamapping v0.8.0, go-hamqtt v0.41.0, go-ha-catalog v0.4.0, the review's phase 3 (supply chain, guards, citations), the review's phase 4 (convergence; go-fabric v0.27.0), the lift wave L1a and L1b — go-hamapping v0.11.1, go-hamqtt v0.42.0, go-ha-catalog v0.5.0, go-fabric v0.31.0, go-fabric-ui v0.16.1, `home-assistant/core` 2026.11.3; release 0.9.0 — go-hamapping v0.11.2, go-fabric v0.34.0, go-fabric-ui v0.18.1; release 0.10.0 — go-hamapping v0.12.1, go-fabric v0.36.0, go-fabric-ui v0.20.0; release 0.11.0 — go-hamapping v0.13.1, go-fabric v0.37.0, go-fabric-ui v0.21.0; release 0.11.1 — back to go-hamapping v0.12.1, go-fabric v0.36.0, go-fabric-ui v0.20.0 for #99; release 0.12.0 — the first batch before node.Start (#99, wave W99), go-hamapping v0.13.1, go-fabric v0.37.0, go-fabric-ui v0.21.0, go-hamqtt v0.43.0, go-ha-catalog v0.6.0; release 0.13.0 — every node started asynchronously, pending until its first Home Assistant list (#101), hot add-on backups (#104), the add-on hardening (#105, #107, #72), a cover's own tilt ends, go-fabric v0.38.2, go-fabric-ui v0.23.0, go-hamapping v0.15.0, go-hamqtt v0.44.0, go-ha-catalog v0.6.1): the daemon `cmd/ha2fabric` and its
 add-on. `CONCEPT.md` is the design, `docs/operations.md` the operator's
-page, `docs/by_design.md` the differences from matter-hub,
-`docs/reports/H2.md`, `H3.md`, `F1.md` and `F2.md` the waves' reports. Layout: `cmd/ha2fabric`
+page, `docs/by_design.md` the differences from matter-hub. Layout: `cmd/ha2fabric`
 (`main.go`, `nodes.go`: the composition root), `internal/ha`
 (the WebSocket client, the one-shot `Snapshot` read through `Source`,
 `Fanout` handing its one connection to several
@@ -70,8 +69,7 @@ These two hold today and stay:
   incremental mirror of the registries was rejected on 2026-11-05.
 
 **Target** (owner, 2026-11-05; `CONCEPT.md`, "Decided (owner,
-2026-11-05)"; `docs/roadmap.md`, tranches A1 and A2). Built with A1
-(`docs/reports/A1.md`), and held by `internal/arch`:
+2026-11-05)"; `docs/roadmap.md`, tranches A1 and A2). Held by `internal/arch`:
 
 - `cmd/ha2fabric` (`main.go`, `nodes.go`) is the one composition root: each
   node's configuration is `internal/config`'s translation (`Config.Node`)
@@ -195,7 +193,7 @@ doubling.
   re-read what is already in context; cite the earlier read.
 - **Delegate first reads.** A source tree's inventory (`home-assistant/core`
   at the pinned tag, matter-hub at the pinned commit, go-hamapping, this
-  repo) is a Sonnet read written to `notes/reads/read-*.md` with
+  repo) is a Sonnet read written to a local `read-*.md` with
   `file:line` for every fact and no judgement; the owner spot-checks the
   load-bearing lines and verifies every Home Assistant or matter-hub fact
   before it enters a brief, `docs/by_design.md` or a report — Sonnet's
@@ -210,9 +208,9 @@ doubling.
 - **One turn, every independent call.** Reads, checks and background
   starts that do not depend on each other go out together; a wait is a
   `Monitor` or an `until` loop in the background, not polling by hand.
-- **Short artefacts.** A brief (`notes/briefs/<date>-<wave>-<topic>.md`)
+- **Short artefacts.** A brief (kept locally, not in the repository)
   names decisions and sections, not prose; a report
-  (`docs/reports/<wave>.md`) follows the fixed shape — per section with
+  (kept locally too) follows the fixed shape — per section with
   the commits, guards with HEAD, differences from the brief or issue,
   decisions, left out, questions, `by_design` candidates; a `by_design`
   entry is one paragraph with the citations and one sentence of
@@ -254,8 +252,8 @@ doubling.
   coordinator turns.
 - **Agents read what the brief names.** An implementing agent gets the
   file list and the pinned sources in the brief, reads those, and reports
-  in the fixed shape; it does not survey the tree. The brief is copied to
-  `notes/briefs/` in the wave's first commit. One agent per brief; two
+  in the fixed shape; it does not survey the tree. Briefs and reports
+  are kept locally, not in the repository. One agent per brief; two
   agents only on disjoint paths.
 - **Push, pull request and tag are the session's own calls.** An
   implementing agent works locally — branch, commits, guards — and reports;
