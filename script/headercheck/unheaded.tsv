@@ -6,6 +6,7 @@
 .dockerignore	-	a list of patterns
 .claude/	-	configuration of a tool
 .github/	-	configuration of a service
+.gitattributes	-	a list of patterns
 .gitignore	-	a list of patterns
 .golangci.yaml	-	configuration of a tool
 AUTHORS	-	the list the heads name
