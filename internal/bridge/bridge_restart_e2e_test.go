@@ -24,9 +24,9 @@ import (
 	"thingfabric.dev/go-ha2fabric/internal/plan"
 )
 
-// w99Run is one start's bridge and its worker, as cmd/ha2fabric's
+// restartRun is one start's bridge and its worker, as cmd/ha2fabric's
 // prepare and install make them.
-type w99Run struct {
+type restartRun struct {
 	br     *bridge.Bridge
 	cancel context.CancelFunc
 	done   chan struct{}
@@ -46,7 +46,7 @@ type w99Run struct {
 // subscription.
 func TestRestartPrimesPartsListWithTheBridgedEndpoints(t *testing.T) {
 	t.Run("first sync before Start", func(t *testing.T) {
-		before, priming := w99Restart(t, true)
+		before, priming := restartNode(t, true)
 		for _, ep := range before {
 			if !slices.Contains(priming, ep) {
 				t.Fatalf("the re-established priming PartsList %v misses endpoint %d, served before the restart (%v)", priming, ep, before)
@@ -56,7 +56,7 @@ func TestRestartPrimesPartsListWithTheBridgedEndpoints(t *testing.T) {
 	// A characterisation of da64bf2's order: the bridge joins the
 	// connection only after Start, so the priming misses its endpoints.
 	t.Run("bridge joins after Start", func(t *testing.T) {
-		before, priming := w99Restart(t, false)
+		before, priming := restartNode(t, false)
 		for _, ep := range before {
 			if slices.Contains(priming, ep) {
 				t.Fatalf("the re-established priming PartsList %v names endpoint %d, which the bridge adds only after Start", priming, ep)
@@ -65,13 +65,13 @@ func TestRestartPrimesPartsListWithTheBridgedEndpoints(t *testing.T) {
 	})
 }
 
-// w99Restart serves the fixtures, commissions, subscribes to the
+// restartNode serves the fixtures, commissions, subscribes to the
 // Aggregator's PartsList, restarts the node silently and returns the
 // PartsList before the restart and the re-established priming one. wait
 // is the daemon's order (the bridge on the connection, Start once its
 // first batch called Primed); without it the bridge joins after Start, as
 // before.
-func w99Restart(t *testing.T, wait bool) (before, priming []datatype.EndpointNumber) {
+func restartNode(t *testing.T, wait bool) (before, priming []datatype.EndpointNumber) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	t.Cleanup(cancel)
@@ -90,7 +90,7 @@ func w99Restart(t *testing.T, wait bool) (before, priming []datatype.EndpointNum
 		defer close(clDone)
 		_ = cl.Run(rctx, fan)
 	}()
-	var cur *w99Run
+	var cur *restartRun
 	end := func() {
 		if cur != nil {
 			fan.Remove(cur.br)
@@ -119,7 +119,7 @@ func w99Restart(t *testing.T, wait bool) (before, priming []datatype.EndpointNum
 			defer close(done)
 			_ = br.Run(bctx)
 		}()
-		cur = &w99Run{br: br, cancel: bcancel, done: done}
+		cur = &restartRun{br: br, cancel: bcancel, done: done}
 		if !wait {
 			return
 		}
@@ -179,11 +179,11 @@ func w99Restart(t *testing.T, wait bool) (before, priming []datatype.EndpointNum
 		t.Fatalf("subscribe: %v", err)
 	}
 	t.Cleanup(sub.Close)
-	before = w99NextPartsList(ctx, t, site, reports, agg)
+	before = nextPartsList(ctx, t, site, reports, agg)
 	if len(before) == 0 {
 		t.Fatal("the node serves no bridged endpoint before the restart")
 	}
-	w99WaitPersistedSubscription(ctx, t, site, dev)
+	waitPersistedSubscription(ctx, t, site, dev)
 	for len(reports) > 0 {
 		<-reports
 	}
@@ -199,15 +199,15 @@ func w99Restart(t *testing.T, wait bool) (before, priming []datatype.EndpointNum
 	if err := dev.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
-	priming = w99NextPartsList(ctx, t, site, reports, agg)
+	priming = nextPartsList(ctx, t, site, reports, agg)
 	join()
 	return before, priming
 }
 
-// w99WaitPersistedSubscription waits until the device stored the
+// waitPersistedSubscription waits until the device stored the
 // subscription for re-establishment (go-fabric fabrictest/
 // silent_restart_test.go:213-227 at v0.46.0).
-func w99WaitPersistedSubscription(ctx context.Context, t *testing.T, site *fabrictest.Site, dev *fabrictest.Device) {
+func waitPersistedSubscription(ctx context.Context, t *testing.T, site *fabrictest.Site, dev *fabrictest.Device) {
 	t.Helper()
 	if err := site.Eventually(ctx, "the device to persist the subscription", func() bool {
 		persisted := false
@@ -222,9 +222,9 @@ func w99WaitPersistedSubscription(ctx context.Context, t *testing.T, site *fabri
 	}
 }
 
-// w99NextPartsList waits for the next report that carries the
+// nextPartsList waits for the next report that carries the
 // Aggregator's PartsList and returns it.
-func w99NextPartsList(ctx context.Context, t *testing.T, site *fabrictest.Site, reports chan *client.Report, agg datatype.EndpointNumber) []datatype.EndpointNumber {
+func nextPartsList(ctx context.Context, t *testing.T, site *fabrictest.Site, reports chan *client.Report, agg datatype.EndpointNumber) []datatype.EndpointNumber {
 	t.Helper()
 	var parts []datatype.EndpointNumber
 	if err := site.Eventually(ctx, "a PartsList report", func() bool {

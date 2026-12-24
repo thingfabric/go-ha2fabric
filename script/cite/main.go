@@ -83,7 +83,7 @@ var pathRe = regexp.MustCompile(`(?:\b(?:gf|ui|hm):)?((?:[A-Za-z0-9_.\-]+/)*[A-Z
 var contRe = regexp.MustCompile(`(?:^|[\s,(;])(:\s?\d+(?:-\d+)?)`)
 
 // versionRe finds a module version; versionReach is how far after a path
-// it is looked for (a sentence, as unit C's probe read it).
+// it is looked for: a sentence or two.
 var versionRe = regexp.MustCompile(`\bv\d+\.\d+\.\d+\b`)
 
 const versionReach = 300

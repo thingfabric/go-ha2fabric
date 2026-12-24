@@ -137,9 +137,10 @@ const (
 // a loopback IP literal), and with Watchdog also to a client in Allow
 // under a Host that is the IP address the connection arrived at; every
 // other request, and HealthPath when Healthy is nil, goes to next
-// unchanged. It stands ahead of the client filter: a probe inside the
-// container or on the host comes from loopback, which WEB_ALLOW need not
-// name.
+// unchanged. go-fabric-server's livez and localHost
+// (internal/daemon/web.go, b786537) follow this one and localHost. It
+// stands ahead of the client filter: a probe inside the container or on
+// the host comes from loopback, which WEB_ALLOW need not name.
 func (s *Server) health(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		route := r.URL.Path == LivePath || r.URL.Path == HealthPath && s.opts.Healthy != nil

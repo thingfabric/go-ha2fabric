@@ -33,9 +33,8 @@ Legend: `[ ]` open, `[~]` in progress, `[x]` done (release named; a
 
 Owner: go-hamapping. Largest gap between kit and table: nine sensor
 classes are mapped (`rows/sensor.yaml:10-191` at go-hamapping v0.2.1),
-about fifty are listed as unmappable "in H1" (`rows/sensor.yaml:221-224`
-at v0.2.1), and go-fabric has
-device types for a good part of them.
+about fifty are listed as not mapped yet (`rows/sensor.yaml:221-224` at
+v0.2.1), and go-fabric has device types for a good part of them.
 
 - [x] **Air quality**: `carbon_dioxide`, `carbon_monoxide`, `pm1`, `pm25`,
   `pm10`, `volatile_organic_compounds`, `nitrogen_dioxide`, `ozone`,
@@ -71,13 +70,12 @@ device types for a good part of them.
 - [x] **Leave unmappable, with the reason written into the row**: `date`,
   `timestamp`, `duration`, `monetary`, `enum`, `data_rate`, `data_size`,
   `signal_strength`, `uptime`, `distance`, `speed`, `weight`, `volume`,
-  `area`, the weather classes (`precipitation*`, `wind_*`,
-  `irradiance`), `blood_glucose_concentration`, `ph`, `conductivity`.
-  No Matter device type exists for these in go-fabric's kit; the row's
-  verdict should say "no Matter device type" without the "in H1" dating.
-  Done in go-hamapping v0.3.0 / go-ha2fabric 0.4.0:
-  `sensor/no_device_type` lists only the classes no row maps, without
-  "in H1".
+  `area`, the weather classes (`precipitation*`, `wind_*`, `irradiance`),
+  `blood_glucose_concentration`, `ph`, `conductivity`. No Matter device
+  type exists for these in go-fabric's kit; the row's verdict should say
+  that there is no Matter device type, not that the class is not mapped
+  yet. Done in go-hamapping v0.3.0 / go-ha2fabric 0.4.0:
+  `sensor/no_device_type` lists only the classes no row maps.
 
 ## R2 — Buttons, events and selects
 
@@ -114,9 +112,9 @@ and `text` had an explicit unmapped row each (`rows_gen.go:419, 851,
   Done in go-hamapping v0.3.0 / go-ha2fabric 0.4.0 (the options in Home
   Assistant's order, ChangeToMode → `select_option`).
 - [~] **`number`**: no direct Matter device type. Leave unmappable with
-  the reason; revisit only if a consumer names a use.
-  The verdict says so without "in H1" (go-hamapping v0.3.0 /
-  go-ha2fabric 0.4.0). Left: a use a consumer names.
+  the reason; revisit only if a consumer names a use. The verdict says
+  so (go-hamapping v0.3.0 / go-ha2fabric 0.4.0). Left: a use a consumer
+  names.
 - [~] **`text`**: no Matter device type; stays unmappable.
   Unchanged in go-hamapping v0.3.0 / go-ha2fabric 0.4.0. Left: nothing
   unless Matter gains a counterpart.
@@ -125,8 +123,8 @@ and `text` had an explicit unmapped row each (`rows_gen.go:419, 851,
 
 Owner: go-hamapping; go-ha2fabric's `internal/adapt` (`Service`'s climate
 cases in `command.go`) follows. The thermostat row (`rows/climate.yaml:11-25`
-at go-hamapping v0.2.1; `:159-180` at v0.8.0) excluded four things with
-caveats "not mapped in H1".
+at go-hamapping v0.2.1; `:159-180` at v0.8.0) excluded four things, each with
+a caveat.
 
 - [ ] **Preset modes** → Thermostat Presets (go-fabric
   `device/thermostat_hold_declaration_test.go` shows the declaration).

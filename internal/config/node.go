@@ -29,7 +29,8 @@ const (
 var spake2Salt = []byte("go-ha2fabric-spake2p-salt")
 
 // spake2Iterations is the verifier's PBKDF2 iteration count, the value of
-// go-fabric's cookbook daemon (go-zendure2mqtt internal/fabric).
+// go-fabric's cookbook daemon (go-zendure2mqtt
+// internal/fabric/fabric.go:42 at 1d552bf).
 const spake2Iterations = 1000
 
 // Node is the node's configuration from the daemon's (go-fabric's

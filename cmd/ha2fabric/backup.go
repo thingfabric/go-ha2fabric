@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (C) 2026 The go-ha2fabric Authors.
 
+// Structure: parallel to internal/daemon/backup.go (go-fabric-server) — both daemons follow go-fabric's recipe of a hot backup.
+
 package main
 
 import (
@@ -34,8 +36,11 @@ import (
 // out (*.db and SQLite's companions) and keeps the snapshots, the
 // post-backup hook deletes them (ha2fabric --backup remove), and a start
 // adopts a snapshot only where its live store is missing — the state a
-// restore leaves. The hooks reach the daemon over a Unix socket inside
-// the container (BACKUP_SOCKET): the web UI serves the Ingress proxy only.
+// restore leaves. The hooks reach the daemon over a Unix socket inside the
+// container (BACKUP_SOCKET): the web UI serves the Ingress proxy only. The
+// snapshots, their adoption and their removal follow go-fabric-server's
+// internal/daemon/backup.go at dfad23d (its branch go-fabric-0-38); its socket and its hook's client
+// (84d3457) follow listenBackup, serveBackup and backupCall here.
 
 // storeSuffix is a store file's suffix: every *.db in the store's
 // directory is a store (the configured node's ha2fabric.db, a registry
