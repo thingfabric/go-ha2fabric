@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package bridge_test
 
@@ -19,11 +19,11 @@ import (
 	"thingfabric.dev/go-ha2fabric/internal/plan"
 )
 
-// TestPrimedHoldsTheWorker (#101, brief W101 §4): Primed runs on the
-// worker, after the first sync's batch, and holds it — a registry event
-// that arrives while Primed runs starts no second sync, and so no batch,
-// until Primed returned. The daemon starts the node inside Primed, so no
-// batch runs beside its Start.
+// TestPrimedHoldsTheWorker (#101): Primed runs on the worker, after the
+// first sync's batch, and holds it — a registry event that arrives while
+// Primed runs starts no second sync, and so no batch, until Primed
+// returned. The daemon starts the node inside Primed, so no batch runs
+// beside its Start.
 func TestPrimedHoldsTheWorker(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	t.Cleanup(cancel)

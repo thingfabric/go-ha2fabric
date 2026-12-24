@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package ha_test
 
@@ -23,10 +23,9 @@ func bigState(id string, n int) string {
 		`"},"last_changed":"2026-11-24T10:00:00Z","last_updated":"2026-11-24T10:00:01Z"}`
 }
 
-// TestStateOverTheCap (HR-P2-bound-38): a state over MaxStateBytes keeps
-// its id, its state and its times and drops its attributes, saying so in
-// Oversized; one under it decodes whole. The same holds inside
-// state_changed.
+// TestStateOverTheCap: a state over MaxStateBytes keeps its id, its state
+// and its times and drops its attributes, saying so in Oversized; one
+// under it decodes whole. The same holds inside state_changed.
 func TestStateOverTheCap(t *testing.T) {
 	var st ha.State
 	if err := json.Unmarshal([]byte(bigState("sensor.big", ha.MaxStateBytes)), &st); err != nil {
@@ -51,8 +50,8 @@ func TestStateOverTheCap(t *testing.T) {
 	}
 }
 
-// TestGetStatesLogsTheOversized (HR-P2-bound-38): get_states names a
-// state over the cap in the log, with its entity id, once per entity.
+// TestGetStatesLogsTheOversized: get_states names a state over the cap in
+// the log, with its entity id, once per entity.
 func TestGetStatesLogsTheOversized(t *testing.T) {
 	url := hostile(t, func(ctx context.Context, ws *websocket.Conn) {
 		send(ctx, ws, `{"type":"auth_required"}`)
@@ -93,9 +92,9 @@ func TestGetStatesLogsTheOversized(t *testing.T) {
 	}
 }
 
-// TestReadLimitIsNamed (HR-P2-bound-37): a result over the read limit
-// fails its command with an error that says so — not only "connection
-// dropped" — and the connection's end carries it too.
+// TestReadLimitIsNamed: a result over the read limit fails its command
+// with an error that says so — not only "connection dropped" — and the
+// connection's end carries it too.
 func TestReadLimitIsNamed(t *testing.T) {
 	url := hostile(t, func(ctx context.Context, ws *websocket.Conn) {
 		send(ctx, ws, `{"type":"auth_required"}`)

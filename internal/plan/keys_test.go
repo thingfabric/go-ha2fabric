@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package plan_test
 
@@ -14,11 +14,11 @@ import (
 	"thingfabric.dev/go-ha2fabric/internal/plan"
 )
 
-// TestNoEmptyKey (decision 75, phase 4 P's v0.27.0 question): every
-// endpoint and part this bridge builds has a stable key that renders
-// non-empty, also for hostile entity ids and an empty registry id —
-// go-fabric refuses one at Add and Replace with ErrNoStableKey since
-// v0.27.0. It pins the answer at every go-hamapping bump.
+// TestNoEmptyKey: every endpoint and part this bridge builds has a stable
+// key that renders non-empty, also for hostile entity ids and an empty
+// registry id — go-fabric refuses one at Add and Replace with
+// ErrNoStableKey since v0.27.0. It pins the answer at every go-hamapping
+// bump.
 func TestNoEmptyKey(t *testing.T) {
 	s := snapshot(t)
 	attrs := map[string]any{"device_class": "smoke", "friendly_name": ""}

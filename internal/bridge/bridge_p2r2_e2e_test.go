@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package bridge_test
 
@@ -57,17 +57,17 @@ func (e *env) coverTiltNull(ep datatype.EndpointNumber) bool {
 	return err == nil && v.Null
 }
 
-// TestCoverTilt (HR-P2-adpt-33, decision 47): the fixtures' covers with
-// tilt are served — a venetian blind with every feature (255) and a
-// tilt-only one (240: OPEN_TILT, CLOSE_TILT, STOP_TILT, SET_TILT_POSITION;
-// cover/const.py:48-58 @2026.12.2) — and their commands reach Home
-// Assistant: the tilt-only cover's open and close move the tilt — with
-// OPEN_TILT and CLOSE_TILT through open_cover_tilt and close_cover_tilt
-// since go-hamapping v0.15.0 (rows/cover.yaml at v0.18.0, UpOrOpen and
-// DownOrClose with method open_tilt / close_tilt), set_cover_tilt_position
-// before — and without SET_TILT_POSITION they call open_cover_tilt and
-// close_cover_tilt, its tilt position is unknown and a GoToTiltPercentage
-// between 0 and 100 % is refused with FAILURE (go-hamapping #44).
+// TestCoverTilt: the fixtures' covers with tilt are served — a venetian
+// blind with every feature (255) and a tilt-only one (240: OPEN_TILT,
+// CLOSE_TILT, STOP_TILT, SET_TILT_POSITION; cover/const.py:48-58
+// @2026.12.2) — and their commands reach Home Assistant: the tilt-only
+// cover's open and close move the tilt — with OPEN_TILT and CLOSE_TILT
+// through open_cover_tilt and close_cover_tilt since go-hamapping v0.15.0
+// (rows/cover.yaml at v0.18.0, UpOrOpen and DownOrClose with method
+// open_tilt / close_tilt), set_cover_tilt_position before — and without
+// SET_TILT_POSITION they call open_cover_tilt and close_cover_tilt, its
+// tilt position is unknown and a GoToTiltPercentage between 0 and 100 % is
+// refused with FAILURE (go-hamapping #44).
 func TestCoverTilt(t *testing.T) {
 	e := newEnv(t, expose.Rule{Assist: true})
 	e.commission()
@@ -130,9 +130,8 @@ func TestCoverTilt(t *testing.T) {
 	}
 }
 
-// TestCoverShapesBuild (HR-P2-adpt-33, from X2's probe): every cover
-// shape go-hamapping calls mappable builds, by device class and
-// supported features.
+// TestCoverShapesBuild: every cover shape go-hamapping calls mappable
+// builds, by device class and supported features.
 func TestCoverShapesBuild(t *testing.T) {
 	for _, dc := range []any{nil, "blind", "shutter", "curtain", "awning", "garage", "shade", "window", "door", "damper", "gate"} {
 		for _, feat := range []int{3, 11, 15, 112, 128, 139, 143, 191, 240, 255} {
@@ -155,9 +154,9 @@ func TestCoverShapesBuild(t *testing.T) {
 	}
 }
 
-// TestSelect256Options (HR-P2-adpt-34, from X2's probe): a select of 256
-// options is unmappable in the dry plan (the web UI's preview,
-// --dump-plan) as on the node, for the same reason.
+// TestSelect256Options: a select of 256 options is unmappable in the dry
+// plan (the web UI's preview, --dump-plan) as on the node, for the same
+// reason.
 func TestSelect256Options(t *testing.T) {
 	e := newEnv(t, expose.Rule{Assist: true})
 	opts := make([]any, 256)
@@ -221,11 +220,10 @@ func (e *env) secondBattery() (refused, kept plan.Verdict) {
 	return refused, e.verdict(other)
 }
 
-// TestRefusedEntityKeepsItsSiblings (HR-P2-data-35, decision 40): a
-// refusal costs only the entity go-hamapping names as its owner
-// (BuildError.Owner): the second battery is unmappable, while the
-// temperature sensor it rode on, the battery that still rides there and
-// the other devices keep their endpoints.
+// TestRefusedEntityKeepsItsSiblings: a refusal costs only the entity
+// go-hamapping names as its owner (BuildError.Owner): the second battery
+// is unmappable, while the temperature sensor it rode on, the battery that
+// still rides there and the other devices keep their endpoints.
 func TestRefusedEntityKeepsItsSiblings(t *testing.T) {
 	e := newEnv(t, expose.Rule{Assist: true})
 	if _, ok := e.endpoint("switch.coffee"); !ok {

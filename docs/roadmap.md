@@ -11,18 +11,18 @@ adapter and fixtures. Items are ordered by value per row; work them
 top down, one tranche per wave, one pull request per repository.
 
 Every claim below carries its source. A line marked **unverified** is a
-reading question for the brief, not a fact.
+reading question, not a fact.
 
-Legend: `[ ]` open, `[~]` in progress (brief named), `[x]` done (release
-named; a "Left:" line names what was not built, open without a brief).
+Legend: `[ ]` open, `[~]` in progress, `[x]` done (release named; a
+"Left:" line names what was not built).
 
 ## How a tranche runs
 
-1. A Sonnet read of the sources the item names, written to
-   `notes/reads/read-<tranche>.md` with `file:line` for every fact.
-2. A brief in go-hamapping (`notes/briefs/`) naming the rows, their
-   device types and the Home Assistant keys each predicate reads; the
-   owner verifies every cited line.
+1. A read of the sources the item names, with `file:line` for every
+   fact.
+2. A plan in go-hamapping naming the rows, their device types and the
+   Home Assistant keys each predicate reads; the owner verifies every
+   cited line.
 3. The rows with their round trip through go-fabric's in-process
    controller, then go-ha2fabric: `internal/adapt` (state and command),
    a fixture in `testdata/ha/`, a `hatest` case, `docs/operations.md`
@@ -87,16 +87,17 @@ and `text` had an explicit unmapped row each (`rows_gen.go:419, 851,
 `number.yaml`, `select.yaml`).
 
 - [x] **`button`** → `device/generic_switch_gen.go` as a momentary switch:
-  a press from the controller side has no meaning (a button is an input
-  to Home Assistant, not an output), so the row is state-only: Home
-  Assistant's `button` state is the last press timestamp; a change
-  emits InitialPress and ShortRelease. Reading question: the GenericSwitch
-  event semantics go-fabric serves (`contract.SwitchEventEmitter`,
+  a press from the controller side has no meaning (a button is an input to
+  Home Assistant, not an output), so the row is state-only: Home
+  Assistant's `button` state is the last press timestamp; a change emits
+  InitialPress and ShortRelease. Reading question: the GenericSwitch event
+  semantics go-fabric serves (`contract.SwitchEventEmitter`,
   `CHANGELOG.md:174`) and how a controller shows a bridged switch that
-  never has a "current position".
-  Done in go-hamapping v0.3.0 / go-ha2fabric 0.4.0, as matter-hub does
-  it rather than as written here: an OnOffPlugInUnit whose On presses
-  the button (`press`), its OnOff always off (go-hamapping
+  never has a "current position". Done in go-hamapping v0.3.0 /
+  go-ha2fabric 0.4.0, as matter-hub does it
+  (`packages/backend/src/matter/endpoints/legacy/button/index.ts:15-42` at
+  `664575a`) rather than as written here: an OnOffPlugInUnit whose On
+  presses the button (`press`), its OnOff always off (go-hamapping
   `docs/by_design.md`).
 - [x] **`event`** → GenericSwitch too, with `event_types` as the
   positions when the type count fits (MultiPressMax), else a
@@ -171,22 +172,21 @@ caveats "not mapped in H1".
 Owner: go-hamapping.
 
 - [x] **`switch` with `device_class: switch`** stays an OnOffPlugInUnit
-  (`rows/switch.yaml:6-8`). Owner decision 2026-10-31: follow matter-hub,
-  which creates a plug-in unit for every `switch` and reads no
-  `device_class` (`packages/backend/src/matter/endpoints/legacy/switch/index.ts:13-22,
-  34-68` at `664575a`). Documented in go-hamapping's `docs/by_design.md`
-  (wave R1–R5).
-- [x] **Lock users and PINs**: closed without a code of our own (owner
-  decision 2026-10-31). Home Assistant keeps a per-lock default code in
-  the entity registry's lock options and inserts it when a `lock`,
-  `unlock` or `open` call carries none (`lock/entity.py:63-83,
-  228-245` at 2026.12.2); the daemon's calls carry none
-  (the `lock` entry of `payloads` in `internal/adapt/command.go`), so the operator sets the code
-  in Home Assistant. `docs/operations.md` §Locks with a code says where.
-  A code never passes through this daemon, its logs or its selection
-  file. Matter-side PIN credentials (matter-hub stores the controller's
-  PIN and forwards it as `data.code`, `behaviors/lock-server.ts:841-870`)
-  stay out of scope.
+  (`rows/switch.yaml:6-8`). Owner decision 2026-10-31: follow matter-hub, which
+  creates a plug-in unit for every `switch` and reads no `device_class`
+  (`packages/backend/src/matter/endpoints/legacy/switch/index.ts:13-22, 34-68`
+  at `664575a`). Documented in go-hamapping's `docs/by_design.md`.
+- [x] **Lock users and PINs**: closed without a code of our own (owner decision
+  2026-10-31). Home Assistant keeps a per-lock default code in the entity
+  registry's lock options and inserts it when a `lock`, `unlock` or `open` call
+  carries none (`lock/entity.py:63-83, 228-245` at 2026.12.2); the daemon's
+  calls carry none (the `lock` entry of `payloads` in
+  `internal/adapt/command.go`), so the operator sets the code in Home Assistant.
+  `docs/operations.md` §Locks with a code says where. A code never passes
+  through this daemon, its logs or its selection file. Matter-side PIN
+  credentials (matter-hub stores the controller's PIN and forwards it as
+  `data.code`, `packages/backend/src/matter/behaviors/lock-server.ts:841-870` at
+  `664575a`) stay out of scope.
 
 ## R5 — New domains with a kit device type
 
@@ -243,29 +243,30 @@ only for a convenience default. The facts:
 - Home Assistant at 2026.12.2 offers `camera/webrtc/offer`,
   `camera/webrtc/candidate`, `camera/webrtc/get_client_config`
   (`homeassistant/components/camera/webrtc.py:254, 335, 308`); the
-  answer and candidates arrive as subscription messages (`:40-97`).
+  answer and candidates arrive as subscription messages (`:40-90`).
   Camera capabilities name the stream types WEB_RTC and HLS and a
   two-way-audio flag (preview feature) (`camera/entity.py:515-536`); no
   codec, resolution or frame rate.
 - go-hamqtt's model has no camera with a stream; go-ha-catalog's MQTT
   `camera` is an image topic (`data/mqtt.json`, `image_topic`).
 
-Finding of 2026-10-31 (`notes/reads/read-r6-camera.md`, owner-verified
-on the go-fabric lines):
+Read on 2026-10-31:
 
 - chip's camera controller starts a live view with ProvideOffer
   (`examples/camera-controller/commands/liveview/LiveViewCommands.cpp:40`,
-  checkout 1dc3b69ed5e); the specification makes both SolicitOffer and
-  ProvideOffer mandatory on the provider (`WebRTC_Provider.xml:88, 199`).
-  A relay can serve ProvideOffer and refuse SolicitOffer.
-- chip's AllocateVideoStream validation reads only the request's ranges
-  and the declared stream usages, no sensor parameters
-  (`CameraAVStreamManagementCluster.cpp:2066-2141`); go-fabric checks
-  the same (`cluster/camera/avstream.go:871-888` at v0.27.0,
-  `videoStreamAllocate`). A placeholder stream
-  declaration is possible.
-- H264 is the mandatory codec (`CameraAVStreamManagement.xml:173-185`,
-  data model 1.7); Home Assistant's go2rtc provider produces it
+  checkout 1dc3b69ed5e); a provider has to have both SolicitOffer and
+  ProvideOffer (`data_model/1.7/clusters/WebRTC_Provider.xml:88, 199`
+  there). A relay can serve ProvideOffer and refuse SolicitOffer.
+- chip's check of VideoStreamAllocate reads the request's own fields and
+  ranges, the watermark and OSD features and the declared stream usages,
+  no sensor parameters
+  (`src/app/clusters/camera-av-stream-management-server/CameraAVStreamManagementCluster.cpp:2066-2141`,
+  `HandleVideoStreamAllocate`); go-fabric checks the same
+  (`cluster/camera/avstream.go:871-888` at v0.27.0,
+  `videoStreamAllocate`). A placeholder stream declaration is possible.
+- H264 is the one codec every camera has to have
+  (`data_model/1.7/clusters/CameraAVStreamManagement.xml:173-185`); Home
+  Assistant's go2rtc provider produces it
   (`homeassistant/components/go2rtc/__init__.py:441`).
 - **Blocker:** go-fabric has no facade route for the camera to invoke
   `Answer`, `IceCandidates` and `End` on the controller's
@@ -277,20 +278,21 @@ on the go-fabric lines):
 
 R6 was therefore not built in the R1–R5 run (owner decision 2026-10-31:
 build only on a green reading). go-fabric #351 shipped in v0.15.5, and R6
-was built the same day (brief R6, go-ha2fabric 0.5.0):
+was built the same day (go-ha2fabric 0.5.0):
 
-- [x] **Read**: the three questions above are answered; see the finding.
+- [x] **Read**: the three questions above are answered.
 - [x] **go-hamqtt**: not needed — `Description.Extra` carries
   `supported_features` (`internal/adapt/adapt.go:176-179`), which
   go-hamapping's camera row reads for `STREAM`.
 - [x] **go-hamapping** v0.4.0: `ports: host` in the row format,
   `Options.Ports`, the camera row (`rows/camera.yaml`).
-- [x] **go-fabric** v0.15.5 (#351): the signalling route — the provider
-  invokes `Answer`, `IceCandidates` and `End` on the session's peer node,
-  fabric and originating endpoint, as chip's provider manager does
-  (`webrtc-provider-manager.cpp:1189-1242` at 1dc3b69ed5e). Sensible
-  beside it: a kit default for a signalling-only camera that declares
-  one opaque H264 video stream, beside `device/defaults_camera.go`.
+- [x] **go-fabric** v0.15.5 (#351): the signalling route — the provider invokes
+  `Answer`, `IceCandidates` and `End` on the session's peer node, fabric and
+  originating endpoint, as chip's provider manager does
+  (`examples/camera-app/linux/src/clusters/webrtc-provider/webrtc-provider-manager.cpp:1189-1219,
+  1221-1299, 1301-1329` at 1dc3b69ed5e). Sensible beside it: a kit default for a
+  signalling-only camera that declares one opaque H264 video stream, beside
+  `device/defaults_camera.go`.
 - [x] **go-ha2fabric** 0.5.0: the subscriptions and the camera proxy in
   `internal/ha`, the relay in `internal/camera`, the option `CAMERA`
   (off by default), TCP for the signals (`docs/operations.md`, Cameras).
@@ -322,35 +324,34 @@ Not an entity gap: the target of `CONCEPT.md`, "Decided (owner,
 order: A1 needs nothing from another repository, A2 changes the table's
 interface.
 
-- [x] **A1 — the internal cut** (go-ha2fabric, PR #44; report `docs/reports/A1.md`). `internal/plan` (assess, the
-  effective rule with its overrides, the diff as batch operations),
+- [x] **A1 — the internal cut** (go-ha2fabric, PR #44). `internal/plan` (assess,
+  the effective rule with its overrides, the diff as batch operations),
   `internal/bridge` as the reconciler without `fabricui` and `config`,
-  `internal/exposure`, `cmd/ha2fabric` as the one composition root —
-  `main.go` and the per-node composition in `nodes.go` — with `--dump-plan`
-  on `internal/plan`. `internal/arch` holds the new layers in
-  the same wave.
-- [ ] **A2 — go-hamapping's own vocabulary** (go-hamapping, go-ha2fabric).
-  A vocabulary of the table's own and structured commands instead of MQTT
+  `internal/exposure`, `cmd/ha2fabric` as the one composition root — `main.go`
+  and the per-node composition in `nodes.go` — with `--dump-plan` on
+  `internal/plan`. `internal/arch` holds the new layers in the same wave.
+- [ ] **A2 — go-hamapping's own vocabulary** (go-hamapping, go-ha2fabric). A
+  vocabulary of the table's own and structured commands instead of MQTT
   payloads, which also moves the Matter knowledge out of `internal/adapt`;
   no separate neutral methods first. `internal/arch` then refuses go-fabric
   in `internal/adapt`, and go-hamqtt and `go-ha-catalog`'s MQTT tables leave
   wherever nothing reads them any more. Which of them remain is a reading
-  question for the brief (**unverified**). go-hamapping's `CONCEPT.md`
-  ("Consumers") changes with it.
+  question (**unverified**). go-hamapping's `CONCEPT.md` ("Consumers")
+  changes with it.
 
 ## C — Actions as plug-in units (2026-11-08)
 
-Owner decision of 2026-11-08 (go-hamapping brief C2).
+Owner decision of 2026-11-08.
 
-- [x] **`script`, `scene`, `automation`** → OnOffPlugInUnit that always
-  reads off (go-hamapping v0.4.5, rows `script/plug`, `scene/plug`,
-  `automation/plug`; go-ha2fabric 0.5.6). On calls `script.turn_on`,
-  `scene.turn_on` or `automation.trigger` (`script/services.yaml:4-8`,
-  `scene/services.yaml:3-14`, `automation/services.yaml:22-30` at
-  2026.12.2); `automation` joins `script` and `scene`, which leave "Not planned".
-  Parity with matter-hub as go-hamapping's `docs/by_design.md` cites it
-  (`legacy/script/index.ts:8-14`, `legacy/scene/index.ts:9-19`,
-  `legacy/automation/index.ts:8-14` at `664575a`).
+- [x] **`script`, `scene`, `automation`** → OnOffPlugInUnit that always reads
+  off (go-hamapping v0.4.5, rows `script/plug`, `scene/plug`, `automation/plug`;
+  go-ha2fabric 0.5.6). On calls `script.turn_on`, `scene.turn_on` or
+  `automation.trigger` (`script/services.yaml:4-8`, `scene/services.yaml:3-14`,
+  `automation/services.yaml:22-30` at 2026.12.2); `automation` joins `script`
+  and `scene`, which leave "Not planned". Parity with matter-hub as
+  go-hamapping's `docs/by_design.md` cites it
+  (`packages/backend/src/matter/endpoints/legacy/script/index.ts:8-14`,
+  `…/scene/index.ts:13-19`, `…/automation/index.ts:8-14` at `664575a`).
 
 ## Not planned, with the reason
 
@@ -368,8 +369,8 @@ Owner decision of 2026-11-08 (go-hamapping brief C2).
   go-hamapping's `docs/by_design.md`, not a default.
 - Node capabilities of go-fabric a Home Assistant bridge does not need:
   Thread Border Router, OTA, TLS, Joint Fabric, Network Infrastructure.
-- Bluetooth commissioning in the add-on: deferred to a later bundle S4 by
-  owner decision (brief F2, 2026-10-26, head).
+- Bluetooth commissioning in the add-on: deferred by owner decision
+  (2026-10-26).
 
 ## Sources
 

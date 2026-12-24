@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package camera_test
 
@@ -50,9 +50,9 @@ func fullHost(t *testing.T, timeout time.Duration) *camera.Host {
 	return h
 }
 
-// TestCloseHonoursItsDeadline (HR-P2-conc-60): Close of a host whose
-// sessions' controller is gone returns by its ctx's deadline, not after
-// one SignalTimeout per session in turn.
+// TestCloseHonoursItsDeadline: Close of a host whose sessions' controller
+// is gone returns by its ctx's deadline, not after one SignalTimeout per
+// session in turn.
 func TestCloseHonoursItsDeadline(t *testing.T) {
 	h := fullHost(t, 2*time.Second)
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
@@ -64,9 +64,9 @@ func TestCloseHonoursItsDeadline(t *testing.T) {
 	}
 }
 
-// TestCloseEndsSessionsInParallel (HR-P2-conc-60): with an ended ctx
-// (the worker's at a stop) the signals still go out, together, so Close
-// takes one SignalTimeout, not one per session.
+// TestCloseEndsSessionsInParallel: with an ended ctx (the worker's at a
+// stop) the signals still go out, together, so Close takes one
+// SignalTimeout, not one per session.
 func TestCloseEndsSessionsInParallel(t *testing.T) {
 	const timeout = 300 * time.Millisecond
 	h := fullHost(t, timeout)

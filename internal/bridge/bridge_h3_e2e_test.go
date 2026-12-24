@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package bridge_test
 
@@ -89,9 +89,9 @@ func TestRenameKeepsTheEndpoint(t *testing.T) {
 	}
 }
 
-// TestDisabledAndHiddenNeverAppear: even a glob that names them leaves
-// a disabled and a hidden entity without an endpoint, and the verdict
-// says why (brief H3 §2.3).
+// TestDisabledAndHiddenNeverAppear: even a glob that names them leaves a
+// disabled and a hidden entity without an endpoint, and the verdict says
+// why.
 func TestDisabledAndHiddenNeverAppear(t *testing.T) {
 	e := newEnv(t, expose.Rule{Include: []string{"light.*"}, Overrides: map[string]bool{"light.cellar": true}})
 	plan := byID(e.br.Plan())
@@ -249,8 +249,8 @@ func TestWebUI(t *testing.T) {
 	e, u := newUI(t)
 	e.commission()
 
-	// The labels column is list-valued (H3 Q2): the UI filters by one
-	// label, not by the combination.
+	// The labels column is list-valued: the UI filters by one label, not by
+	// the combination.
 	var sch struct {
 		Columns []fabricui.Column `json:"columns"`
 	}
@@ -348,7 +348,7 @@ func TestWebUI(t *testing.T) {
 		t.Fatalf("renamed plug %+v", it)
 	}
 	// The rename is the node label as typed, without the device name
-	// (hamapping.Options.Name, verbatim; H3 Q3).
+	// (hamapping.Options.Name, verbatim).
 	renamed, _ := e.endpoint("switch.coffee")
 	e.eventually("the node label is the rename", func() bool {
 		values, err := fabrictest.ReadCluster(e.ctx, e.pair, renamed, bridgedbidef.ClusterID)
@@ -365,9 +365,9 @@ func TestWebUI(t *testing.T) {
 	}
 }
 
-// TestUIWarnings: the UI's status carries the half-valid configuration
-// the log reports — a label value that names no label and an overrides
-// file moved aside at start (fabricui.Options.Warnings, H3 side effect).
+// TestUIWarnings: the UI's status carries the half-valid configuration the
+// log reports — a label value that names no label and an overrides file
+// moved aside at start (fabricui.Options.Warnings).
 func TestUIWarnings(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "selection.json")
 	if err := os.WriteFile(path, []byte("{not json"), 0o600); err != nil {

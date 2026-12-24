@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 // Package camera is the host of one Home Assistant camera on go-fabric's
 // camera kit: the ports of the Camera device type's
@@ -53,15 +53,13 @@ import (
 // controller's reason only against the highest value
 // (cluster/camera/provider.go:840-855 at v0.46.0).
 const (
-	// ReasonICEFailed (0, "No media connection could be established to
-	// the other party", Enums.xml:226) ends a session Home Assistant
-	// reported an error for, or whose signal did not reach the
-	// controller.
+	// ReasonICEFailed (0, Enums.xml:226: the media connection did not come
+	// about) ends a session Home Assistant reported an error for, or whose
+	// signal did not reach the controller.
 	ReasonICEFailed = wpdef.WebRTCEndReasonIceFailed
-	// ReasonUnknown (12, "Unknown or unspecified reason", Enums.xml:262)
-	// ends the sessions of a camera that went away: the entity left the
-	// bridge, or the connection to Home Assistant dropped. The enum has
-	// no value closer to it.
+	// ReasonUnknown (12, Enums.xml:262) ends the sessions of a camera that
+	// went away: the entity left the bridge, or the connection to Home
+	// Assistant dropped. The enum has no value closer to it.
 	ReasonUnknown = wpdef.WebRTCEndReasonUnknownReason
 )
 
@@ -94,17 +92,16 @@ var (
 	ErrCandidateTooLong = errors.New("camera: an ICE candidate over MaxCandidateBytes")
 )
 
-// MaxPendingCandidates bounds the controller's ICE candidates a session
-// queues until Home Assistant names its session (HR-P0-bound-28). Neither
-// the command (ProvideICECandidates' list is "min 1" only, go-fabric
-// cluster/spec/webrtctransportprovider/definition_gen.go:744 at v0.46.0)
-// nor the kit (cluster/camera/provider.go:807-825 at v0.46.0) bounds them. An ICE
-// agent gathers one host candidate per local address and one server
-// reflexive or relayed candidate per STUN or TURN server and address —
-// with bundling a few dozen at most — so 64 holds any real gathering
-// while it bounds what a controller can park in a session it never sees
-// answered. After Home Assistant's session event candidates pass through
-// unqueued.
+// MaxPendingCandidates bounds the controller's ICE candidates a session queues
+// until Home Assistant names its session. Neither the command
+// (ProvideICECandidates' list is "min 1" only, go-fabric
+// cluster/spec/webrtctransportprovider/definition_gen.go:744 at v0.46.0) nor the
+// kit (cluster/camera/provider.go:807-825 at v0.46.0) bounds them. An ICE agent
+// gathers one host candidate per local address and one server reflexive or
+// relayed candidate per STUN or TURN server and address — with bundling a few
+// dozen at most — so 64 holds any real gathering while it bounds what a
+// controller can park in a session it never sees answered. After Home
+// Assistant's session event candidates pass through unqueued.
 const MaxPendingCandidates = 64
 
 // MaxSessionCandidates bounds the controller's ICE candidates of one
@@ -118,17 +115,16 @@ const MaxPendingCandidates = 64
 const MaxSessionCandidates = 256
 
 // MaxCandidateBytes bounds one ICE candidate, its line and its sdpMid
-// together (HR-P2-bound-40, HR-P4-bound-21). A candidate line is a
-// foundation, a component, a transport, a priority, an address, a port,
-// a type and a few extensions (RFC 8839 section 5.1) — a real one is
-// under 300 bytes — and a media id is a short token. A longer one of Home
-// Assistant's is refused and logged, the session stays; a controller's
-// is refused with CONSTRAINT_ERROR (decision 78). The bound is the
-// host's own, not the specification's: ICECandidateStruct bounds the
-// line not at all and SdpMid only below ("min 1", go-fabric
+// together. A candidate line is a foundation, a component, a transport, a
+// priority, an address, a port, a type and a few extensions (RFC 8839
+// section 5.1) — a real one is under 300 bytes — and a media id is a short
+// token. A longer one of Home Assistant's is refused and logged, the
+// session stays; a controller's is refused with CONSTRAINT_ERROR. The
+// bound is the host's own, not the specification's: ICECandidateStruct
+// bounds the line not at all and SdpMid only below ("min 1", go-fabric
 // cluster/spec/webrtctransportprovider/definition_gen.go:264-265, 290 at
 // v0.46.0); CONSTRAINT_ERROR is the status of a field out of a server's
-// range, as chip answers one.
+// range.
 const MaxCandidateBytes = 1024
 
 // MaxSessions bounds a camera's WebRTC sessions. Each is a session of
@@ -143,24 +139,22 @@ const MaxCandidateBytes = 1024
 // household.
 const MaxSessions = 8
 
-// MaxSessionsPerFabric is one fabric's bound (decision 72), so one
-// ecosystem cannot take every session of the camera. The kit holds it
-// beside MaxSessions and evicts at both with what
-// [Host.WebRTCSessionEviction] hands it (go-fabric
+// MaxSessionsPerFabric is one fabric's bound, so one ecosystem cannot take
+// every session of the camera. The kit holds it beside MaxSessions and
+// evicts at both with what [Host.WebRTCSessionEviction] hands it (go-fabric
 // cluster/camera/provider.go:83-131 at v0.46.0); eviction is on only with
 // EvictIdle above zero beside a bound (cluster/camera/provider_cap.go:54-56
 // at v0.46.0). At a bound a new offer takes, only at MaxSessions and with
 // EvictAcrossFabrics, the longest-idle session of a fabric over its share
-// for a fabric under its share, else the offering fabric's own
-// longest-idle session; only one idle for EvictIdle; otherwise the kit
-// refuses the offer before the port is asked (provider_cap.go:98-142,
-// provider.go:720-730 at v0.46.0). A fabric's share is
-// max(1, MaxSessions / n), at most MaxSessionsPerFabric, where n is the
-// fabrics holding a session plus the offering one when it holds none
-// (provider_cap.go:180-190 at v0.46.0): with 8 and 4 two fabrics never
-// cross, and a third brings the table to 3, 3 and 2
-// (docs/guides/camera.md:492-494 at v0.46.0). Fabrics cross by decision
-// 80, which supersedes decision 72's eviction within the offering fabric.
+// for a fabric under its share, else the offering fabric's own longest-idle
+// session; only one idle for EvictIdle; otherwise the kit refuses the offer
+// before the port is asked (provider_cap.go:98-142, provider.go:720-730 at
+// v0.46.0). A fabric's share is max(1, MaxSessions / n), at most
+// MaxSessionsPerFabric, where n is the fabrics holding a session plus the
+// offering one when it holds none (provider_cap.go:180-190 at v0.46.0):
+// with 8 and 4 two fabrics never cross, and a third brings the table to 3,
+// 3 and 2 (docs/guides/camera.md:492-494 at v0.46.0). Fabrics cross so that
+// a new ecosystem gets its share of a full camera.
 //
 // The evicted session leaves CurrentSessions, the kit ends it through
 // [Host.EndSession] with OutOfResources, which unsubscribes Home
@@ -171,12 +165,12 @@ const MaxSessions = 8
 // and the camera's Offer, Answer and IceCandidates are activity
 // (provider.go:83-111, provider_peer.go:197-199 at v0.46.0); a view
 // someone watches signals nothing, so a session beyond a share may be a
-// watched view (provider.go:118-121 at v0.36.0). A SolicitOffer is
+// watched view (provider.go:120-123 at v0.46.0). A SolicitOffer is
 // admitted, and so evicts, before the port is asked (provider.go:607-622,
-// the port's refusal :622-626 at v0.36.0); this host serves none
-// ([Host.SolicitOffer]), so a solicit at a bound costs a view, and a
-// spent claim holds for EvictIdle (provider_cap.go:148-175 at v0.46.0).
-// An ecosystem sending SolicitOffer has not been observed.
+// the port's refusal :622-626 at v0.46.0); this host serves none
+// ([Host.SolicitOffer]), so a solicit at a bound costs a view, and a spent
+// claim holds for EvictIdle (provider_cap.go:148-175 at v0.46.0). An
+// ecosystem sending SolicitOffer has not been observed.
 const MaxSessionsPerFabric = MaxSessions / 2
 
 // Defaults of [Options].
@@ -399,10 +393,10 @@ func (h *Host) AttachDevice(d *device.Device) error {
 // Close ends every session with ReasonUnknown and stops the host. The
 // sessions end together: each one's unsubscribe and End go out at once,
 // also when ctx has ended (a daemon shutting down), and all of them are
-// bounded by one deadline — SignalTimeout from now, or ctx's deadline
-// when that is earlier (HR-P2-conc-60). Close returns by that deadline;
-// a signal still running then is abandoned, as is the host's other work
-// (a relay's last signal, a still).
+// bounded by one deadline — SignalTimeout from now, or ctx's deadline when
+// that is earlier. Close returns by that deadline; a signal still running
+// then is abandoned, as is the host's other work (a relay's last signal, a
+// still).
 func (h *Host) Close(ctx context.Context) {
 	h.mu.Lock()
 	if h.closed {
@@ -621,7 +615,7 @@ func (h *Host) WebRTCSessionBounds() (total, perFabric int) {
 
 // WebRTCSessionEviction implements go-hamapping's WebRTCSessionEviction
 // (ports.go:79-97 at v0.18.0): the kit evicts at the bounds after
-// Options.EvictIdle, across fabrics (decision 80; [MaxSessionsPerFabric]).
+// Options.EvictIdle, across fabrics ([MaxSessionsPerFabric]).
 func (h *Host) WebRTCSessionEviction() (idle time.Duration, acrossFabrics bool) {
 	return h.opts.EvictIdle, true
 }
@@ -710,11 +704,11 @@ func (h *Host) relay(ctx context.Context, ss *session) {
 }
 
 // event handles one event; false ends the relay. The host signals the
-// controller only for an event it acts on, and the kit counts the
-// camera's signals as the session's activity (go-fabric
+// controller only for an event it acts on, and the kit counts the camera's
+// signals as the session's activity (go-fabric
 // cluster/camera/provider_peer.go:197-199 at v0.46.0), so an event it
 // ignores or refuses does not keep the session from the eviction at the
-// bounds (HR-P2-bound-40).
+// bounds.
 func (h *Host) event(ctx context.Context, ss *session, ev ha.WebRTCEvent) bool {
 	switch ev.Type {
 	case ha.WebRTCSession:
@@ -746,9 +740,9 @@ func (h *Host) event(ctx context.Context, ss *session, ev ha.WebRTCEvent) bool {
 			// 89-92 at 0.3.0) has no counterpart in ICECandidates.
 			return true
 		}
-		// Home Assistant's side is held to the controller's bound
-		// (HR-P2-bound-40): MaxSessionCandidates per session, refused or
-		// relayed, and MaxCandidateBytes per candidate.
+		// Home Assistant's side is held to the controller's bound:
+		// MaxSessionCandidates per session, refused or relayed, and
+		// MaxCandidateBytes per candidate.
 		h.mu.Lock()
 		ss.got++
 		got := ss.got
@@ -920,10 +914,9 @@ func nominal(id uint16) error {
 
 // CaptureSnapshot implements csdef.SnapshotCapturePort: Home Assistant's
 // camera proxy still at the requested resolution, which Home Assistant
-// scales down only; the response names the size the JPEG has. One
-// request runs per camera at a time; a snapshot of the size it asks
-// shares its result, and a still younger than StillReuse is reused
-// (HR-P1-bound-17).
+// scales down only; the response names the size the JPEG has. One request
+// runs per camera at a time; a snapshot of the size it asks shares its
+// result, and a still younger than StillReuse is reused.
 func (h *Host) CaptureSnapshot(ctx context.Context, _ *uint16, res csdef.VideoResolutionStruct) (csdef.CaptureSnapshotResponse, error) {
 	data, ct, err := h.image(ctx, int(res.Width), int(res.Height))
 	if err != nil {

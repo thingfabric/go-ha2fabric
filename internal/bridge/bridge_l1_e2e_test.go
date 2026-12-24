@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package bridge_test
 
@@ -21,10 +21,9 @@ import (
 	"thingfabric.dev/go-ha2fabric/internal/expose"
 )
 
-// TestCommandFunctionsSetBeforeBuild (HM-P0-pre-69): a plan's command
-// functions are set before Build, so a command a built device takes
-// before the node serves it is handed on, not refused for want of an
-// OnChange.
+// TestCommandFunctionsSetBeforeBuild: a plan's command functions are set
+// before Build, so a command a built device takes before the node serves
+// it is handed on, not refused for want of an OnChange.
 func TestCommandFunctionsSetBeforeBuild(t *testing.T) {
 	const id = "cover.living_blind"
 	errs := make(chan error, 1)
@@ -49,9 +48,8 @@ func TestCommandFunctionsSetBeforeBuild(t *testing.T) {
 	}
 }
 
-// TestFailedBuildClosesItsPlan (HM-P2-consumer-105): a plan whose Build
-// failed is closed by the sync that built it, and the group keeps no
-// plan.
+// TestFailedBuildClosesItsPlan: a plan whose Build failed is closed by the
+// sync that built it, and the group keeps no plan.
 func TestFailedBuildClosesItsPlan(t *testing.T) {
 	const id = "cover.living_blind"
 	closes := bridge.PlanCloses(t)
@@ -84,9 +82,9 @@ func TestFailedBuildClosesItsPlan(t *testing.T) {
 	}
 }
 
-// TestReplacedGroupClosesItsPlan (HM-P2-consumer-105): a re-sync that
-// replaces a group's endpoints closes the plan before, so the replaced
-// device's handled command is refused and reaches no one.
+// TestReplacedGroupClosesItsPlan: a re-sync that replaces a group's
+// endpoints closes the plan before, so the replaced device's handled
+// command is refused and reaches no one.
 func TestReplacedGroupClosesItsPlan(t *testing.T) {
 	const id = "cover.living_blind"
 	closes := bridge.PlanCloses(t)
@@ -122,10 +120,10 @@ func TestReplacedGroupClosesItsPlan(t *testing.T) {
 	}
 }
 
-// TestOutageReplaysNoPress (HM-P2-consumer-104): Home Assistant's outage
-// reaches each served entity through its plan as the unavailable state,
-// which forgets an event entity's baseline: a timestamp that moved during
-// the outage is the baseline after the reconnect, not a press.
+// TestOutageReplaysNoPress: Home Assistant's outage reaches each served
+// entity through its plan as the unavailable state, which forgets an event
+// entity's baseline: a timestamp that moved during the outage is the
+// baseline after the reconnect, not a press.
 func TestOutageReplaysNoPress(t *testing.T) {
 	const id = "event.hall_remote"
 	e := newEnv(t, expose.Rule{Assist: true})
@@ -176,10 +174,10 @@ func TestOutageReplaysNoPress(t *testing.T) {
 	}
 }
 
-// TestRestoreDuringOutageKeepsUnreachable (HM-P2-consumer-104): a
-// controller's command during Home Assistant's outage fails for want of a
-// connection; its restore applies the unavailable state, not the one
-// held from before the outage, so the device stays unreachable.
+// TestRestoreDuringOutageKeepsUnreachable: a controller's command during
+// Home Assistant's outage fails for want of a connection; its restore
+// applies the unavailable state, not the one held from before the outage,
+// so the device stays unreachable.
 func TestRestoreDuringOutageKeepsUnreachable(t *testing.T) {
 	const id = "cover.living_blind"
 	e := newEnv(t, expose.Rule{Assist: true})
@@ -208,10 +206,10 @@ type connectedUp struct{ bridge.Upstream }
 
 func (connectedUp) Connected() bool { return true }
 
-// TestQuickReconnectReplaysNoPress (HM-P2-consumer-104): an outage whose
-// sync never saw Home Assistant away (unreachable did not run) is
-// forgotten by the next sync that reads it: a timestamp moved during the
-// outage is the baseline, not a press.
+// TestQuickReconnectReplaysNoPress: an outage whose sync never saw Home
+// Assistant away (unreachable did not run) is forgotten by the next sync
+// that reads it: a timestamp moved during the outage is the baseline, not
+// a press.
 func TestQuickReconnectReplaysNoPress(t *testing.T) {
 	const id = "event.hall_remote"
 	e := newEnv(t, expose.Rule{Assist: true}, func(s *setup) {

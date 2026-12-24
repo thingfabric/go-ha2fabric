@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+# Copyright (C) 2026 The go-ha2fabric Authors.
 # Home Assistant add-on Dockerfile (the local-build fallback; the preferred path
 # is the pre-built image `image:` in addon/config.yaml names, built by
 # .github/workflows/addon-image.yml).
@@ -9,9 +10,9 @@
 #
 # BUILD_ARCH (amd64, aarch64; the Supervisor passes it) picks the runtime
 # base below. Every base is pinned by tag and digest, one FROM line each so
-# that Dependabot (docker ecosystem) keeps them current (decision 62,
-# HR-P3-sup-34); a BUILD_FROM the Supervisor passes is not used. No armv7:
-# Home Assistant publishes no armv7 base after 3.22-2025.11.1 (decision 64).
+# that Dependabot (docker ecosystem) keeps them current; a BUILD_FROM the
+# Supervisor passes is not used. No armv7: Home Assistant publishes no armv7
+# base after 3.22-2025.11.1.
 
 # An ARG used in a FROM is declared before the first FROM.
 ARG BUILD_ARCH=amd64
@@ -42,14 +43,13 @@ FROM base-${BUILD_ARCH}
 COPY --from=builder /out/ha2fabric /usr/bin/ha2fabric
 COPY script/run.sh /run.sh
 RUN chmod +x /run.sh
-# The licence texts of everything linked (decision 59, HR-P3-sup-37).
+# The licence texts of everything linked.
 COPY LICENSE THIRD-PARTY-NOTICES.md /usr/share/doc/go-ha2fabric/
 COPY licenses /usr/share/doc/go-ha2fabric/licenses
 # The container's SIGTERM goes to the CMD, which run.sh exec's into the
 # daemon, and s6-overlay ends when the daemon exits: the stop takes the
 # daemon's one budget of 25 s within the manifest's timeout: 30. Without it
-# s6-overlay TERMs the CMD last and KILLs it after S6_KILL_GRACETIME, 3 s
-# (HR-P4-cfg-01, decision 75 of the 2026-11-23 review).
+# s6-overlay TERMs the CMD last and KILLs it after S6_KILL_GRACETIME, 3 s.
 ENV S6_CMD_RECEIVE_SIGNALS=1
 # The forwarder s6-overlay installs for it (libexec/stage0:77 copies
 # etc/s6-linux-init/skel/CMDSIG to the SIG<signal> scripts) runs

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 // Package adapt translates Home Assistant's registry and states, as the
 // WebSocket API carries them, into go-hamqtt's model vocabulary, which
@@ -10,10 +10,11 @@
 // The table's rows read the entity in the vocabulary of Home Assistant's
 // MQTT platforms (go-ha-catalog data/mqtt.json): the JSON light's
 // color_temp, color.h/.s/.x/.y and min_kelvin, the climate's modes. A
-// WebSocket entity names a few of these differently (hvac_modes,
-// hs_color, min_color_temp_kelvin); the adapter states them under the
-// catalog's names. Every such key is in this file, with the Home
-// Assistant core line it reads (tag 2026.12.2) and the row that reads it.
+// WebSocket entity names a few of these differently (hvac_modes, hs_color,
+// min_color_temp_kelvin); the adapter states them under the catalog's
+// names. Every such key is in this file, with the Home Assistant core line
+// it reads (tag 2026.12.2; a path without a directory of its own is under
+// homeassistant/ or homeassistant/components/) and the row that reads it.
 package adapt
 
 import (
@@ -37,12 +38,12 @@ const (
 	NamespaceEntity = "ha-entity"
 )
 
-// Device is the model.Device of a registry device: name (the user's
-// name over the integration's), manufacturer, model, versions, serial,
+// Device is the model.Device of a registry device: name (the user's name
+// over the integration's), manufacturer, model, versions, serial,
 // configuration URL, area and identifiers
 // (helpers/device_registry.py:814-854 at 2026.12.2). Its first identifier
 // is the registry id, so its UID survives a rename. Its free text is
-// cleaned (text.Clean): a controller shows it as it is (HR-P2-data-31).
+// cleaned (text.Clean): a controller shows it as it is.
 func Device(d *ha.DeviceEntry, areas map[string]string) *model.Device {
 	name := text.Clean(d.NameByUser)
 	if name == "" {
@@ -162,12 +163,12 @@ func Entity(in Input) *model.Basic {
 // go-hamapping names after the device. Without a registry entry, and for
 // an entry with neither a device nor an original_name, it is the
 // friendly_name (helpers/entity.py:1190-1210), so the description's name
-// is never empty without a device to stand for it (decision L1b-2; the
-// node label is the own device's friendly_name either way). Where the list
-// still carries has_entity_name (Home Assistant before 2026.11) the rule
-// of those versions holds: original_name with it, friendly_name without.
-// It is cleaned, as Device's text; a registry name that cleans to ""
-// falls through to the others (HR-P2-data-94).
+// is never empty without a device to stand for it (the node label is the
+// own device's friendly_name either way). Where the list still carries
+// has_entity_name (Home Assistant before 2026.11) the rule of those
+// versions holds: original_name with it, friendly_name without. It is
+// cleaned, as Device's text; a registry name that cleans to "" falls
+// through to the others.
 func entityName(reg *ha.EntityEntry, attrs map[string]any) string {
 	friendly := text.Clean(str(attrs["friendly_name"]))
 	if reg == nil {
@@ -264,7 +265,7 @@ func description(domain string, attrs map[string]any) map[string]any {
 // catalog's names (a light's color_temp and color), Available false for
 // unavailable only (homeassistant/const.py:313 at 2026.12.2). An unknown
 // state (:303) stays available with the Value "unknown", which
-// go-hamapping serves as no value (HM-P1-consumer-12).
+// go-hamapping serves as no value.
 func State(st *ha.State) model.State {
 	if st == nil {
 		return model.State{}

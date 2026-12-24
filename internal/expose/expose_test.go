@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package expose
 
@@ -108,9 +108,9 @@ func TestResolveAndUnresolved(t *testing.T) {
 	}
 }
 
-// TestLabelIDsFollowARename (HR-P1-cfg-34): a value that resolved to a
-// label by its name keeps that label's id after a rename, for an
-// exclusion and an inclusion alike, and only while the label exists.
+// TestLabelIDsFollowARename: a value that resolved to a label by its name
+// keeps that label's id after a rename, for an exclusion and an inclusion
+// alike, and only while the label exists.
 func TestLabelIDsFollowARename(t *testing.T) {
 	before := Labels{"nm": "No Matter", "on": "On bridge"}
 	r := Rule{Assist: true, IncludeLabels: []string{"On bridge"}, ExcludeLabels: []string{"No Matter"}}

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package bridge_test
 
@@ -183,9 +183,10 @@ func TestCameraOffEndToEnd(t *testing.T) {
 	}
 }
 
-// TestCameraOfferRefusedEndToEnd (HR-P3-test-10): an offer Home Assistant
-// refuses — here a camera without WebRTC, webrtc_offer_failed as core
-// answers it — goes ha.Client → camera.HA → camera.Host and reaches the
+// TestCameraOfferRefusedEndToEnd: an offer Home Assistant refuses — here a
+// camera without WebRTC, webrtc_offer_failed as Home Assistant core
+// answers it (homeassistant/components/camera/webrtc.py:213-248, 260 at
+// 2026.12.2) — goes ha.Client → camera.HA → camera.Host and reaches the
 // controller as the command's failure; no session is held.
 func TestCameraOfferRefusedEndToEnd(t *testing.T) {
 	e := newEnv(t, expose.Rule{Assist: true}, func(o *setup) { o.camera = true })

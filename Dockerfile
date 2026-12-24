@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+# Copyright (C) 2026 The go-ha2fabric Authors.
 # The daemon's plain image: distroless, non-root, static (CGO_ENABLED=0). Run it
 # on the host's network, the store on a volume, with a stop timeout above the
 # daemon's stop budget of 25 s (Docker's default kills after 10 s; Compose:
@@ -8,9 +9,9 @@
 #     -e HA_URL=ws://homeassistant.local:8123/api/websocket -e HA_TOKEN=... \
 #     ghcr.io/thingfabric/go-ha2fabric
 #
-# The web UI listens on the binary's default, 127.0.0.1:8099 (decision 27 of
-# the 2026-11-23 review); to reach it from the network set WEB_LISTEN, with
-# WEB_ALLOW naming the clients for WEB_ADMIN (docs/operations.md, The web UI):
+# The web UI listens on the binary's default, 127.0.0.1:8099; to reach it from
+# the network set WEB_LISTEN, with WEB_ALLOW naming the clients for WEB_ADMIN
+# (docs/operations.md, The web UI):
 #
 #   -e WEB_LISTEN=0.0.0.0:8099 -e WEB_ALLOW=192.0.2.10
 #
@@ -21,8 +22,8 @@
 # (docs/operations.md, Health).
 #
 # Base images by tag and digest; Dependabot (docker ecosystem) keeps both
-# current (decision 62, HR-P3-sup-34). The licence texts of everything linked
-# are in /usr/share/doc/go-ha2fabric/ (decision 59, HR-P3-sup-37).
+# current. The licence texts of everything linked are in
+# /usr/share/doc/go-ha2fabric/.
 
 FROM golang:1.27.5-alpine@sha256:373193bcdbf03ded14f4fce730caddd5fd877bebf719d7829c50a75589e45c8d AS build
 WORKDIR /src

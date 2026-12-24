@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package adapt
 
@@ -58,10 +58,10 @@ var services = map[string]map[string]string{
 	// climate/services.yaml:146-152 toggle (TURN_ON and TURN_OFF, which
 	// the row requires); row climate/air_conditioner.
 	"climate": {hamapping.MethodTurnOn: "turn_on", hamapping.MethodTurnOff: "turn_off", hamapping.MethodToggle: "toggle"},
-	// cover/services.py:58-70 open_cover_tilt, close_cover_tilt, no
-	// fields; row cover/window_covering (a tilt without SET_TILT_POSITION,
-	// HR-P2-adpt-33); stop_cover_tilt (:72-77), no fields, the StopMotion of a
-	// cover with STOP_TILT and no STOP.
+	// cover/services.py:58-70 open_cover_tilt, close_cover_tilt, no fields;
+	// row cover/window_covering (a tilt without SET_TILT_POSITION);
+	// stop_cover_tilt (:72-77), no fields, the StopMotion of a cover with
+	// STOP_TILT and no STOP.
 	"cover": {hamapping.MethodOpenTilt: "open_cover_tilt", hamapping.MethodCloseTilt: "close_cover_tilt", hamapping.MethodStopTilt: "stop_cover_tilt"},
 	// vacuum/services.py:94-111 start, pause, return_to_base, no fields;
 	// row vacuum/robotic_vacuum_cleaner (Resume starts again).
@@ -101,10 +101,10 @@ func Service(cmd model.Command, cur *ha.State) (ha.ServiceCall, error) {
 		return ha.ServiceCall{Domain: domain, Service: service, EntityID: id, Data: data}, nil
 	}
 	payload := strings.TrimSpace(string(cmd.Payload))
-	// option is a value of the entity's own list (a select's options, a
-	// fan's preset_modes, a climate's fan_modes), which go-hamapping hands
-	// back byte for byte; Home Assistant compares it whole, so it is not
-	// trimmed (HR-P2-data-32). A blank one is no option of a list.
+	// option is a value of the entity's own list (a select's options, a fan's
+	// preset_modes, a climate's fan_modes), which go-hamapping hands back byte
+	// for byte; Home Assistant compares it whole, so it is not trimmed. A
+	// blank one is no option of a list.
 	option := string(cmd.Payload)
 	var attrs map[string]any
 	if cur != nil {
@@ -208,14 +208,13 @@ func Service(cmd model.Command, cur *ha.State) (ha.ServiceCall, error) {
 	case domain == "water_heater" && cmd.Method == hamapping.MethodOperationMode:
 		return waterHeaterMode(id, payload, attrs)
 	case domain == "water_heater" && cmd.Method == hamapping.MethodTemperature:
-		// water_heater/services.py:30-35,96-101 set_temperature, temperature.
-		// Home Assistant hands it to the entity without checking its bounds
+		// water_heater/services.py:30-35,96-101 set_temperature, temperature. Home
+		// Assistant hands it to the entity without checking its bounds
 		// (water_heater/services.py:53-70), so it is clamped to the entity's
 		// min_temp and max_temp, the capability attributes in the unit the
 		// service's temperature is converted from (water_heater/entity.py:
-		// 105-114, water_heater/services.py:60-66); an absent bound clamps
-		// nothing (go-hamapping HM-P2-cmd-51, defence in depth beside the
-		// row's limits).
+		// 105-114, water_heater/services.py:60-66); an absent bound clamps nothing
+		// (defence in depth beside the row's limits).
 		if f, ok := number(payload); ok {
 			if lo, ok := toFloat(attrs["min_temp"]); ok {
 				f = max(f, lo)
@@ -374,8 +373,8 @@ func light(id string, payload []byte) (ha.ServiceCall, error) {
 // loadMQTT is go-ha-catalog's MQTT extract, loaded once per process:
 // LoadMQTT returns a deep copy per call (go-ha-catalog hacatalog.go:296 at
 // v0.6.1), which every command would otherwise pay, as go-hamapping loads
-// its catalog tables once (value.go:109-113 at v0.18.0; go-ha-catalog
-// CR-P1-api-155). The extract is only read.
+// its catalog tables once (value.go:109-113 at v0.18.0). The extract is
+// only read.
 var loadMQTT = sync.OnceValues(hacatalog.LoadMQTT)
 
 // catalogPayload is the payload the row rendered for a catalog key: the

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package bridge_test
 
@@ -10,10 +10,9 @@ import (
 	"thingfabric.dev/go-ha2fabric/internal/expose"
 )
 
-// TestStatesHeldOnce (HR-P2-bound-38, the bridge half): the bridge holds
-// beside its snapshot only the states of the entities it serves; every
-// other state is the snapshot's alone, and a state_changed of an entity
-// it does not serve adds nothing.
+// TestStatesHeldOnce: the bridge holds beside its snapshot only the states
+// of the entities it serves; every other state is the snapshot's alone,
+// and a state_changed of an entity it does not serve adds nothing.
 func TestStatesHeldOnce(t *testing.T) {
 	e := newEnv(t, expose.Rule{Include: []string{"light.kitchen"}})
 	e.commission()

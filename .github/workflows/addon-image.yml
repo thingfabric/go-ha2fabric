@@ -4,18 +4,17 @@ name: "Add-on: Build and Push"
 # run.sh entrypoint) once per architecture and pushes per-arch tags to ghcr.io.
 # The add-on manifest references ghcr.io/thingfabric/go-ha2fabric-addon-{arch};
 # the Supervisor substitutes {arch} (amd64/aarch64) and pulls it. No armv7:
-# Home Assistant publishes no armv7 base after 3.22-2025.11.1 (decision 64).
+# Home Assistant publishes no armv7 base after 3.22-2025.11.1.
 #
 # This is deliberately separate from the distroless daemon image (./Dockerfile,
 # docker-build-push.yml): that image runs the binary directly and has no run.sh
-# to translate add-on options into the daemon's environment, so it is not a valid add-on
-# image. Triggered on tag pushes only: a published image is never rebuilt,
-# a base image update ships as a patch release (decision 65).
+# to translate add-on options into the daemon's environment, so it is not a
+# valid add-on image. Triggered on tag pushes only: a published image is never
+# rebuilt, a base image update ships as a patch release.
 #
-# The gate (decision 58 of the 2026-11-23 review, HR-P3-sup-32): the tagged
-# commit is on main and its version is addon/config.yaml's and
-# internal/version's. The push job runs in the `ghcr` environment. Each
-# image gets a build provenance and an SBOM attestation (decision 62, HR-P3-sup-36), kept in GitHub's
+# The gate: the tagged commit is on main and its version is addon/config.yaml's
+# and internal/version's. The push job runs in the `ghcr` environment. Each
+# image gets a build provenance and an SBOM attestation, kept in GitHub's
 # attestation store and not pushed to the registry, so the Supervisor still
 # pulls a plain image:
 # `gh attestation verify oci://ghcr.io/thingfabric/go-ha2fabric-addon-amd64:<version> -R thingfabric/go-ha2fabric`.
@@ -54,8 +53,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The base image of each arch is addon/Dockerfile's base-<arch>
-        # stage, pinned by digest there (decision 62, HR-P3-sup-34).
+        # The base image of each arch is addon/Dockerfile's base-<arch> stage,
+        # pinned by digest there.
         include:
           - arch: amd64
             platform: linux/amd64

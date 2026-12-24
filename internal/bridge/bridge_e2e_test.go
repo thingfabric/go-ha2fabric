@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package bridge_test
 
@@ -38,15 +38,14 @@ func logger() *slog.Logger {
 	return slog.New(slog.DiscardHandler)
 }
 
-// env is the daemon's composition in one process: the fake Home
-// Assistant, the HA client, the bridge with the web UI's exposure
-// provider on it, and the bridge's node on a
-// fabrictest site with a controller. The node is the site's
-// (fabrictest.Device.Node), as go-fabric-server's S2 runs its bridge half
-// (bridgeapi/harness_test.go): a node.New of the daemon's own cannot join
-// a site, whose in-memory network and clock are wired below the facade.
-// The site runs on the wall clock, as S2's does: the fake answers over a
-// real WebSocket no site counter sees.
+// env is the daemon's composition in one process: the fake Home Assistant,
+// the HA client, the bridge with the web UI's exposure provider on it, and
+// the bridge's node on a fabrictest site with a controller. The node is
+// the site's (fabrictest.Device.Node), as go-fabric-server's tests run its
+// bridge half (bridgeapi/harness_test.go): a node.New of the daemon's own
+// cannot join a site, whose in-memory network and clock are wired below
+// the facade. The site runs on the wall clock, as theirs does: the fake
+// answers over a real WebSocket no site counter sees.
 type env struct {
 	t    *testing.T
 	ctx  context.Context

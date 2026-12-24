@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package ha_test
 
@@ -38,7 +38,7 @@ func (s *syncBuffer) String() string {
 }
 
 // TestClientLogsURLWithoutQuery: the URL in the log and in a dial error
-// carries no query, which may hold a proxy's credential (HR-P0-leak-25).
+// carries no query, which may hold a proxy's credential.
 func TestClientLogsURLWithoutQuery(t *testing.T) {
 	srv := hatest.New(t)
 	var logs syncBuffer
@@ -64,7 +64,7 @@ func TestClientLogsURLWithoutQuery(t *testing.T) {
 }
 
 // TestClientRefusesRedirect: the WebSocket dial follows no redirect, so
-// the token is sent only to the configured endpoint (HR-P0-ha-31).
+// the token is sent only to the configured endpoint.
 func TestClientRefusesRedirect(t *testing.T) {
 	target := hatest.New(t)
 	to := "http" + strings.TrimPrefix(target.URL(), "ws")
@@ -83,7 +83,7 @@ func TestClientRefusesRedirect(t *testing.T) {
 }
 
 // TestImageRefusesRedirect: the camera proxy's request with the Bearer
-// token follows no redirect either (HR-P0-ha-56).
+// token follows no redirect either.
 func TestImageRefusesRedirect(t *testing.T) {
 	var reached atomic.Int32
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

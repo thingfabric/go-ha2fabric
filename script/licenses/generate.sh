@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Copyright (C) 2026 SukramJ.
+# Copyright (C) 2026 The go-ha2fabric Authors.
 #
 # Generates licenses/, the licence and notice texts of everything linked into
-# the daemon (decision 59 of the 2026-11-23 review, HR-P3-sup-37):
+# the daemon:
 #
 #   licenses/MODULES.txt    the linked modules with their versions
 #   licenses/go/            the Go standard library's LICENSE and PATENTS
@@ -100,7 +100,7 @@ if ! diff -r licenses "$tmp/licenses" >"$tmp/diff"; then
 fi
 
 # THIRD-PARTY-NOTICES.md names every direct requirement as
-# "module `<path>`, pinned `<version>`" (HR-P3-doc-38).
+# "module `<path>`, pinned `<version>`".
 fail=0
 while read -r mod ver; do
 	grep -qF "module \`$mod\`, pinned \`$ver\`" THIRD-PARTY-NOTICES.md ||

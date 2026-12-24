@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
-// Package arch holds the module's architecture guard (brief H2, hard rule
-// 1): go-fabric is used through its facade only — node, device, contract,
-// eligibility, logring and the <cluster>def packages under cluster/spec/;
-// the camera host alone also cluster/camera, and the pure core
-// (internal/plan) not even node — and the daemon's own packages keep their
-// layers (brief A1): cmd/ha2fabric composes, internal/plan decides,
-// internal/bridge reconciles without the web UI or the configuration,
-// internal/exposure is the web UI's provider; go-fabric-ui is imported
-// only behind internal/exposure, internal/web, internal/nodes and the
-// composition root. Tests may import fabrictest,
+// Package arch holds the module's architecture guard: go-fabric is used
+// through its facade only — node, device, contract, eligibility, logring
+// and the <cluster>def packages under cluster/spec/; the camera host alone
+// also cluster/camera, and the pure core (internal/plan) not even node —
+// and the daemon's own packages keep their layers: cmd/ha2fabric composes,
+// internal/plan decides, internal/bridge reconciles without the web UI or
+// the configuration, internal/exposure is the web UI's provider;
+// go-fabric-ui is imported only behind internal/exposure, internal/web,
+// internal/nodes and the composition root. Tests may import fabrictest,
 // the controller's client paths and clock besides. It is go-fabric's
 // script/archcheck as a test, in the form of go-fabric-server's
 // internal/arch.
@@ -44,8 +43,8 @@ var facade = map[string]bool{
 	// daemon's own, whose records, level and stream go-fabric-ui's
 	// Operations port reads (go-fabric docs/guides/observability.md at v0.46.0).
 	"logring": true,
-	// The sections of go-fabric's diagnostic reports (concept v14 §I.3):
-	// the bridge's own (diagreport.Section, Attr, Report, Kind), which
+	// The sections of go-fabric's diagnostic reports: the bridge's own
+	// (diagreport.Section, Attr, Report, Kind), which
 	// node.Node.AddDiagnosticSection takes (node.DiagnosticSectionSource
 	// aliases diagreport.SectionSource).
 	"diagreport": true,
@@ -68,27 +67,27 @@ var cameraOnly = map[string]bool{"cluster/camera": true}
 // cameraPkg is the package cameraOnly is for.
 const cameraPkg = "internal/camera"
 
-// nodeFree are the packages that may not import go-fabric's node: the
-// pure core decides without one (internal/plan; brief A1, section 4).
+// nodeFree are the packages that may not import go-fabric's node: the pure
+// core decides without one (internal/plan).
 var nodeFree = map[string]bool{"internal/plan": true}
 
-// adaptGoFabric is all of go-fabric that internal/adapt's code may import
-// (HR-P3-api-05): the two def packages whose values its commands carry
-// today. A2 empties it (CLAUDE.md, "Not built yet (A2)"); until then new
-// code does not deepen what A2 removes.
+// adaptGoFabric is all of go-fabric that internal/adapt's code may import:
+// the two def packages whose values its commands carry today. The list is
+// to become empty (docs/roadmap.md, "A2"); until then nothing is added to
+// it.
 var adaptGoFabric = map[string]bool{"cluster/spec/keypadinput": true, "cluster/spec/levelcontrol": true}
 
 // adaptPkg is the package adaptGoFabric is for.
 const adaptPkg = "internal/adapt"
 
 // layers are the module's own import rules: a package may import only the
-// module packages its entry lists.
-// Every package has an entry (HR-P3-api-06), the root package's doc and
-// the tools under script/ too.
+// module packages its entry lists. Every package has an entry, the root
+// package's doc and the tools under script/ too.
 var layers = map[string][]string{
 	".":                  {},
 	"script/coverfloor":  {},
 	"script/cite":        {},
+	"script/headercheck": {},
 	"internal/version":   {},
 	"internal/text":      {},
 	"internal/expose":    {},
@@ -296,7 +295,7 @@ func TestGuardRefuses(t *testing.T) {
 	if facadeImport("internal/plan", "node", false) || !facadeImport("internal/plan", "device", false) || !facadeImport("internal/plan", "eligibility", false) {
 		t.Error("the pure core's rule: no node")
 	}
-	// internal/adapt's go-fabric reach is frozen (HR-P3-api-05).
+	// internal/adapt's go-fabric reach is frozen.
 	for _, dep := range []string{"cluster/spec/onoff", "node", "device", "eligibility"} {
 		if facadeImport(adaptPkg, dep, false) {
 			t.Errorf("internal/adapt may not import %s", dep)
@@ -327,7 +326,7 @@ func TestGuardRefuses(t *testing.T) {
 	if !allowedThirdParty("internal/bridge", ui, true) {
 		t.Error("internal/bridge's tests may import go-fabric-ui")
 	}
-	// The layers of the cut (brief A1, section 5).
+	// The layers of the cut.
 	for _, c := range []struct{ pkg, dep string }{
 		{"internal/bridge", "internal/config"},
 		{"internal/bridge", "internal/selection"},

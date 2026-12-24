@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package main
 
@@ -15,12 +15,11 @@ import (
 )
 
 // TestImageDefaults holds the plain image's defaults against the
-// repository's Dockerfile (HR-P1-cfg-12, decision 27; HR-P1-sup-19): the
-// web UI is not given a listener beyond loopback — the binary's default
-// 127.0.0.1:8099 holds unless the operator sets WEB_LISTEN — the camera's
-// TCP port is declared, the HEALTHCHECK runs --health in exec form (#71),
-// and a .dockerignore keeps the notes, the held
-// files and the repository's history out of the build context.
+// repository's Dockerfile: the web UI is not given a listener beyond
+// loopback — the binary's default 127.0.0.1:8099 holds unless the operator
+// sets WEB_LISTEN — the camera's TCP port is declared, the HEALTHCHECK
+// runs --health in exec form (#71), and a .dockerignore keeps the notes,
+// the held files and the repository's history out of the build context.
 func TestImageDefaults(t *testing.T) {
 	b, err := os.ReadFile("../../Dockerfile")
 	if err != nil {
@@ -91,9 +90,8 @@ func instructions(dockerfile string) []string {
 }
 
 // imageListenProblems are the Dockerfile's settings of the web UI's
-// listener beyond loopback (HR-P3-test-14): WEB_LISTEN in an ENV, in
-// either form and on a continuation line, and --web-listen in an
-// ENTRYPOINT or CMD.
+// listener beyond loopback: WEB_LISTEN in an ENV, in either form and on a
+// continuation line, and --web-listen in an ENTRYPOINT or CMD.
 func imageListenProblems(dockerfile string) []string {
 	var out []string
 	check := func(v string) {
@@ -149,9 +147,9 @@ func TestImageListenProblems(t *testing.T) {
 	}
 }
 
-// TestAddonStopTimeout (HR-P1-err-64, decision 29): the add-on's stop
-// timeout leaves the daemon's stop budget room, so the Supervisor's
-// SIGKILL does not land inside a node's stop (its default is 10 s).
+// TestAddonStopTimeout: the add-on's stop timeout leaves the daemon's stop
+// budget room, so the Supervisor's SIGKILL does not land inside a node's
+// stop (its default is 10 s).
 func TestAddonStopTimeout(t *testing.T) {
 	b, err := os.ReadFile("../../addon/config.yaml")
 	if err != nil {
@@ -226,10 +224,10 @@ func TestAddonHotBackup(t *testing.T) {
 	}
 }
 
-// TestAddonStopSignal (HR-P4-cfg-01, decision 75): the add-on's final
-// stage hands the container's SIGTERM to the CMD (S6_CMD_RECEIVE_SIGNALS=1)
-// and run.sh exec's the daemon into that process, so the stop budget is
-// the daemon's and not s6-overlay's 3 s S6_KILL_GRACETIME.
+// TestAddonStopSignal: the add-on's final stage hands the container's
+// SIGTERM to the CMD (S6_CMD_RECEIVE_SIGNALS=1) and run.sh exec's the
+// daemon into that process, so the stop budget is the daemon's and not
+// s6-overlay's 3 s S6_KILL_GRACETIME.
 func TestAddonStopSignal(t *testing.T) {
 	b, err := os.ReadFile("../../addon/Dockerfile")
 	if err != nil {

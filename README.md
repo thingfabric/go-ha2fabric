@@ -21,28 +21,25 @@ setup (pure Go, `CGO_ENABLED=0`, Apache-2.0 with a contributor licence
 agreement, the same guards in CI).
 
 > **Status: 0.16.0, released.** The daemon and its Home Assistant add-on
-> run. Cameras stay an opt-in (brief R6) until a real pairing with Apple
+> run. Cameras stay an opt-in until a real pairing with Apple
 > Home has passed, which is also the owner's step before the project is
 > announced. The design is in [`CONCEPT.md`](CONCEPT.md).
 
 ## Why "Matter" is not in the name
 
 "Matter" and the Matter logo are trademarks of the Connectivity Standards
-Alliance. Their use in a product, project or repository name, as on a
-device, is reserved to Alliance members and certified products under the
-*Connectivity Standards Alliance Trademark and Logo Usage Guidelines and
-Terms* (<https://csa-iot.org/resources/governing-documents/>; the terms are
-restated in go-fabric's
-[`licenses/NOTICE-matter.js.txt`](https://github.com/thingfabric/go-fabric/blob/v0.46.0/licenses/NOTICE-matter.js.txt)
-at v0.36.0, shipped in this project's `licenses/` tree:
-"Only the Alliance and its members may use Alliance trademarks and logos,
-including, without limitation, the Matter trademarks and logos"). This
-project is neither, so the mark is not part of its name; the word appears
-only descriptively, as in "a bridge for Matter controllers", and never to
-suggest certification or endorsement. Nothing built with this project is
-certified by the Alliance, and using it does not convey any right to
-describe a device, product or service as Matter compliant or certified.
-See go-fabric's README, section "Not certified".
+Alliance. Their use in a product, project or repository name, as on a device, is
+reserved to Alliance members and certified products under the *Connectivity
+Standards Alliance Trademark and Logo Usage Guidelines and Terms*
+(<https://csa-iot.org/resources/governing-documents/>; the terms are restated in
+go-fabric's
+[`licenses/NOTICE-matter.js.txt`](https://github.com/thingfabric/go-fabric/blob/v0.46.0/licenses/NOTICE-matter.js.txt),
+shipped in this project's `licenses/` tree). This project is neither, so the
+mark is not part of its name; the word appears only descriptively, as in "a
+bridge for Matter controllers", and never to suggest certification or
+endorsement. Nothing built with this project is certified by the Alliance, and
+using it does not convey any right to describe a device, product or service as
+Matter compliant or certified. See go-fabric's README, section "Not certified".
 
 ## Features
 
@@ -214,19 +211,20 @@ make release                  # the release dry run into dist/
 The guards, the tool versions and the workflow files follow the sibling
 repositories. `internal/arch` holds the import rule: go-fabric's facade
 (`node`, `device`, `contract`, `eligibility`, `logring`, the `<cluster>def`
-packages under `cluster/spec/`) and nothing below it; the camera host
-alone also `cluster/camera`, and the pure core (`internal/plan`) not even
-`node`. The tests run against a fake Home Assistant built
-from recorded WebSocket fixtures (`testdata/ha/`) and go-fabric's in-process
+packages under `cluster/spec/`) and nothing below it; the camera host alone
+also `cluster/camera`, and the pure core (`internal/plan`) not even `node`.
+The tests run against a fake Home Assistant built from fixtures in the shape
+of its WebSocket messages (`testdata/ha/`) and go-fabric's in-process
 controller (`fabrictest`); no live Home Assistant in CI.
 
 ## Acknowledgements
 
-Built on [go-fabric](https://github.com/thingfabric/go-fabric), a semantic
-port of [matter.js](https://github.com/matter-js/matter.js) (Apache-2.0),
-and on the [Home Assistant](https://www.home-assistant.io/) APIs. The
-embedding follows go-fabric's cookbook "Embed in a daemon", written
-against go-zendure2mqtt.
+Built on [go-fabric](https://github.com/thingfabric/go-fabric), a Matter
+implementation in Go that follows
+[matter.js](https://github.com/matter-js/matter.js) (Apache-2.0) as its
+reference implementation, and on the [Home
+Assistant](https://www.home-assistant.io/) APIs. The embedding follows
+go-fabric's cookbook "Embed in a daemon", written against go-zendure2mqtt.
 
 ## License
 

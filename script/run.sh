@@ -1,6 +1,6 @@
 #!/usr/bin/with-contenv bashio
 # SPDX-License-Identifier: Apache-2.0
-# Copyright (C) 2026 SukramJ.
+# Copyright (C) 2026 The go-ha2fabric Authors.
 #
 # Home Assistant add-on entrypoint for go-ha2fabric: maps the add-on options
 # (/data/options.json, read with bashio) onto the daemon's environment and

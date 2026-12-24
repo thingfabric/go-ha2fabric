@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 // Package version is the build metadata of go-ha2fabric, set at link time
 // (-ldflags -X); the defaults keep go run and the tests working.

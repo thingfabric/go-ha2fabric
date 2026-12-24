@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package arch
 
@@ -19,19 +19,18 @@ import (
 )
 
 // pureStd are the standard-library packages the pure layers' code may
-// import (HR-P3-api-04): internal/plan ("pure, with no node and no
-// goroutines", CLAUDE.md, Architecture) and internal/expose, the rule's
-// other pure package. No sync, os, time, net, io: no state, no clock, no
-// I/O. A package added here is a decision about the layer.
+// import: internal/plan ("pure, with no node and no goroutines",
+// CLAUDE.md, Architecture) and internal/expose, the rule's other pure
+// package. No sync, os, time, net, io: no state, no clock, no I/O. A
+// package added here is a decision about the layer.
 var pureStd = map[string][]string{
 	"internal/plan":   {"encoding/json", "fmt", "maps", "slices", "sort", "strings"},
 	"internal/expose": {"fmt", "maps", "path", "slices", "strings"},
 }
 
-// envReaders are the packages whose code may read the process
-// environment (HR-P3-api-07; CLAUDE.md, Rules, Credentials): the
-// configuration alone (config.OSEnv), so the tokens reach every other
-// package through config.Config.
+// envReaders are the packages whose code may read the process environment
+// (CLAUDE.md, Rules, Credentials): the configuration alone (config.OSEnv),
+// so the tokens reach every other package through config.Config.
 var envReaders = map[string]bool{"internal/config": true}
 
 // envFuncs are the environment's readers.
@@ -143,7 +142,7 @@ func envReads(f *ast.File) []string {
 	return out
 }
 
-// TestPure holds the pure layers (HR-P3-api-04).
+// TestPure holds the pure layers.
 func TestPure(t *testing.T) {
 	seen := map[string]bool{}
 	for _, g := range moduleFiles(t) {
@@ -164,8 +163,8 @@ func TestPure(t *testing.T) {
 }
 
 // TestEnvironment holds "credentials from the environment only" to one
-// reader (HR-P3-api-07): no code outside envReaders reads the process
-// environment. Tests may.
+// reader: no code outside envReaders reads the process environment. Tests
+// may.
 func TestEnvironment(t *testing.T) {
 	for _, g := range moduleFiles(t) {
 		if g.test || envReaders[g.pkg] {
@@ -237,7 +236,7 @@ func fuzzFuncs(files []goFile) []string {
 }
 
 // TestFuzzTargets holds the Makefile's FUZZ_TARGETS equal to the module's
-// fuzz targets (HR-P3-test-13): one left out never runs in CI.
+// fuzz targets: one left out never runs in CI.
 func TestFuzzTargets(t *testing.T) {
 	listed := fuzzTargets(t, filepath.Join("..", "..", "Makefile"))
 	found := fuzzFuncs(moduleFiles(t))

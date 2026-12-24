@@ -1,8 +1,7 @@
 version: 2
 # Pull requests are reviewed by the code owner (.github/CODEOWNERS);
 # dependabot-auto-merge.yml merges a patch update of a module outside the
-# family once the required checks pass, nothing else (decision 57 of the
-# 2026-11-23 review, HR-P3-sup-31).
+# family once the required checks pass, nothing else.
 updates:
   # Go modules (root)
   - package-ecosystem: gomod
@@ -53,10 +52,10 @@ updates:
       github-actions:
         patterns: ["*"]
 
-  # Base images (pinned by tag and digest in Dockerfile and addon/Dockerfile;
-  # decision 62, HR-P3-sup-34). Dependabot bumps tag and digest together. A
-  # golang: bump stays red in CI's lint job until go.mod's go line and every
-  # workflow's GO_VERSION follow in the same pull request (HR-P4-sup-04).
+  # Base images (pinned by tag and digest in Dockerfile and
+  # addon/Dockerfile). Dependabot bumps tag and digest together. A golang:
+  # bump stays red in CI's lint job until go.mod's go line and every
+  # workflow's GO_VERSION follow in the same pull request.
   - package-ecosystem: docker
     directories:
       - "/"

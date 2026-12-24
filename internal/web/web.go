@@ -1,28 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
-// Package web serves the daemon's web interface (through Home
-// Assistant's Ingress in the add-on): go-fabric-ui's handler
-// (fabricui.Handler at v0.1.0: the node pages — health, pairing and the
-// commissioning window, fabrics, the entity selection, endpoints,
-// diagnostics, and the Operation page over the daemon's log ring
-// ([Operations]) — and their API under /api/v1), behind the client filter.
-// The 0.1.0 JSON routes GET /api/health and GET /api/plan are gone (owner
-// decision 2026-10-25): /api/v1/node/status and /api/v1/node/exposure
-// replace them. GET /healthz (owner, 2026-11-27, #71) is the daemon's
-// own, ahead of the client filter and go-fabric-ui's handler, and answers
-// a loopback client under a loopback Host, and in the add-on also the
-// Supervisor's watchdog ([Options.Watchdog]): 200 "ok" while Home
-// Assistant is connected, 503 "unavailable" otherwise — what --health
-// probes. GET /livez, under the same gate, answers 200 "ok" whenever the
-// server serves: the add-on's watchdog asks it. The UI's URLs are relative, so it
-// works under Ingress's path prefix (go-fabric-ui docs/embedding.md,
-// "Behind an Ingress", at v0.31.0). Since go-fabric-ui v0.10 the handler checks every
-// request's Host: loopback names and IP addresses pass, a DNS name only
-// when it is in UI.AllowedHosts (WEB_ALLOWED_HOSTS) or UI.AllowHost admits
-// the request — in the add-on the Ingress proxy's source address, since
-// the proxy forwards the browser's Host unchanged
-// (notes/reads/read-2026-11-23-ingress-host-facts.md).
+// Package web serves the daemon's web interface (through Home Assistant's
+// Ingress in the add-on): go-fabric-ui's handler (fabricui.Handler at v0.1.0:
+// the node pages — health, pairing and the commissioning window, fabrics, the
+// entity selection, endpoints, diagnostics, and the Operation page over the
+// daemon's log ring ([Operations]) — and their API under /api/v1), behind the
+// client filter. The 0.1.0 JSON routes GET /api/health and GET /api/plan are
+// gone: /api/v1/node/status and /api/v1/node/exposure replace them. GET /healthz
+// (#71) is the daemon's own, ahead of the client filter and go-fabric-ui's
+// handler, and answers a loopback client under a loopback Host, and in the
+// add-on also the Supervisor's watchdog ([Options.Watchdog]): 200 "ok" while
+// Home Assistant is connected, 503 "unavailable" otherwise — what --health
+// probes. GET /livez, under the same gate, answers 200 "ok" whenever the server
+// serves: the add-on's watchdog asks it. The UI's URLs are relative, so it works
+// under Ingress's path prefix (go-fabric-ui docs/embedding.md, "Behind an
+// Ingress", at v0.31.0). Since go-fabric-ui v0.10 the handler checks every
+// request's Host: loopback names and IP addresses pass, a DNS name only when it
+// is in UI.AllowedHosts (WEB_ALLOWED_HOSTS) or UI.AllowHost admits the request —
+// in the add-on the Ingress proxy's source address, since the proxy forwards the
+// browser's Host unchanged (Supervisor supervisor/api/ingress.py:400-427 at
+// fe91b8db).
 package web
 
 import (
@@ -270,8 +268,8 @@ func From(ip string) func(*http.Request) bool {
 
 // Ingress user headers: the Supervisor sets the Home Assistant user's
 // groups on every request it forwards through Ingress, comma-separated
-// (supervisor/api/ingress.py:412-419, const.py:115, :625, :653-659 at
-// fe91b8db; from Supervisor 2026.10.4).
+// (supervisor/api/ingress.py:412-419, supervisor/const.py:115, :625,
+// :653-659 at fe91b8db; from Supervisor 2026.10.4).
 const (
 	UserGroupsHeader = "X-Remote-User-Groups"
 	AdminGroup       = "system-admin"
@@ -303,5 +301,5 @@ func IngressAdmin(proxy string) func(*http.Request) bool {
 // ReadOnly is an Admin that admits no request: the stand-alone UI without
 // WEB_ADMIN, which since go-fabric-ui v0.10 serves the status page only —
 // exposure, fabrics, endpoints, diagnostics, pairing and the operation log
-// are administrator routes (owner, 2026-11-22).
+// are administrator routes.
 func ReadOnly(*http.Request) bool { return false }

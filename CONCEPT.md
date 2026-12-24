@@ -1,11 +1,12 @@
 # go-ha2fabric: concept
 
-Status: implemented in 0.1.0 (brief H2, 2026-10-25); labels, the web UI
-from go-fabric-ui and the stable entity identity in 0.2.0 (brief H3); the
-current release is 0.16.0, its changes in `changelog.md`. Written 2026-10-24
-from go-fabric's concept v6 part B (2026-10-20) and the owner's decisions
-of 2026-10-24 (go-fabric concept v8: `go-fabric-server`; evening: this
-daemon embeds go-fabric). Changes to this document follow those decisions.
+Status: implemented in 0.1.0 (2026-10-25); labels, the web UI from
+go-fabric-ui and the stable entity identity in 0.2.0; the current release is
+0.16.0, its changes in `changelog.md`. Written 2026-10-24 from part B of
+go-fabric's concept of the embedding layer (2026-10-20) and the owner's
+decisions of 2026-10-24: `go-fabric-server` is a product of its own, and
+this daemon embeds go-fabric. Changes to this document follow those
+decisions.
 
 ## Purpose
 
@@ -20,8 +21,8 @@ never a reference for Matter behaviour, which is go-fabric's.
 ## Shape (decisions of 2026-10-24, evening)
 
 The daemon **embeds go-fabric in process**, the way go-zendure2mqtt does in
-go-fabric's cookbook "Embed in a daemon" (wave CE): one process, one store,
-one add-on, no protocol between two Go programs.
+go-fabric's cookbook "Embed in a daemon": one process, one store, one
+add-on, no protocol between two Go programs.
 
 - **Home Assistant side.** The Home Assistant WebSocket API: the entity
   and device registries and the exposure list decide what is exposed;
@@ -47,10 +48,10 @@ Go daemon does not need it; this one does not use it.
 
 Against go-fabric's in-process test package (`fabrictest`, an in-process
 controller): the bridge is commissioned, a Home Assistant entity appears as an
-endpoint, a controller's invoke becomes a `call_service`, a
-`state_changed` becomes an attribute report. A recorded Home Assistant
-WebSocket session is the fixture (`testdata/ha/`, each file citing the
-Home Assistant core lines it mirrors); no live Home Assistant in CI.
+endpoint, a controller's invoke becomes a `call_service`, a `state_changed`
+becomes an attribute report. The fixtures (`testdata/ha/`) are messages of
+Home Assistant's WebSocket API written for the tests, each file citing the
+Home Assistant core lines whose shape it has; no live Home Assistant in CI.
 
 ## Packaging
 
@@ -74,7 +75,7 @@ renamed the same day; GitHub redirects the old name.
 3. This repository starts: the Home Assistant client, the registry
    adapter onto go-hamqtt's vocabulary, the embedding, the add-on.
 
-## Decided (brief H2, 2026-10-25)
+## Decided (2026-10-25)
 
 - **Exposure.** An entity is exposed when it is exposed to Assist
   (`conversation`) in `homeassistant/expose_entity/list`, or named in the
@@ -82,9 +83,10 @@ renamed the same day; GitHub redirects the old name.
   disabled or hidden registry entry never is. Home Assistant has no
   Matter-specific expose flag (its assistants are `conversation`,
   `cloud.alexa` and `cloud.google_assistant`, core
-  `homeassistant/exposed_entities.py:40` at 2026.12.2); Assist's list is
-  the one every installation has. The daemon never writes exposure
-  settings. `--dump-plan` and the web UI show every candidate's verdict.
+  `homeassistant/components/homeassistant/exposed_entities.py:40` at
+  2026.12.2); Assist's list is the one every installation has. The daemon
+  never writes exposure settings. `--dump-plan` and the web UI show every
+  candidate's verdict.
 - **The component set** is go-hamapping's table at `v0.1.0`: `light`,
   `switch`, `cover`, `climate`, `lock`, `fan`, `sensor`, `binary_sensor`;
   the daemon adds none of its own.
@@ -92,10 +94,10 @@ renamed the same day; GitHub redirects the old name.
 ## Decided (owner, 2026-11-05)
 
 Against go-fabric's architecture standard (its `CLAUDE.md`, "The
-architecture standard"). The first bullet is built (A1, report
-`docs/reports/A1.md`). The two remaining bullets are not built yet;
-`docs/roadmap.md` tranche A2 carries them, and the sections above describe
-today's state until it lands.
+architecture standard"). The first bullet is built (`docs/roadmap.md`,
+A1). The two remaining bullets are not built yet; `docs/roadmap.md`
+tranche A2 carries them, and the sections above describe today's state
+until it lands.
 
 - **The internal cut** (built in A1). `cmd/ha2fabric` is the one composition root;
   `internal/plan` a pure core (no node, no goroutines); `internal/bridge`
@@ -114,7 +116,7 @@ today's state until it lands.
   a command rendered as an MQTT payload that `command.go` parses back. The
   table gets a vocabulary of its own with structured commands.
 
-## Better, before, the right cut
+## The comparison, before, the right cut
 
 The three questions of the standard, for the target above. They compare
 design, not measured behaviour.
@@ -141,20 +143,19 @@ design, not measured behaviour.
   and a command become, including the Matter half of a command. This
   repository owns Home Assistant's wire, the exposure rule and the
   reconciliation. go-fabric-ui owns the web UI, behind `internal/exposure`.
-  go-fabric-server is not used (Shape, above). Since U6b (#36) one host
-  serves several nodes: each has its own bridge and, after A1, its own plan
-  input and exposure provider, composed per node by `cmd/ha2fabric`'s
-  `serve` (`nodes.go`); the registry of those nodes (`internal/nodes`) and
-  the fan-out of the one Home Assistant connection (`internal/ha`) are
-  daemon state and stay here.
+  go-fabric-server is not used (Shape, above). Since #36 one host serves
+  several nodes: each has its own bridge and, after A1, its own plan input
+  and exposure provider, composed per node by `cmd/ha2fabric`'s `serve`
+  (`nodes.go`); the registry of those nodes (`internal/nodes`) and the
+  fan-out of the one Home Assistant connection (`internal/ha`) are daemon
+  state and stay here.
 
 ## References
 
 - go-fabric: [README](https://github.com/thingfabric/go-fabric#readme),
   [roadmap](https://github.com/thingfabric/go-fabric/blob/main/docs/roadmap.md),
-  [concept v6](https://github.com/thingfabric/go-fabric/blob/main/docs/history/concept-v6-embedding-layer.md)
-  part B (the origin of this document),
-  [concept v7](https://github.com/thingfabric/go-fabric/blob/main/docs/concept-v7-operation-and-packaging.md)
-  decisions 0.4, 0.6, 0.9.
-- matterjs-server: the WebSocket client pattern Home Assistant already
-  uses for Matter ([repository](https://github.com/matter-js/matterjs-server)).
+  and in its `docs/` the concepts of the embedding layer (part B is the origin
+  of this document) and of operation and packaging.
+- matterjs-server: the Matter controller Home Assistant's own Matter
+  integration talks to over a WebSocket
+  ([repository](https://github.com/matter-js/matterjs-server)).

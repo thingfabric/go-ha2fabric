@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 // Package nodes is the daemon's node registry (go-fabric-ui contract
-// 0.6.0, "Node registry"; concept U6, C.3): the nodes beside the
-// configured one, created, renamed and deleted in the web UI. The first
-// node is the daemon's configuration (its flags, the add-on options);
-// every further one is registry state in nodes.json beside the store:
+// 0.6.0, "Node registry"): the nodes beside the configured one, created,
+// renamed and deleted in the web UI. The first node is the daemon's
+// configuration (its flags, the add-on options); every further one is
+// registry state in nodes.json beside the store:
 //
 //	{"nodes": [{"key": "alexa", "label": "Alexa", "listen": ":5541",
 //	  "discriminator": 1234, "passcode": 34567890,
@@ -153,9 +153,9 @@ func Open(dir string, log *slog.Logger) (*Registry, error) {
 			slog.String("hint", "the daemon starts with the configured node only; the nodes' stores stay on disk, restore the file to bring them back"))
 		return r, nil
 	}
-	// A label an older version wrote unchecked is refused as a label the
-	// web UI sets (checkLabel), but not fatally: the node keeps running
-	// with it cleaned (HR-P2-data-94).
+	// A label an older version wrote unchecked is refused as a label the web
+	// UI sets (checkLabel), but not fatally: the node keeps running with it
+	// cleaned.
 	for i := range f.Nodes {
 		n := &f.Nodes[i]
 		if err := checkLabel(n.Label); err != nil {
@@ -484,9 +484,8 @@ func (r *Registry) Rename(key, label string) error {
 	return nil
 }
 
-// checkLabel refuses a label that is not text.Safe: it becomes the
-// node's NodeLabel, which a controller shows as it is (HR-P2-data-31, as
-// config's LABEL).
+// checkLabel refuses a label that is not text.Safe: it becomes the node's
+// NodeLabel, which a controller shows as it is (as config's LABEL).
 func checkLabel(label string) error {
 	if !text.Safe(label) {
 		return fmt.Errorf("%w: nodes: the label %q carries a control or bidirectional control character", fabricui.ErrInvalidArgument, label)

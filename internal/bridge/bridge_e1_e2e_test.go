@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package bridge_test
 
@@ -22,15 +22,15 @@ import (
 )
 
 // TestEraseBringsAFreshNode is the daemon's Erase on a fabrictest site
-// (issue #45, brief E1 §3): the bridge leaves the fan-out and its worker
-// ends, the node is reset and a new one starts on the erased store
-// (go-fabric fabrictest.Device.FactoryReset at v0.18.0, the pattern
-// cmd/ha2fabric's served.erase follows), and a new bridge on it joins the
-// running connection. The new node holds no fabric, its window is open,
-// it serves the same entities, and a new controller commissions it and
-// reads them. Whether the endpoint numbers coincide is measured and
-// logged, not asserted: the reset erases the endpoint records, so the
-// numbers come from a fresh allocation.
+// (issue #45): the bridge leaves the fan-out and its worker ends, the node
+// is reset and a new one starts on the erased store (go-fabric
+// fabrictest.Device.FactoryReset at v0.18.0, the pattern cmd/ha2fabric's
+// served.erase follows), and a new bridge on it joins the running
+// connection. The new node holds no fabric, its window is open, it serves
+// the same entities, and a new controller commissions it and reads them.
+// Whether the endpoint numbers coincide is measured and logged, not
+// asserted: the reset erases the endpoint records, so the numbers come
+// from a fresh allocation.
 func TestEraseBringsAFreshNode(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	t.Cleanup(cancel)
@@ -142,7 +142,7 @@ func TestEraseBringsAFreshNode(t *testing.T) {
 		}
 		after[id] = ep
 	}
-	// The measurement the brief asks for (E1 §4.1): reported, not a gate.
+	// A measurement: reported, not a gate.
 	same := 0
 	for id := range before {
 		if before[id] == after[id] {

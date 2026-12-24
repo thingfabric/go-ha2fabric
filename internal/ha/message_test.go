@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package ha
 
@@ -40,7 +40,7 @@ func TestDecode(t *testing.T) {
 			t.Errorf("Decode(%q) = %d messages, %v", c.frame, len(msgs), err)
 		}
 	}
-	msgs, _ := Decode([]byte(`{"id":12,"type":"result","success":false,"error":{"code":"invalid_format","message":"bad"}}`))
+	msgs, _ := Decode([]byte(`{"id":5,"type":"result","success":false,"error":{"code":"invalid_format","message":"bad"}}`))
 	if m := msgs[0]; m.Success == nil || *m.Success || m.Error == nil || m.Error.Code != "invalid_format" || m.Error.Error() != "home assistant: invalid_format: bad" {
 		t.Fatalf("error result %+v", m)
 	}
@@ -133,8 +133,8 @@ func TestTupleUnmarshal(t *testing.T) {
 	}
 }
 
-// TestEntityEntryHasEntityName (decision L1b-1): the key's absence, as in
-// Home Assistant 2026.11's list, is told apart from false.
+// TestEntityEntryHasEntityName: the key's absence, as in Home Assistant
+// 2026.11's list, is told apart from false.
 func TestEntityEntryHasEntityName(t *testing.T) {
 	for frame, want := range map[string]string{
 		`{"entity_id":"a.b"}`:                         "absent",

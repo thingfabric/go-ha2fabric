@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package bridge_test
 
@@ -23,9 +23,9 @@ import (
 	"thingfabric.dev/go-ha2fabric/internal/ha"
 )
 
-// attrsWith is an entity's current attributes in the fake with changes:
-// a state_changed carries the whole attribute set, as Home Assistant's
-// does (core.py State._as_dict at 2026.12.2).
+// attrsWith is an entity's current attributes in the fake with changes: a
+// state_changed carries the whole attribute set, as Home Assistant's does
+// (homeassistant/core.py:2054-2080 State._as_dict at 2026.12.2).
 func (e *env) attrsWith(entityID string, changes map[string]any) map[string]any {
 	e.t.Helper()
 	st := e.ha.State(entityID)

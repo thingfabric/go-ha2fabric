@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package bridge_test
 
@@ -16,12 +16,12 @@ import (
 	"thingfabric.dev/go-ha2fabric/internal/expose"
 )
 
-// TestRefusedForgetIsRetried (R7): since go-fabric v0.26.0 a batch holds
-// a Forget of a key another endpoint serves and refuses it at its commit,
-// not at the call. The bridge takes what the batch applied from the
-// node's set, so the refused Forget is recorded again and applied by a
-// later sync once the key is free: the entity, created again with its
-// old registry id, gets a fresh number, not its reserved one.
+// TestRefusedForgetIsRetried: since go-fabric v0.26.0 a batch holds a
+// Forget of a key another endpoint serves and refuses it at its commit,
+// not at the call. The bridge takes what the batch applied from the node's
+// set, so the refused Forget is recorded again and applied by a later sync
+// once the key is free: the entity, created again with its old registry
+// id, gets a fresh number, not its reserved one.
 func TestRefusedForgetIsRetried(t *testing.T) {
 	e := newEnv(t, expose.Rule{Assist: true})
 	key := "ha:dev-hue-1/" + e.regID("light.kitchen")
@@ -75,10 +75,10 @@ func TestRefusedForgetIsRetried(t *testing.T) {
 	}
 }
 
-// TestRefusedReplaceIsRetried (R7 review L4): since go-fabric v0.26.0 a
-// batch holds a Replace whose device brings a part key another endpoint
-// serves and refuses it at its commit. The group keeps no signature, so
-// a later sync replaces it once the part key is free.
+// TestRefusedReplaceIsRetried: since go-fabric v0.26.0 a batch holds a
+// Replace whose device brings a part key another endpoint serves and
+// refuses it at its commit. The group keeps no signature, so a later sync
+// replaces it once the part key is free.
 func TestRefusedReplaceIsRetried(t *testing.T) {
 	e := newEnv(t, expose.Rule{Assist: true})
 	key := "ha:dev-zha-2/" + e.regID("binary_sensor.front_door")
@@ -124,9 +124,9 @@ func TestRefusedReplaceIsRetried(t *testing.T) {
 	}
 }
 
-// TestForgetOfAStoppedBatchIsKept (R7 review N2): a batch the stopped
-// node refused before it ran applied nothing; a Forget of a key the node
-// no longer serves is recorded again, not lost.
+// TestForgetOfAStoppedBatchIsKept: a batch the stopped node refused before
+// it ran applied nothing; a Forget of a key the node no longer serves is
+// recorded again, not lost.
 func TestForgetOfAStoppedBatchIsKept(t *testing.T) {
 	e := newEnv(t, expose.Rule{Assist: true})
 	key := "ha:dev-hue-1/" + e.regID("light.kitchen")

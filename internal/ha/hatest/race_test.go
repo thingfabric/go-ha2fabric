@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package hatest_test
 
@@ -22,9 +22,9 @@ func (u *up) Connected(string)   { u.once.Do(func() { close(u.ch) }) }
 func (u *up) Event(ha.Event)     {}
 func (u *up) Disconnected(error) {}
 
-// TestAnswersAreCopies (HR-P4-test-61): the fake answers a copy of its
-// state, made under its lock, so a test's writes while a client reads
-// are no data race (go test -race).
+// TestAnswersAreCopies: the fake answers a copy of its state, made under
+// its lock, so a test's writes while a client reads are no data race (go
+// test -race).
 func TestAnswersAreCopies(t *testing.T) {
 	srv := hatest.New(t)
 	c := ha.New(ha.Options{URL: srv.URL(), Token: hatest.Token})

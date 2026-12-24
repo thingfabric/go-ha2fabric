@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package bridge
 
@@ -46,8 +46,7 @@ func (f *fakeUp) ListDevices(context.Context) ([]ha.DeviceEntry, error)  { retur
 func (f *fakeUp) ListAreas(context.Context) ([]ha.Area, error)           { return nil, errFakeRead }
 func (f *fakeUp) ListLabels(context.Context) ([]ha.Label, error)         { return nil, errFakeRead }
 
-// GetStates is a snapshot's first read (HR-P1-data-67), so it is the one
-// counted.
+// GetStates is a snapshot's first read, so it is the one counted.
 func (f *fakeUp) GetStates(context.Context) ([]ha.State, error) {
 	f.reads.Add(1)
 	return nil, errFakeRead
@@ -118,9 +117,9 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 	}
 }
 
-// TestQueueFullResyncIsOwed (HR-P1-conc-32, G-B's probe): the overflow
-// promises a re-sync; its debounce fires while the queue is still full,
-// and the sync runs all the same once the worker has drained the queue.
+// TestQueueFullResyncIsOwed: the overflow promises a re-sync; its debounce
+// fires while the queue is still full, and the sync runs all the same once
+// the worker has drained the queue.
 func TestQueueFullResyncIsOwed(t *testing.T) {
 	up := &fakeUp{}
 	up.connected.Store(true)
@@ -132,10 +131,10 @@ func TestQueueFullResyncIsOwed(t *testing.T) {
 	waitFor(t, "a sync after the overflow", func() bool { return up.reads.Load() > 0 })
 }
 
-// TestOwedAfterDrain (HR-P1-conc-96): the overflow's failed send and its
-// mark are two steps, so the worker can drain the queue between them and
-// wait with a sync owed. Built here by marking the sync owed while the
-// worker waits on an empty queue: the sync still runs.
+// TestOwedAfterDrain: the overflow's failed send and its mark are two
+// steps, so the worker can drain the queue between them and wait with a
+// sync owed. Built here by marking the sync owed while the worker waits on
+// an empty queue: the sync still runs.
 func TestOwedAfterDrain(t *testing.T) {
 	up := &fakeUp{}
 	up.connected.Store(true)
@@ -146,8 +145,8 @@ func TestOwedAfterDrain(t *testing.T) {
 	waitFor(t, "the owed sync", func() bool { return up.reads.Load() > 0 })
 }
 
-// TestQueueFullDisconnected (HR-P1-conc-32): a Disconnected while the
-// queue is full still leaves every endpoint unreachable.
+// TestQueueFullDisconnected: a Disconnected while the queue is full still
+// leaves every endpoint unreachable.
 func TestQueueFullDisconnected(t *testing.T) {
 	up := &fakeUp{}
 	up.connected.Store(true)
@@ -159,9 +158,9 @@ func TestQueueFullDisconnected(t *testing.T) {
 	waitFor(t, "the endpoint unreachable", func() bool { return !d.Reachable() })
 }
 
-// TestQueueFullRemoveIsForgotten (HR-P1-conc-32): an entity removed from
-// the registry while the queue is full is still forgotten at the next
-// sync, not only removed.
+// TestQueueFullRemoveIsForgotten: an entity removed from the registry
+// while the queue is full is still forgotten at the next sync, not only
+// removed.
 func TestQueueFullRemoveIsForgotten(t *testing.T) {
 	up := &fakeUp{}
 	up.connected.Store(true)
@@ -245,10 +244,9 @@ func TestRangeCommandIsOneCall(t *testing.T) {
 	}
 }
 
-// TestStateChangedOversizedLogged (HR-P2-bound-38, the bridge half): a
-// state_changed whose new state was over ha.MaxStateBytes is logged
-// ha.state_oversized as the client logs get_states', at Warn the first
-// time for the entity and at Debug after.
+// TestStateChangedOversizedLogged: a state_changed whose new state was
+// over ha.MaxStateBytes is logged ha.state_oversized as the client logs
+// get_states', at Warn the first time for the entity and at Debug after.
 func TestStateChangedOversizedLogged(t *testing.T) {
 	b, _ := rangeBridge(t)
 	rec := &records{}

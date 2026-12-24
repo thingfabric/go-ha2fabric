@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package main
 
@@ -87,7 +87,7 @@ func TestCites(t *testing.T) {
 		{"go-fabric state.go:13-28 at v0.26.0", nil},
 		// A path the named module does not have at go.mod's version — a
 		// file a bump renamed, moved or deleted, or a typo — is a problem,
-		// not a citation dropped (HR-P4-test-63).
+		// not a citation dropped.
 		{"go-fabric node/gone.go:12 at v0.26.0", []string{"gf node/gone.go:12 PROBLEM: not in go-fabric at v0.26.0"}},
 		// Without lines or a version it is not a module citation.
 		{"go-fabric node/gone.go at v0.26.0", nil},
@@ -133,7 +133,7 @@ func TestBlocks(t *testing.T) {
 
 func TestWalk(t *testing.T) {
 	dir := t.TempDir()
-	for _, f := range []string{"a.go", "docs/x.md", "docs/reports/R7.md", "notes/n.md", "changelog.md", ".git/c.md", "bin/x.bin"} {
+	for _, f := range []string{"a.go", "docs/x.md", "held/n.md", "changelog.md", ".git/c.md", "bin/x.bin"} {
 		p := filepath.Join(dir, filepath.FromSlash(f))
 		if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
 			t.Fatal(err)

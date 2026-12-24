@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package bridge_test
 
@@ -21,11 +21,11 @@ import (
 )
 
 // knownRefusal reports a build failure go-hamapping v0.7.0 is known to
-// call mappable, the thermostat shapes of go-hamapping #45 (decision 49):
-// (a) one of min_temp and max_temp stated, beyond go-fabric's default for
-// the other; (b) a heat_cool or auto range narrower than go-fabric's
-// deadband. Skipped by name until the pin moves to the release that
-// decides them; nothing else is.
+// call mappable, the thermostat shapes of go-hamapping #45: (a) one of
+// min_temp and max_temp stated, beyond go-fabric's default for the other;
+// (b) a heat_cool or auto range narrower than go-fabric's deadband.
+// Skipped by name until the pin moves to the release that decides them;
+// nothing else is.
 func knownRefusal(id string, attrs map[string]any, err error) bool {
 	platform, _, _ := strings.Cut(id, ".")
 	if platform != "climate" && platform != "water_heater" {
@@ -44,10 +44,10 @@ func knownRefusal(id string, attrs map[string]any, err error) bool {
 	return false
 }
 
-// FuzzPlanBuild (HR-P2-test-42) takes one entity's hostile state,
-// attributes and device text the whole way a sync takes it without a
-// node: plan.Assess, go-hamapping's Map, Build and Apply. Nothing panics,
-// and what Map calls mappable builds.
+// FuzzPlanBuild takes one entity's hostile state, attributes and device
+// text the whole way a sync takes it without a node: plan.Assess,
+// go-hamapping's Map, Build and Apply. Nothing panics, and what Map calls
+// mappable builds.
 func FuzzPlanBuild(f *testing.F) {
 	f.Add("select.a", "x", []byte(`{"options":["a","b"],"friendly_name":"S"}`), "Dev", "ACME", "SN1")
 	f.Add("light.a", "on", []byte(`{"brightness":180,"color_temp_kelvin":2702,"hs_color":[28.4,65.7],"supported_color_modes":["hs","color_temp"],"min_color_temp_kelvin":0,"max_color_temp_kelvin":1e30}`), "D\x00", "V\u202e", "")

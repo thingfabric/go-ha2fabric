@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package bridge_test
 
@@ -20,10 +20,10 @@ import (
 	"thingfabric.dev/go-ha2fabric/internal/ha"
 )
 
-// TestOversizedStateTakesTheEndpoint (HR-P2-bound-90, decision 52): a
-// served entity whose state_changed comes over ha.MaxStateBytes loses
-// its endpoint instead of being re-typed from its stripped state; a
-// state under the cap again brings it back on its stored number.
+// TestOversizedStateTakesTheEndpoint: a served entity whose state_changed
+// comes over ha.MaxStateBytes loses its endpoint instead of being re-typed
+// from its stripped state; a state under the cap again brings it back on
+// its stored number.
 func TestOversizedStateTakesTheEndpoint(t *testing.T) {
 	e := newEnv(t, expose.Rule{Assist: true})
 	ep := e.mustEndpoint("light.kitchen")
@@ -45,10 +45,10 @@ func TestOversizedStateTakesTheEndpoint(t *testing.T) {
 	})
 }
 
-// TestRefusedEntityIsNotServed (HR-P2-data-91): an entity go-fabric
-// refused while its device's siblings were built (data-35) has no
-// endpoint, so it is not served: a command for it queued before the
-// rebuild is dropped by the HR-P1-conc-33 guard and makes no call.
+// TestRefusedEntityIsNotServed: an entity go-fabric refused while its
+// device's siblings were built has no endpoint, so it is not served: a
+// command for it queued before the rebuild is dropped, since the entity is
+// not among the ones served, and makes no call.
 func TestRefusedEntityIsNotServed(t *testing.T) {
 	e := newEnv(t, expose.Rule{Assist: true})
 	refused, _ := e.secondBattery()
@@ -89,10 +89,9 @@ func (h *holdFirst) CallService(ctx context.Context, sc ha.ServiceCall) error {
 	return h.Upstream.CallService(ctx, sc)
 }
 
-// TestDroppedCommandAttributeBack (HR-P2-test-95, HR-P2-err-63): a
-// controller's On that the full command queue drops does not leave the
-// plug's OnOff at the controller's on: it reads Home Assistant's off
-// again.
+// TestDroppedCommandAttributeBack: a controller's On that the full command
+// queue drops does not leave the plug's OnOff at the controller's on: it
+// reads Home Assistant's off again.
 func TestDroppedCommandAttributeBack(t *testing.T) {
 	h := &holdFirst{entity: "switch.coffee", held: make(chan struct{}, 1), release: make(chan struct{})}
 	e := newEnv(t, expose.Rule{Assist: true}, func(s *setup) {

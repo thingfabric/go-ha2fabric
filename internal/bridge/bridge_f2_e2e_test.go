@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package bridge_test
 
@@ -13,7 +13,7 @@ import (
 // TestRemovedEntityIsForgotten: an entity removed from Home Assistant's
 // registry loses its endpoint number — re-added with its old registry id,
 // it gets a fresh one — while a disabled and re-enabled entity keeps its
-// number (issue #10, the owner's decision on F1 Q1).
+// number (issue #10).
 func TestRemovedEntityIsForgotten(t *testing.T) {
 	e := newEnv(t, expose.Rule{Assist: true})
 	e.commission()
@@ -88,7 +88,7 @@ func TestRemovedEntityIsForgotten(t *testing.T) {
 
 // TestLabelWithAComma: a label named "Living, dining" is one value of the
 // labels list field (go-fabric-ui v0.1.3 Item.Lists), not two; the display
-// field keeps the joined names (issue #10, the owner's decision on F1 Q2).
+// field keeps the joined names (issue #10).
 func TestLabelWithAComma(t *testing.T) {
 	e, u := newUI(t)
 	e.commission()

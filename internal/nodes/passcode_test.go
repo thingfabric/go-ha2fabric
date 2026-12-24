@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package nodes_test
 
@@ -18,7 +18,7 @@ import (
 // TestConfiguredPasscode: the configured node's passcode without PASSCODE
 // is drawn once, valid, kept beside the store (0600) and the same at the
 // next start; a file that does not parse or holds an invalid passcode is
-// moved aside and a new one drawn (HR-P0-cfg-21).
+// moved aside and a new one drawn.
 func TestConfiguredPasscode(t *testing.T) {
 	dir := t.TempDir()
 	p, created, err := open(t, dir).ConfiguredPasscode()
@@ -52,7 +52,7 @@ func TestConfiguredPasscode(t *testing.T) {
 
 // TestConfiguredPasscodeNotKept: a passcode file that cannot be read,
 // moved aside or written still yields a valid passcode for this start,
-// with ErrPasscodeNotKept (HR-P0-cfg-54).
+// with ErrPasscodeNotKept.
 func TestConfiguredPasscodeNotKept(t *testing.T) {
 	dir := t.TempDir()
 	// A directory in the file's place: it cannot be read as a file, and a

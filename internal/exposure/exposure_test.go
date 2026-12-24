@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package exposure
 
@@ -21,7 +21,7 @@ import (
 	"thingfabric.dev/go-ha2fabric/internal/selection"
 )
 
-// model is a read model as a sync of the recorded fixtures leaves it.
+// model is a read model as a sync of the fixtures leaves it.
 type model struct{ v bridge.View }
 
 func (m model) View() bridge.View { return m.v }
@@ -110,8 +110,8 @@ func TestProviderBeforeSync(t *testing.T) {
 	}
 }
 
-// TestProviderSyncFailed (HR-P2-err-61, HR-P2-bound-37): a sync that
-// keeps failing, whatever the cause, is a warning on the status page.
+// TestProviderSyncFailed: a sync that keeps failing, whatever the cause,
+// is a warning on the status page.
 func TestProviderSyncFailed(t *testing.T) {
 	since := time.Date(2026, 11, 24, 9, 0, 0, 0, time.UTC)
 	m := model{bridge.View{SyncFailure: &bridge.Warning{Message: "get_states: ha: connection dropped", Since: since}}}
@@ -120,18 +120,18 @@ func TestProviderSyncFailed(t *testing.T) {
 	if len(ws) != 1 || ws[0].Code != WarningSyncFailed || !ws[0].Since.Equal(since) || !strings.Contains(ws[0].Message, "connection dropped") {
 		t.Fatalf("warnings %+v", ws)
 	}
-	// A failed batch counts too, and part of it may be applied
-	// (HR-P2-doc-92): the warning promises no "last sync that succeeded".
+	// A failed batch counts too, and part of it may be applied: the warning
+	// promises no "last sync that succeeded".
 	if strings.Contains(ws[0].Message, "succeeded") {
 		t.Errorf("warning %q", ws[0].Message)
 	}
 }
 
-// TestItemKeepsPlanReason (HR-P4-err-41, decision 52): an exposed camera
-// with the camera option off and an exposed entity whose state is over
-// the cap are unmappable with the plan's reason (plan.CameraOff,
-// plan.OversizedReason), and the web UI's item carries it; enabling a
-// camera with the option off is refused with it.
+// TestItemKeepsPlanReason: an exposed camera with the camera option off
+// and an exposed entity whose state is over the cap are unmappable with
+// the plan's reason (plan.CameraOff, plan.OversizedReason), and the web
+// UI's item carries it; enabling a camera with the option off is refused
+// with it.
 func TestItemKeepsPlanReason(t *testing.T) {
 	in := plan.Input{Rule: expose.Rule{Include: []string{"camera.front_door", "light.kitchen"}}}
 	m := synced(t, in, time.Now())

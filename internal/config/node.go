@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package config
 
@@ -21,12 +21,11 @@ const (
 
 // spake2Salt is the node's configured SPAKE2+ salt (16 to 32 bytes,
 // node.PBKDFSaltMin..Max). Since go-fabric v0.23.0 it answers no
-// commissioning window: the node's own and an administrator's basic
-// window each draw a fresh 32-byte salt when they open, as matter.js
-// (go-fabric CHANGELOG 0.23.0, review II decision 251; node.Commissioning
-// Salt's godoc at v0.25.0). node.Config.Validate still checks it — a salt
-// outside the bounds fails (node/config.go:1153-1162 at v0.46.0) — so it
-// stays.
+// commissioning window: the node's own and an administrator's basic window
+// each draw a fresh 32-byte salt when they open (go-fabric CHANGELOG
+// 0.23.0; node.Commissioning Salt's godoc). node.Config.Validate still
+// checks it — a salt outside the bounds fails (node/config.go:1153-1162 at
+// v0.46.0) — so it stays.
 var spake2Salt = []byte("go-ha2fabric-spake2p-salt")
 
 // spake2Iterations is the verifier's PBKDF2 iteration count, the value of
@@ -56,10 +55,10 @@ func (c *Config) Node(logger *slog.Logger) node.Config {
 			PBKDFIterations: spake2Iterations,
 			Salt:            spake2Salt,
 		},
-		// The commissionable advertisement names the node an Aggregator
-		// (owner, 2026-11-22): go-fabric infers DT from the first bridged
-		// device otherwise (node.ProductDescription.DeviceType, v0.23.0), so
-		// a commissioner's icon would follow whichever entity came first.
+		// The commissionable advertisement names the node an Aggregator: go-fabric
+		// infers DT from the first bridged device otherwise
+		// (node.ProductDescription.DeviceType, v0.23.0), so a commissioner's icon
+		// would follow whichever entity came first.
 		ProductDescription: node.ProductDescription{DeviceType: device.AggregatorType().ID, VendorID: c.VendorID, ProductID: c.ProductID},
 		BasicInformation: node.BasicInformation{
 			VendorName:            VendorName,

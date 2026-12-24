@@ -1,0 +1,20 @@
+# path	work	reason
+*.md	-	a page has no head
+*.png	-	an image
+*.svg	-	an image
+*/testdata/fuzz/*/*	-	an input of a fuzz target
+.dockerignore	-	a list of patterns
+.claude/	-	configuration of a tool
+.github/	-	configuration of a service
+.gitignore	-	a list of patterns
+.golangci.yaml	-	configuration of a tool
+AUTHORS	-	the list the heads name
+LICENSE	-	the licence text
+addon/config.yaml	-	the add-on's manifest, which Home Assistant reads
+go.mod	-	written by the go command
+go.sum	-	written by the go command
+licenses/	-	licence texts and notices of others, verbatim
+repository.yaml	-	the add-on repository's manifest, which Home Assistant reads
+script/coverfloor/floors.txt	-	a list a check reads
+script/headercheck/*.tsv	-	a list a check reads
+testdata/ha/	Home Assistant Core	JSON has no comments; messages of its WebSocket API, each with the lines it mirrors

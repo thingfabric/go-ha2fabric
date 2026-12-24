@@ -167,15 +167,14 @@ add-ons you trust as an administrator, and remove a fabric on the Fabrics
 page that nobody paired ([operations page, "Co-installed add-ons"](https://github.com/thingfabric/go-ha2fabric/blob/main/docs/operations.md#the-web-ui)).
 
 The add-on runs under its own AppArmor profile (`apparmor.txt`), which
-lets it write under `/data` only. Inside the container the daemon runs
-as root, by decision: the Supervisor creates its API socket
+lets it write under `/data` only. Inside the container the daemon runs as
+root, by decision: the Supervisor creates its API socket
 (`/run/supervisor/api/supervisor.sock`) owned by root with mode `0600` and
-leaves access to the mount ("Mounts decide who can reach it, keep the
-mode strict like Core's", supervisor `supervisor/api/sockets.py:79-80` at
-35a0ef4), so a daemon dropped to an unprivileged user could not reach the
-Supervisor or Home Assistant once the token is gone. Dropping privileges
-needs an answer to that socket question first. The confinement is the
-AppArmor profile and the watchdog.
+leaves access to whoever has the socket's directory mounted (Supervisor
+`supervisor/api/sockets.py:79-80` at 35a0ef4), so a daemon dropped to an
+unprivileged user could not reach the Supervisor or Home Assistant once
+the token is gone. Dropping privileges needs an answer to that socket
+question first. The confinement is the AppArmor profile and the watchdog.
 
 ## Watchdog
 

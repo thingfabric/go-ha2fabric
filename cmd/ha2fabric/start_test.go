@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package main
 
@@ -144,15 +144,15 @@ func wantPending(t *testing.T, d *daemon, keys ...string) {
 	}
 }
 
-// TestNoStartBeforeTheFirstBatch (#101, brief W101 T3): no node starts
-// before its bridge applied Home Assistant's first list, however long Home
-// Assistant stays away. With Home Assistant down the daemon starts, its
-// web UI answers at once and says every node is pending; the startNode
-// seam has no call across several reconnect attempts, a Create (answered
-// pending within createWait), and a first connection cut before its read.
-// Home Assistant's return starts each node once, with its list applied.
-// An erase while Home Assistant is down leaves the come-back pending until
-// it returns.
+// TestNoStartBeforeTheFirstBatch (#101): no node starts before its bridge
+// applied Home Assistant's first list, however long Home Assistant stays
+// away. With Home Assistant down the daemon starts, its web UI answers at
+// once and says every node is pending; the startNode seam has no call
+// across several reconnect attempts, a Create (answered pending within
+// createWait), and a first connection cut before its read. Home
+// Assistant's return starts each node once, with its list applied. An
+// erase while Home Assistant is down leaves the come-back pending until it
+// returns.
 func TestNoStartBeforeTheFirstBatch(t *testing.T) {
 	srv := hatest.New(t)
 	env, web := registryEnv(t, srv)
@@ -223,10 +223,9 @@ func TestNoStartBeforeTheFirstBatch(t *testing.T) {
 	d.stop()
 }
 
-// TestWebUIAnswersWhilePending (#101, brief W101 T4): with Home Assistant
-// down the web UI answers at once — the status, the node list, the
-// selection page — and /healthz is 503, as it is while Home Assistant is
-// not connected (D-4).
+// TestWebUIAnswersWhilePending (#101): with Home Assistant down the web UI
+// answers at once — the status, the node list, the selection page — and
+// /healthz is 503, as it is while Home Assistant is not connected.
 func TestWebUIAnswersWhilePending(t *testing.T) {
 	srv := hatest.New(t)
 	env, web := registryEnv(t, srv)
@@ -283,9 +282,9 @@ func TestPendingNotice(t *testing.T) {
 	d.stop()
 }
 
-// TestStopWhilePending (brief W101 §1): a stop while the node waits for
-// Home Assistant is an ordinary stop — exit 0 — the pending node never
-// starts, and it is stopped.
+// TestStopWhilePending: a stop while the node waits for Home Assistant is
+// an ordinary stop — exit 0 — the pending node never starts, and it is
+// stopped.
 func TestStopWhilePending(t *testing.T) {
 	restoreSeams(t)
 	srv := hatest.New(t)
@@ -336,11 +335,11 @@ func configuredManual(t *testing.T, logs string) string {
 	return ""
 }
 
-// TestStartFailsAfterPending (D-5, D-6): a Start that fails once the first
-// list is applied. A registry node's is failed: logged as node_start,
-// listed not enabled, node_start_failed on every status page, and the
-// daemon keeps running; a Create's rolls back; the configured node's ends
-// the daemon with exit 1.
+// TestStartFailsAfterPending: a Start that fails once the first list is
+// applied. A registry node's is failed: logged as node_start, listed not
+// enabled, node_start_failed on every status page, and the daemon keeps
+// running; a Create's rolls back; the configured node's ends the daemon
+// with exit 1.
 func TestStartFailsAfterPending(t *testing.T) {
 	srv := hatest.New(t)
 	env, web := registryEnv(t, srv)
@@ -393,10 +392,10 @@ func TestStartFailsAfterPending(t *testing.T) {
 	}
 }
 
-// TestErasePendingRefusedDeleteWorks (D-7, brief W101 §1): with Home
-// Assistant down an erase of a pending node is refused and erases
-// nothing; a pending registry node is deleted — stopped, its files and
-// record gone, its port free — without a Start.
+// TestErasePendingRefusedDeleteWorks: with Home Assistant down an erase of
+// a pending node is refused and erases nothing; a pending registry node is
+// deleted — stopped, its files and record gone, its port free — without a
+// Start.
 func TestErasePendingRefusedDeleteWorks(t *testing.T) {
 	srv := hatest.New(t)
 	env, web := registryEnv(t, srv)
@@ -434,7 +433,7 @@ func TestErasePendingRefusedDeleteWorks(t *testing.T) {
 	d.stop()
 }
 
-// TestErasePendingRefusedByTheHost (D-7): the host's own refusal behind
+// TestErasePendingRefusedByTheHost: the host's own refusal behind
 // go-fabric-ui's 503 node_pending, for an erase that reaches served while
 // its run is pending: errPending, and no reset.
 func TestErasePendingRefusedByTheHost(t *testing.T) {

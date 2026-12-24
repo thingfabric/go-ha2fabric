@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package bridge_test
 
@@ -31,9 +31,9 @@ func (e *env) served(key string) node.Endpoint {
 	return nil
 }
 
-// TestFailedBatchOperationIsRetried (HR-P1-err-31): an Add the node
-// refuses is not taken as served. Resync reports it, and the next sync
-// adds the endpoint once the node takes it.
+// TestFailedBatchOperationIsRetried: an Add the node refuses is not taken
+// as served. Resync reports it, and the next sync adds the endpoint once
+// the node takes it.
 func TestFailedBatchOperationIsRetried(t *testing.T) {
 	e := newEnv(t, expose.Rule{Assist: true})
 	key := "ha:dev-hue-1/" + e.regID("light.kitchen")
@@ -116,10 +116,10 @@ func endpointsCalls(cs []change) int {
 	return n
 }
 
-// TestEndpointsChangedAfterAppliedBatch (follow-up 2a): a sync whose
-// batch the node refused in part reports the moved entity but not the
-// endpoints' change; the sync whose batch returned nil reports it once,
-// and a later sync without changes does not.
+// TestEndpointsChangedAfterAppliedBatch: a sync whose batch the node
+// refused in part reports the moved entity but not the endpoints' change;
+// the sync whose batch returned nil reports it once, and a later sync
+// without changes does not.
 func TestEndpointsChangedAfterAppliedBatch(t *testing.T) {
 	rec := &changes{}
 	e := newEnv(t, expose.Rule{Assist: true}, func(s *setup) { s.OnChange = rec.record })
@@ -183,9 +183,8 @@ func (g *gated) CallService(ctx context.Context, sc ha.ServiceCall) error {
 	return g.Upstream.CallService(ctx, sc)
 }
 
-// TestQueuedCommandOfUnexposedEntity (HR-P1-conc-33): a command queued
-// while its entity was exposed is not called once a sync took the
-// entity's endpoint away.
+// TestQueuedCommandOfUnexposedEntity: a command queued while its entity
+// was exposed is not called once a sync took the entity's endpoint away.
 func TestQueuedCommandOfUnexposedEntity(t *testing.T) {
 	g := &gated{entity: "light.kitchen", held: make(chan struct{}, 1), hold: make(chan struct{})}
 	e := newEnv(t, expose.Rule{Assist: true}, func(s *setup) {
@@ -214,10 +213,10 @@ func TestQueuedCommandOfUnexposedEntity(t *testing.T) {
 	e.eventually("the dropped command is counted", func() bool { return e.br.Status().CommandErrs == 1 })
 }
 
-// TestExcludeLabelRenamed (HR-P1-cfg-34): an exclude label configured by
-// its name keeps excluding after Home Assistant renames the label (the
-// rename keeps its label_id); the warning says the name is followed by
-// its id. Once the label is gone, the warning says the exclusion lapsed.
+// TestExcludeLabelRenamed: an exclude label configured by its name keeps
+// excluding after Home Assistant renames the label (the rename keeps its
+// label_id); the warning says the name is followed by its id. Once the
+// label is gone, the warning says the exclusion lapsed.
 func TestExcludeLabelRenamed(t *testing.T) {
 	e := newEnv(t, expose.Rule{Include: []string{"sensor.outdoor"}, ExcludeLabels: []string{"Matter"}})
 	if v := byID(e.br.Plan())["sensor.outdoor"]; v.Exposed {
@@ -240,9 +239,9 @@ func TestExcludeLabelRenamed(t *testing.T) {
 	}
 }
 
-// TestEntityMovedToAnotherDevice (HR-P1-test-38): an entity whose
-// registry device changes gets a new stable key, so a new endpoint; its
-// old key is no longer served.
+// TestEntityMovedToAnotherDevice: an entity whose registry device changes
+// gets a new stable key, so a new endpoint; its old key is no longer
+// served.
 func TestEntityMovedToAnotherDevice(t *testing.T) {
 	e := newEnv(t, expose.Rule{Assist: true})
 	reg := e.regID("switch.coffee")
@@ -283,10 +282,10 @@ func (h *heldRead) ListEntities(ctx context.Context) ([]ha.EntityEntry, error) {
 	return es, err
 }
 
-// TestRemoveDuringSyncIsForgotten (HR-P1-conc-93): an entity removed
-// while a sync reads a snapshot that still has it is forgotten by the
-// next sync, not dropped with the stale one: re-added with its old
-// registry id, it gets a fresh number.
+// TestRemoveDuringSyncIsForgotten: an entity removed while a sync reads a
+// snapshot that still has it is forgotten by the next sync, not dropped
+// with the stale one: re-added with its old registry id, it gets a fresh
+// number.
 func TestRemoveDuringSyncIsForgotten(t *testing.T) {
 	h := &heldRead{held: make(chan struct{}), hold: make(chan struct{})}
 	e := newEnv(t, expose.Rule{Assist: true}, func(s *setup) {

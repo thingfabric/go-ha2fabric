@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package main
 
@@ -25,7 +25,7 @@ func run(t *testing.T, blocks map[string]block, floors map[string]float64) (ok b
 	return ok, b.String()
 }
 
-// TestCheck holds the ratchet both ways (HR-P3-test-01): below the floor,
+// TestCheck holds the ratchet both ways: below the floor,
 // a floor trailing the measurement by more than staleFloorSlack, and a
 // package without a floor each fail.
 func TestCheck(t *testing.T) {
@@ -98,8 +98,8 @@ func TestFloorsFile(t *testing.T) {
 	}
 }
 
-// TestHAFloorHoldsItsSpread (HR-P4-test-62): internal/ha's floor holds
-// both ends of its measured run-to-run spread (phase 3: 94.7 to 96.5),
+// TestHAFloorHoldsItsSpread: internal/ha's floor holds
+// both ends of its measured run-to-run spread (94.7 to 96.5),
 // so the coverage job is not red on a high or a low run. The values are
 // in tenths of a point.
 func TestHAFloorHoldsItsSpread(t *testing.T) {

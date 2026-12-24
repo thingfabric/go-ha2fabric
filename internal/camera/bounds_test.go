@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package camera_test
 
@@ -54,9 +54,9 @@ func offerOf(id uint16, fabric uint8) wpdef.OfferArgs {
 	return o
 }
 
-// TestFailedReofferEndsTheSession (HR-P1-err-05): a re-offer whose new
-// Home Assistant session fails ends the session properly — the
-// controller is told, which also takes it out of CurrentSessions.
+// TestFailedReofferEndsTheSession: a re-offer whose new Home Assistant
+// session fails ends the session properly — the controller is told, which
+// also takes it out of CurrentSessions.
 func TestFailedReofferEndsTheSession(t *testing.T) {
 	up := &upstream{}
 	h, _ := newHost(t, up)
@@ -80,9 +80,8 @@ func TestFailedReofferEndsTheSession(t *testing.T) {
 	}
 }
 
-// TestFailedFirstOfferSendsNoEnd (HR-P1-err-05's negative): a first
-// offer that fails is the command's error only; the kit holds no session
-// to end.
+// TestFailedFirstOfferSendsNoEnd: a first offer that fails is the
+// command's error only; the kit holds no session to end.
 func TestFailedFirstOfferSendsNoEnd(t *testing.T) {
 	up := &upstream{offerErr: context.DeadlineExceeded}
 	h, _ := newHost(t, up)
@@ -96,10 +95,10 @@ func TestFailedFirstOfferSendsNoEnd(t *testing.T) {
 	}
 }
 
-// TestCandidatesAfterSessionAreBounded (HR-P1-bound-17): after Home
-// Assistant named its session a call carries at most
-// MaxPendingCandidates and a session at most MaxSessionCandidates; beyond
-// is refused whole with RESOURCE_EXHAUSTED and nothing is sent.
+// TestCandidatesAfterSessionAreBounded: after Home Assistant named its
+// session a call carries at most MaxPendingCandidates and a session at
+// most MaxSessionCandidates; beyond is refused whole with
+// RESOURCE_EXHAUSTED and nothing is sent.
 func TestCandidatesAfterSessionAreBounded(t *testing.T) {
 	up := &upstream{script: func(s *stream) { s.push(session("01HA")) }}
 	h, _ := newHost(t, up)
@@ -157,10 +156,9 @@ func (b *blockingImage) Image(context.Context, string, int, int) (data []byte, c
 	return b.jpeg, "image/jpeg", nil
 }
 
-// TestSnapshotsShareOneRequest (HR-P1-bound-17): concurrent snapshots of
-// one camera share one camera proxy request, and a still younger than
-// StillReuse is reused for the same size; another size is a request of
-// its own.
+// TestSnapshotsShareOneRequest: concurrent snapshots of one camera share
+// one camera proxy request, and a still younger than StillReuse is reused
+// for the same size; another size is a request of its own.
 func TestSnapshotsShareOneRequest(t *testing.T) {
 	up := &blockingImage{release: make(chan struct{}), jpeg: jpegOf(t, 32, 24)}
 	h, _ := newHost(t, up)
@@ -191,8 +189,8 @@ func TestSnapshotsShareOneRequest(t *testing.T) {
 	}
 }
 
-// TestSnapshotWaitEndsWithContext (HR-P1-bound-17's negative): a caller
-// waiting for the shared request is released by its own context.
+// TestSnapshotWaitEndsWithContext: a caller waiting for the shared request
+// is released by its own context.
 func TestSnapshotWaitEndsWithContext(t *testing.T) {
 	up := &blockingImage{release: make(chan struct{}), jpeg: jpegOf(t, 32, 24)}
 	h, _ := newHost(t, up)
@@ -204,9 +202,8 @@ func TestSnapshotWaitEndsWithContext(t *testing.T) {
 	}
 }
 
-// TestEmptyAnswerEndsTheSession (HR-P1-data-20): an answer without an
-// SDP is not relayed as an empty one; the session ends as for Home
-// Assistant's error.
+// TestEmptyAnswerEndsTheSession: an answer without an SDP is not relayed
+// as an empty one; the session ends as for Home Assistant's error.
 func TestEmptyAnswerEndsTheSession(t *testing.T) {
 	up := &upstream{script: func(s *stream) {
 		s.push(session("01HA"))
@@ -224,11 +221,10 @@ func TestEmptyAnswerEndsTheSession(t *testing.T) {
 	}
 }
 
-// TestHACandidatesAreBounded (HR-P2-bound-40): Home Assistant's side of
-// a session is held to the controller's bound — at most
-// MaxSessionCandidates candidates reach the controller, and the session
-// ends (ICE failed) at the next one; a candidate longer than
-// MaxCandidateBytes is refused, the session stays.
+// TestHACandidatesAreBounded: Home Assistant's side of a session is held
+// to the controller's bound — at most MaxSessionCandidates candidates
+// reach the controller, and the session ends (ICE failed) at the next one;
+// a candidate longer than MaxCandidateBytes is refused, the session stays.
 func TestHACandidatesAreBounded(t *testing.T) {
 	up := &upstream{}
 	h := boundedHost(t, up, camera.Options{})
@@ -260,8 +256,8 @@ func TestHACandidatesAreBounded(t *testing.T) {
 	eventually(t, "the unsubscribe", func() bool { return st.unsubscribed() == 1 })
 }
 
-// TestHAErrorTextIsCut (HR-P2-bound-39): Home Assistant's error event
-// is logged with its text cut to ha.MaxErrorText.
+// TestHAErrorTextIsCut: Home Assistant's error event is logged with its
+// text cut to ha.MaxErrorText.
 func TestHAErrorTextIsCut(t *testing.T) {
 	long := strings.Repeat("x", 1<<20)
 	up := &upstream{script: func(s *stream) {
@@ -293,10 +289,10 @@ func ends(sig *signaller) []string {
 	return slices.DeleteFunc(sig.seen(), func(s string) bool { return !strings.HasPrefix(s, "end ") })
 }
 
-// TestCandidateMidIsBounded (HR-P4-bound-21): MaxCandidateBytes bounds a
-// candidate with its sdpMid. Home Assistant's candidate with a long
-// sdpMid is refused and logged, the session stays; a controller's is
-// refused with CONSTRAINT_ERROR before Home Assistant is asked.
+// TestCandidateMidIsBounded: MaxCandidateBytes bounds a candidate with its
+// sdpMid. Home Assistant's candidate with a long sdpMid is refused and
+// logged, the session stays; a controller's is refused with
+// CONSTRAINT_ERROR before Home Assistant is asked.
 func TestCandidateMidIsBounded(t *testing.T) {
 	up := &upstream{}
 	h := boundedHost(t, up, camera.Options{})
@@ -330,7 +326,7 @@ func TestCandidateMidIsBounded(t *testing.T) {
 // TestHostDeclaresTheKitsBounds (#83): the host hands go-hamapping's
 // camera row the kit's bounds, MaxSessions and MaxSessionsPerFabric, and
 // its eviction: Options.EvictIdle, DefaultEvictIdle by default, across
-// fabrics (decision 80).
+// fabrics.
 func TestHostDeclaresTheKitsBounds(t *testing.T) {
 	h := boundedHost(t, &upstream{}, camera.Options{})
 	if total, perFabric := h.WebRTCSessionBounds(); total != 8 || perFabric != 4 {

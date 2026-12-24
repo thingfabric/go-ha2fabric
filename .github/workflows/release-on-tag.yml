@@ -1,16 +1,14 @@
 name: "Release: Create from Tag"
-# A tag vX.Y.Z builds the release matrix (linux/amd64, linux/arm64) with
-# `make release` — the same command as a local dry run —
-# and attaches the archives and SHA256SUMS to a GitHub release whose notes
-# are the changelog.md section. The tag must equal internal/version's
-# Version and addon/config.yaml's version, and changelog.md must have its
-# section: the job refuses the tag otherwise, and it refuses a tag whose
-# commit is not on main (decision 58 of the 2026-11-23 review, HR-P3-sup-32).
-# The archives get a build provenance and an SBOM attestation (decision 62,
-# HR-P3-sup-36): `gh attestation verify <archive> -R thingfabric/go-ha2fabric`.
-# The images are docker-build-push.yml's and addon-image.yml's. The template
-# is the sibling repositories' release-on-tag.yml (go-zendure2mqtt,
-# go-fabric-server).
+# A tag vX.Y.Z builds the release matrix (linux/amd64, linux/arm64) with `make
+# release` — the same command as a local dry run — and attaches the archives
+# and SHA256SUMS to a GitHub release whose notes are the changelog.md section.
+# The tag must equal internal/version's Version and addon/config.yaml's
+# version, and changelog.md must have its section: the job refuses the tag
+# otherwise, and it refuses a tag whose commit is not on main. The archives get
+# a build provenance and an SBOM attestation:
+# `gh attestation verify <archive> -R thingfabric/go-ha2fabric`. The images are docker-build-push.yml's and
+# addon-image.yml's. The template is the sibling repositories'
+# release-on-tag.yml (go-zendure2mqtt, go-fabric-server).
 # yamllint disable-line rule:truthy
 on:
   push:

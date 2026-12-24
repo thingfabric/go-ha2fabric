@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package bridge_test
 
@@ -23,12 +23,12 @@ import (
 )
 
 // TestSeveralNodesOneConnection is the daemon's node registry on a
-// fabrictest site (issue #36, concept U6 C.3): two nodes, each with its
-// bridge, on one Home Assistant connection through ha.Fanout. The second
-// joins the running connection, as a node created in the web UI does,
-// serves its own selection only — the registry's empty rule — and is
-// commissioned with its own values; a state change reaches it through the
-// fan-out, and removing its fabric is what Delete does to it.
+// fabrictest site (issue #36): two nodes, each with its bridge, on one
+// Home Assistant connection through ha.Fanout. The second joins the
+// running connection, as a node created in the web UI does, serves its own
+// selection only — the registry's empty rule — and is commissioned with
+// its own values; a state change reaches it through the fan-out, and
+// removing its fabric is what Delete does to it.
 func TestSeveralNodesOneConnection(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	t.Cleanup(cancel)

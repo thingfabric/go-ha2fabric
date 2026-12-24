@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package main
 
@@ -15,8 +15,8 @@ import (
 
 // Host-wide warning codes the daemon sets on every status page.
 const (
-	// warningTokenInClear: HA_URL is ws:// to another host (decision 17
-	// of the 2026-11-23 review: a warning, not a refusal).
+	// warningTokenInClear: HA_URL is ws:// to another host: a warning, not a
+	// refusal (config.Config.TokenInClear).
 	warningTokenInClear = "token_in_clear"
 	// warningPasscodeTestValue: PASSCODE is the public test value.
 	warningPasscodeTestValue = "passcode_test_value"
@@ -24,8 +24,7 @@ const (
 	// not be read or written; the passcode is this start's only.
 	warningPasscodeNotKept = "passcode_not_kept" //nolint:gosec // G101: a warning code naming the passcode file's state, not a credential
 	// warningTokenRefused: Home Assistant answered the access token with
-	// auth_invalid; the client retries after minutes, then hourly
-	// (decision 28 of the 2026-11-23 review).
+	// auth_invalid; the client retries after minutes, then hourly.
 	warningTokenRefused = "ha_token_refused"
 	// warningNodeStartFailed: a registry node's Start failed once Home
 	// Assistant's first list was applied; it is listed not enabled until

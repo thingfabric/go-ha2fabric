@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package ha_test
 
@@ -155,11 +155,11 @@ func itoa(n int64) string {
 	return string(b)
 }
 
-// TestClientReplyShape (HR-P3-ha-09): a reply to a command is a result
-// with success, as core sends every one (websocket_api/messages.py:63-65
-// result_message, :81-104 error_message at 2026.12.2); a reply of another
-// type, or a result without success, fails the call with ErrFrame and the
-// connection stays.
+// TestClientReplyShape: a reply to a command is a result with success, as
+// core sends every one (websocket_api/messages.py:63-65 result_message,
+// :81-104 error_message at 2026.12.2); a reply of another type, or a
+// result without success, fails the call with ErrFrame and the connection
+// stays.
 func TestClientReplyShape(t *testing.T) {
 	for name, reply := range map[string]string{
 		"a result without success": `{"id":%d,"type":"result","result":{"context":{}}}`,

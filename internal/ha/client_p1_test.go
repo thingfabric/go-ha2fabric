@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package ha_test
 
@@ -58,10 +58,9 @@ func scripted(t *testing.T, auths *atomic.Int32, cmd func(ctx context.Context, s
 	})
 }
 
-// TestSubscribeAbandonedIsUnsubscribed (HR-P1-ha-62): a subscription
-// whose caller gave up before Home Assistant's result is unsubscribed
-// once the result arrives, so Home Assistant's teardown runs — the
-// connection stays.
+// TestSubscribeAbandonedIsUnsubscribed: a subscription whose caller gave
+// up before Home Assistant's result is unsubscribed once the result
+// arrives, so Home Assistant's teardown runs — the connection stays.
 func TestSubscribeAbandonedIsUnsubscribed(t *testing.T) {
 	var mu sync.Mutex
 	var offer int64
@@ -116,9 +115,8 @@ func TestSubscribeAbandonedIsUnsubscribed(t *testing.T) {
 	}
 }
 
-// TestSubscribeAbandonedRefusedSendsNothing (HR-P1-ha-62's negative): a
-// late result that is a refusal holds no subscription, so nothing is
-// unsubscribed.
+// TestSubscribeAbandonedRefusedSendsNothing: a late result that is a
+// refusal holds no subscription, so nothing is unsubscribed.
 func TestSubscribeAbandonedRefusedSendsNothing(t *testing.T) {
 	var unsub atomic.Int32
 	var answered atomic.Bool
@@ -161,9 +159,9 @@ func TestSubscribeAbandonedRefusedSendsNothing(t *testing.T) {
 	}
 }
 
-// TestClientBackoffGrowsAfterShortConnection (HR-P1-ha-07, decision 28):
-// a connection that authenticates and drops at once does not reset the
-// back-off; the delay keeps doubling to MaxBackoff.
+// TestClientBackoffGrowsAfterShortConnection: a connection that
+// authenticates and drops at once does not reset the back-off; the delay
+// keeps doubling to MaxBackoff.
 func TestClientBackoffGrowsAfterShortConnection(t *testing.T) {
 	var auths atomic.Int32
 	url := hostile(t, func(ctx context.Context, ws *websocket.Conn) {
@@ -184,9 +182,9 @@ func TestClientBackoffGrowsAfterShortConnection(t *testing.T) {
 	}
 }
 
-// TestClientBackoffResetsAfterStableConnection (HR-P1-ha-07's
-// negative): a connection that stayed up longer than MaxBackoff resets
-// the back-off, so the next attempt follows after MinBackoff.
+// TestClientBackoffResetsAfterStableConnection: a connection that stayed
+// up longer than MaxBackoff resets the back-off, so the next attempt
+// follows after MinBackoff.
 func TestClientBackoffResetsAfterStableConnection(t *testing.T) {
 	srv := hatest.New(t)
 	_, r, _ := start(t, ha.Options{URL: srv.URL(), Token: hatest.Token, MinBackoff: 10 * time.Millisecond, MaxBackoff: 50 * time.Millisecond, Logger: slog.New(slog.DiscardHandler)})
@@ -202,11 +200,11 @@ func TestClientBackoffResetsAfterStableConnection(t *testing.T) {
 	}
 }
 
-// TestClientBackoffResetsAfterLongConnection (HR-P3-test-02): the delay
-// first grows near MaxBackoff (five short connections double 10 ms to
-// 320 ms), then a connection up longer than MaxBackoff resets it, so the
-// next attempt comes after MinBackoff, not after 320 ms. The test above
-// cannot tell the two apart (MaxBackoff 50 ms within a 1 s bound).
+// TestClientBackoffResetsAfterLongConnection: the delay first grows near
+// MaxBackoff (five short connections double 10 ms to 320 ms), then a
+// connection up longer than MaxBackoff resets it, so the next attempt
+// comes after MinBackoff, not after 320 ms. The test above cannot tell the
+// two apart (MaxBackoff 50 ms within a 1 s bound).
 func TestClientBackoffResetsAfterLongConnection(t *testing.T) {
 	var n atomic.Int32
 	var dropped atomic.Int64 // unix nanos of the long connection's end
@@ -240,9 +238,9 @@ func TestClientBackoffResetsAfterLongConnection(t *testing.T) {
 	}
 }
 
-// TestClientAuthRefusedBacksOffLong (HR-P1-ha-08, decision 28): after
-// auth_invalid the client waits AuthBackoff, not MaxBackoff, and reports
-// the refusal for the status page; an authentication clears it.
+// TestClientAuthRefusedBacksOffLong: after auth_invalid the client waits
+// AuthBackoff, not MaxBackoff, and reports the refusal for the status
+// page; an authentication clears it.
 func TestClientAuthRefusedBacksOffLong(t *testing.T) {
 	srv := hatest.New(t)
 	var logs syncBuffer
@@ -269,8 +267,8 @@ func TestClientAuthRefusedBacksOffLong(t *testing.T) {
 	}
 }
 
-// TestClientAuthRefusedClears (HR-P1-ha-08's negative): a client that
-// authenticates reports no refusal.
+// TestClientAuthRefusedClears: a client that authenticates reports no
+// refusal.
 func TestClientAuthRefusedClears(t *testing.T) {
 	srv := hatest.New(t)
 	c, r, _ := start(t, ha.Options{URL: srv.URL(), Token: hatest.Token, Logger: slog.New(slog.DiscardHandler)})
@@ -280,8 +278,8 @@ func TestClientAuthRefusedClears(t *testing.T) {
 	}
 }
 
-// TestClientAuthRefusedThenAccepted (HR-P1-ha-92): a refusal ends with
-// the next authentication, not with the end of that connection.
+// TestClientAuthRefusedThenAccepted: a refusal ends with the next
+// authentication, not with the end of that connection.
 func TestClientAuthRefusedThenAccepted(t *testing.T) {
 	var n atomic.Int32
 	url := hostile(t, func(ctx context.Context, ws *websocket.Conn) {
@@ -303,9 +301,9 @@ func TestClientAuthRefusedThenAccepted(t *testing.T) {
 	}
 }
 
-// TestListSkipsEntryThatDoesNotDecode (HR-P1-data-09, -data-90): one
-// registry entry with a wrong-typed field costs that entry, not the list,
-// and the list names it (ha.SkippedError); the skip is logged once.
+// TestListSkipsEntryThatDoesNotDecode: one registry entry with a
+// wrong-typed field costs that entry, not the list, and the list names it
+// (ha.SkippedError); the skip is logged once.
 func TestListSkipsEntryThatDoesNotDecode(t *testing.T) {
 	srv := hatest.New(t)
 	var logs syncBuffer
@@ -342,9 +340,9 @@ func TestListSkipsEntryThatDoesNotDecode(t *testing.T) {
 	}
 }
 
-// TestCallContextKeepsConnection (HR-P1-conc-22): a caller's context
-// that ends while its command is being written does not close the one
-// connection every node shares.
+// TestCallContextKeepsConnection: a caller's context that ends while its
+// command is being written does not close the one connection every node
+// shares.
 func TestCallContextKeepsConnection(t *testing.T) {
 	release := make(chan struct{})
 	url := hostile(t, func(ctx context.Context, ws *websocket.Conn) {
@@ -420,9 +418,9 @@ func (o *orderRecorder) Disconnected(error) {
 	}
 }
 
-// TestNoEventAfterDisconnected (HR-P1-conc-71): the connection's reader
-// is joined before Disconnected, so the Handler's order holds even when
-// the connection ends while the reader is inside Event.
+// TestNoEventAfterDisconnected: the connection's reader is joined before
+// Disconnected, so the Handler's order holds even when the connection ends
+// while the reader is inside Event.
 func TestNoEventAfterDisconnected(t *testing.T) {
 	url := scripted(t, nil, func(ctx context.Context, out func(string), id int64, typ string, raw []byte) {
 		if typ != "subscribe_events" {

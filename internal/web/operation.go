@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package web
 
@@ -15,8 +15,8 @@ import (
 
 // NewLogger is the daemon's logger: go-fabric's log ring in front of the
 // stderr text handler, both gated by lvl — the one level source the
-// Operation page ([Operations]) reads and moves. It mirrors
-// go-fabric-server's internal/daemon/operation.go newLogger.
+// Operation page ([Operations]) reads and moves. This file has the form of
+// go-fabric-server's internal/daemon/operation.go.
 func NewLogger(stderr io.Writer, lvl *slog.LevelVar) (*slog.Logger, *logring.Handler) {
 	ring := logring.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: lvl}), logring.Options{Level: lvl})
 	return slog.New(ring), ring

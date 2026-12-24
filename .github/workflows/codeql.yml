@@ -3,9 +3,9 @@ name: codeql
 # CodeQL static analysis (SAST). Complements gosec/govulncheck with
 # data-flow and taint analysis (injection, crypto misuse, …) for the Go code
 # and for the workflows themselves (`actions`: script injection, untrusted
-# checkouts; HR-P3-sup-45). Findings surface in the repository's Security →
-# Code scanning tab; the job does not fail the build on alerts — blocking on
-# them is a code-scanning merge protection rule of the repository settings.
+# checkouts). Findings surface in the repository's Security → Code scanning
+# tab; the job does not fail the build on alerts — blocking on them is a
+# code-scanning merge protection rule of the repository settings.
 
 on:
   push:

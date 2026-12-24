@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package plan_test
 
@@ -32,8 +32,7 @@ func manySelects(tb testing.TB, n int) (*ha.Snapshot, plan.Input) {
 }
 
 // TestSignature: a group's signature is its device and each entity's key
-// and description, in order — compared only for equality (HR-P4-bound-43
-// keeps that meaning).
+// and description, in order — compared only for equality.
 func TestSignature(t *testing.T) {
 	s, in := manySelects(t, 3)
 	_, groups := plan.Assess(s, in)
@@ -51,9 +50,9 @@ func TestSignature(t *testing.T) {
 	}
 }
 
-// BenchmarkAssessManyEntities is HR-P4-bound-43's probe: Assess of one
-// device with 1 000 selects of 256 options. Quadratic before (3.5 s on
-// the review's machine), linear in the signature's size now.
+// BenchmarkAssessManyEntities is Assess of one device with 1 000 selects
+// of 256 options, which is linear in the signature's size; joining the
+// signature by concatenation was quadratic (3.5 s).
 func BenchmarkAssessManyEntities(b *testing.B) {
 	s, in := manySelects(b, 1000)
 	for b.Loop() {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package ha_test
 
@@ -61,9 +61,9 @@ func TestFanout(t *testing.T) {
 	}
 }
 
-// TestFanoutConcurrent (HR-P1-test-70): Add and Remove racing Event —
-// the registry nodes joining and leaving a running connection — keep each
-// handler's order: Connected first, nothing after it was removed.
+// TestFanoutConcurrent: Add and Remove racing Event — the registry nodes
+// joining and leaving a running connection — keep each handler's order:
+// Connected first, nothing after it was removed.
 func TestFanoutConcurrent(t *testing.T) {
 	f := &ha.Fanout{}
 	f.Connected("2026.10.3")

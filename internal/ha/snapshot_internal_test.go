@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package ha
 
@@ -23,9 +23,9 @@ func (failing) GetStates(context.Context) ([]State, error)          { return nil
 func (failing) GetConfig(context.Context) (Config, error)           { return Config{}, errFailing }
 func (failing) ListExposed(context.Context) (Exposed, error)        { return Exposed{}, errFailing }
 
-// TestSnapshotsSameTickIsReused (HR-P4-conc-69, decision 79): a read
-// that began in the trigger's clock tick is shared — on a coarse clock
-// every read of one trigger does — and one that began before it is not.
+// TestSnapshotsSameTickIsReused: a read that began in the trigger's clock
+// tick is shared — on a coarse clock every read of one trigger does — and
+// one that began before it is not.
 func TestSnapshotsSameTickIsReused(t *testing.T) {
 	at := time.Now()
 	done := make(chan struct{})

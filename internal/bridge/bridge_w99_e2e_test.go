@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package bridge_test
 
@@ -32,19 +32,18 @@ type w99Run struct {
 	done   chan struct{}
 }
 
-// TestRestartPrimesPartsListWithTheBridgedEndpoints is #99 on a
-// fabrictest site (brief W99 T2): a controller holds a sustained
-// subscription to the Aggregator's PartsList, the node restarts silently,
-// and the report the re-established subscription primes with names every
-// bridged endpoint from before — when the node starts after its bridge's
-// first sync, as cmd/ha2fabric orders it (go-fabric's cookbook "Embed in a
-// daemon", §4 at commit c07b56ac2). The topology's Prepare runs after
+// TestRestartPrimesPartsListWithTheBridgedEndpoints is #99 on a fabrictest site:
+// a controller holds a sustained subscription to the Aggregator's PartsList, the
+// node restarts silently, and the report the re-established subscription primes
+// with names every bridged endpoint from before — when the node starts after its
+// bridge's first sync, as cmd/ha2fabric orders it (go-fabric's cookbook "Embed
+// in a daemon", §4 at commit c07b56ac2). The topology's Prepare runs after
 // node.New and before Start on every start (fabrictest/device.go:65-71 at
-// v0.46.0), so it mirrors the daemon's steps up to its Primed; the helpers mirror go-fabric's
-// TestRestartPrimesPartsListFromTheTreeBuiltBeforeStart
-// (fabrictest/restart_parts_list_test.go:45 at v0.46.0), with public API
-// only. It asserts what the controller is told, not who re-established
-// the subscription.
+// v0.46.0), so it mirrors the daemon's steps up to its Primed; the helpers
+// mirror go-fabric's TestRestartPrimesPartsListFromTheTreeBuiltBeforeStart
+// (fabrictest/restart_parts_list_test.go:45 at v0.46.0), with public API only.
+// It asserts what the controller is told, not who re-established the
+// subscription.
 func TestRestartPrimesPartsListWithTheBridgedEndpoints(t *testing.T) {
 	t.Run("first sync before Start", func(t *testing.T) {
 		before, priming := w99Restart(t, true)

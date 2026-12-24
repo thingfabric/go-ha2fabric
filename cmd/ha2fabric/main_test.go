@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package main
 
@@ -113,8 +113,8 @@ func TestRun(t *testing.T) {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	// Without WEB_ADMIN the selection is an administrator page (owner,
-	// 2026-11-22: stand-alone without WEB_ADMIN is the status only).
+	// Without WEB_ADMIN the selection is an administrator page: stand-alone
+	// without WEB_ADMIN is the status only.
 	res, err := http.Get("http://" + webAddr + "/api/v1/node/exposure") //nolint:noctx // the test's own daemon
 	if err != nil {
 		t.Fatal(err)
@@ -182,9 +182,9 @@ func TestRunRefusesAllowedHost(t *testing.T) {
 	}
 }
 
-// TestPlanTableQuotes (HR-P2-data-31): --dump-plan's table carries no
-// control or bidirectional control character to the operator's terminal:
-// a cell with one is printed quoted, the others as they are.
+// TestPlanTableQuotes: --dump-plan's table carries no control or
+// bidirectional control character to the operator's terminal: a cell with
+// one is printed quoted, the others as they are.
 func TestPlanTableQuotes(t *testing.T) {
 	var out bytes.Buffer
 	writePlan(&out, []plan.Verdict{

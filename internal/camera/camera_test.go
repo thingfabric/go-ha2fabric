@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package camera_test
 
@@ -309,11 +309,10 @@ func TestCandidateBeforeSession(t *testing.T) {
 	}
 }
 
-// TestCandidatesBeforeSessionAreBounded (HR-P0-bound-28): before Home
-// Assistant names its session, a call that would queue more than
-// MaxPendingCandidates is refused whole with RESOURCE_EXHAUSTED; the
-// queue up to the bound reaches Home Assistant, and after its session
-// event candidates pass unqueued.
+// TestCandidatesBeforeSessionAreBounded: before Home Assistant names its
+// session, a call that would queue more than MaxPendingCandidates is
+// refused whole with RESOURCE_EXHAUSTED; the queue up to the bound reaches
+// Home Assistant, and after its session event candidates pass unqueued.
 func TestCandidatesBeforeSessionAreBounded(t *testing.T) {
 	up := &upstream{}
 	h, _ := newHost(t, up)
@@ -359,9 +358,8 @@ func TestCandidatesBeforeSessionAreBounded(t *testing.T) {
 	}
 }
 
-// TestEventRefused (HR-P0-test-06): an event that does not decode is
-// logged as camera.event_refused and skipped; the relay goes on with the
-// next.
+// TestEventRefused: an event that does not decode is logged as
+// camera.event_refused and skipped; the relay goes on with the next.
 func TestEventRefused(t *testing.T) {
 	up := &upstream{script: func(s *stream) {
 		s.push(map[string]any{"type": 5})

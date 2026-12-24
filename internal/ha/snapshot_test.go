@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package ha_test
 
@@ -41,11 +41,11 @@ func (f *failing) GetConfig(context.Context) (ha.Config, error)           { retu
 
 func (f *failing) ListExposed(context.Context) (ha.Exposed, error) { return ha.Exposed{}, f.read() }
 
-// TestReadSnapshot: each read's failure names its command, the states
-// are read before the registries (HR-P1-data-67: an entity registered
-// between the two reads has no state yet and stays out until its
-// state_changed, rather than being planned once as unregistered), and the
-// exposure list is read only for a rule that follows Assist.
+// TestReadSnapshot: each read's failure names its command, the states are
+// read before the registries (an entity registered between the two reads
+// has no state yet and stays out until its state_changed, rather than
+// being planned once as unregistered), and the exposure list is read only
+// for a rule that follows Assist.
 func TestReadSnapshot(t *testing.T) {
 	for i, cmd := range []string{
 		"get_states", "config/entity_registry/list", "config/device_registry/list", "config/area_registry/list",
@@ -89,11 +89,11 @@ func (g *gatedSource) GetStates(context.Context) ([]ha.State, error) {
 	return nil, nil
 }
 
-// TestSnapshotsShared (HR-P2-bound-62): the connection's bridges share
-// one read. A caller joins the read in flight, or the last finished one,
-// when it began after the caller's trigger; a read for the exposure list
-// serves a caller without it, not the other way round; a trigger after a
-// read began starts a new one.
+// TestSnapshotsShared: the connection's bridges share one read. A caller
+// joins the read in flight, or the last finished one, when it began after
+// the caller's trigger; a read for the exposure list serves a caller
+// without it, not the other way round; a trigger after a read began starts
+// a new one.
 func TestSnapshotsShared(t *testing.T) {
 	src := &gatedSource{gate: make(chan struct{})}
 	snaps := ha.NewSnapshots(src)

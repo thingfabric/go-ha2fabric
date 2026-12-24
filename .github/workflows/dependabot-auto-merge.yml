@@ -1,11 +1,10 @@
 name: Dependabot auto-merge
 
 # Auto-merge for a Dependabot patch update of a module outside the family,
-# once the required checks pass (decision 57 of the 2026-11-23 review,
-# HR-P3-sup-31). Never for a minor or major update, never for go-fabric,
-# go-fabric-ui, go-hamapping, go-hamqtt or go-ha-catalog (thingfabric.dev/*,
-# sukramj.dev/*), never for a grouped update that contains one of them.
-# Everything else waits for the owner's review.
+# once the required checks pass. Never for a minor or major update, never
+# for go-fabric, go-fabric-ui, go-hamapping, go-hamqtt or go-ha-catalog
+# (thingfabric.dev/*, sukramj.dev/*), never for a grouped update that
+# contains one of them. Everything else waits for the owner's review.
 
 # yamllint disable-line rule:truthy
 on: pull_request_target
@@ -16,8 +15,8 @@ permissions:
 
 jobs:
   auto-merge:
-    # The pull request's author, not whoever triggered the event
-    # (HR-P3-sup-47); fetch-metadata checks the commits as well.
+    # The pull request's author, not whoever triggered the event;
+    # fetch-metadata checks the commits as well.
     if: >-
       github.event.pull_request.user.login == 'dependabot[bot]' &&
       github.actor == 'dependabot[bot]'

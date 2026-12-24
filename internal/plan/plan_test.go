@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package plan_test
 
@@ -20,7 +20,7 @@ import (
 	"thingfabric.dev/go-ha2fabric/internal/plan"
 )
 
-// snapshot is the recorded fixtures as one sync reads them.
+// snapshot is the fixtures as one sync reads them.
 func snapshot(tb testing.TB) *ha.Snapshot {
 	tb.Helper()
 	var s ha.Snapshot
@@ -67,7 +67,7 @@ func TestDryPlan(t *testing.T) {
 		"sensor.processor_use":      {false, "not exposed to Assist and not included", "", ""},
 		"sensor.outdoor":            {true, "included by sensor.outdoor", "sensor/temperature", "mappable"},
 		"sensor.legacy_yaml":        {false, "not exposed to Assist and not included", "", ""},
-		// The rows of go-hamapping v0.3.0 (R1-R5).
+		// The rows go-hamapping has since v0.3.0.
 		"sensor.office_co2":            {true, "exposed to Assist", "sensor/carbon_dioxide", "mappable"},
 		"sensor.mains_frequency":       {true, "exposed to Assist", "sensor/frequency", "mappable"},
 		"sensor.garden_flow":           {true, "exposed to Assist", "sensor/volume_flow_rate", "mappable"},
@@ -113,8 +113,7 @@ func TestCameraOff(t *testing.T) {
 	if !got.Exposed || got.State != "unmappable" || !strings.Contains(got.Reason, "CAMERA") || got.Row != "" {
 		t.Fatalf("camera off %+v", got)
 	}
-	// The full verdict, which the web UI reads, carries the reason too
-	// (HR-P4-err-41).
+	// The full verdict, which the web UI reads, carries the reason too.
 	if got.Full.State.String() != "unmappable" || got.Full.Reason != got.Reason {
 		t.Fatalf("camera off, full verdict %+v", got.Full)
 	}
@@ -191,8 +190,8 @@ func TestWarnings(t *testing.T) {
 	if got := plan.Warnings(plan.Input{Rule: expose.Rule{IncludeLabels: []string{"MATTER"}}}, labels); got != nil {
 		t.Fatalf("no finding %q", got)
 	}
-	// An exclude label that names nothing excludes nothing: the warning
-	// says so (HR-P1-cfg-34); one that follows a renamed label names it.
+	// An exclude label that names nothing excludes nothing: the warning says
+	// so; one that follows a renamed label names it.
 	ex := plan.Warnings(plan.Input{Rule: expose.Rule{ExcludeLabels: []string{"Gone"}}}, labels)
 	if len(ex) != 1 || !strings.Contains(ex[0], `exclude label "Gone"`) || !strings.Contains(ex[0], "excludes nothing now") {
 		t.Fatalf("exclude warning %q", ex)
@@ -267,10 +266,9 @@ func TestDescribe(t *testing.T) {
 	}
 }
 
-// TestAssessIgnoresInputOrder (HR-P1-test-38): the registries and the
-// states in any order give the same verdicts and the same groups, keys
-// and signatures; Home Assistant's lists carry no order the plan may
-// rest on.
+// TestAssessIgnoresInputOrder: the registries and the states in any order
+// give the same verdicts and the same groups, keys and signatures; Home
+// Assistant's lists carry no order the plan may rest on.
 func TestAssessIgnoresInputOrder(t *testing.T) {
 	in := plan.Input{Rule: expose.Rule{Assist: true, IncludeLabels: []string{"Matter"}}}
 	shape := func(s *ha.Snapshot) string {
@@ -296,11 +294,10 @@ func TestAssessIgnoresInputOrder(t *testing.T) {
 	}
 }
 
-// TestOversizedUnmappable (HR-P2-bound-90, decision 52; extends
-// decision 42): a state over ha.MaxStateBytes came without its
+// TestOversizedUnmappable: a state over ha.MaxStateBytes came without its
 // attributes, so the entity is not mapped from the stripped state as
-// another device type: it is unmappable with the reason, in the
-// assessment and in the dry run, and no group carries it.
+// another device type: it is unmappable with the reason, in the assessment
+// and in the dry run, and no group carries it.
 func TestOversizedUnmappable(t *testing.T) {
 	hollow := map[string]bool{"light.kitchen": true, "climate.bedroom_ac": true}
 	s := snapshot(t)
@@ -329,7 +326,7 @@ func TestOversizedUnmappable(t *testing.T) {
 				t.Errorf("%s: exposed=%v %s dt=%#x %q", v.EntityID, v.Exposed, v.State, v.DeviceType, v.Reason)
 			}
 			if v.Full.State.String() != "unmappable" || v.Full.Reason != v.Reason {
-				t.Errorf("%s: full verdict %+v (HR-P4-err-41)", v.EntityID, v.Full)
+				t.Errorf("%s: full verdict %+v", v.EntityID, v.Full)
 			}
 		}
 		if found != len(hollow) {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package bridge_test
 
@@ -13,15 +13,15 @@ import (
 	"thingfabric.dev/go-ha2fabric/internal/expose"
 )
 
-// TestRefusedReplaceKeepsServedEndpointLive (decision 73, HR-P4-err-40):
-// while go-fabric refuses a key's Replace the node still serves the old
-// device under it, so the old plan stays live for exactly that key: the
-// served endpoint follows Home Assistant's state and reachability, the
-// entity counts as served (a controller's command is not refused as
-// unserved), and the read model names the served endpoint. A later batch
-// that applies the Replace hands the key to the new plan. The plan kept
-// stale stays open — Close would drop its command hooks (HR-P4-test-91)
-// — until then, and the refused build's own plan is closed.
+// TestRefusedReplaceKeepsServedEndpointLive: while go-fabric refuses a
+// key's Replace the node still serves the old device under it, so the old
+// plan stays live for exactly that key: the served endpoint follows Home
+// Assistant's state and reachability, the entity counts as served (a
+// controller's command is not refused as unserved), and the read model
+// names the served endpoint. A later batch that applies the Replace hands
+// the key to the new plan. The plan kept stale stays open — Close would
+// drop its command hooks — until then, and the refused build's own plan is
+// closed.
 func TestRefusedReplaceKeepsServedEndpointLive(t *testing.T) {
 	closes := bridge.PlanCloses(t)
 	e := newEnv(t, expose.Rule{Assist: true})
