@@ -22,6 +22,9 @@ All notable changes to this project are documented here. The format follows
     MIT-licensed parts of go-fabric (zeroconf, cie-rgb-converter).
   - The store moves to schema 13 at the first start, and 0.16.0 refuses to open
     it afterwards: a way back needs the backup taken before.
+- go-hamapping `v0.17.0` → `v0.18.0`: a camera states its Viewport, the whole
+  sensor. A controller reads the same value as with `v0.17.0` on go-fabric
+  v0.46.0, which fills it in.
 - go-fabric-ui `v0.30.0` → `v0.31.0`: the messages of the compatibility report
   and of the mDNS findings are go-fabric's and worded anew; codes and
   severities are unchanged. The rest of the release is the controller's half,
