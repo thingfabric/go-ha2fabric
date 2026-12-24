@@ -5,6 +5,17 @@ tracks the project release; the project's
 [changelog.md](https://github.com/thingfabric/go-ha2fabric/blob/main/changelog.md)
 has the details.
 
+## 0.17.0
+
+**Take a backup before the update.** The store is converted at the first start,
+and 0.16.0 cannot open it afterwards. Paired controllers and devices stay.
+
+- A failed pairing always counts towards the limit that closes the pairing window.
+- A brightness step on a light whose level is not known is refused; the light went
+  to the end of its range.
+- Clearer messages in the web UI about pairing and about finding the node
+  (go-fabric 0.47.0, go-fabric-ui 0.32.0).
+
 ## 0.16.0
 
 - **Open issue** on a diagnostic report opens the bug form with the report

@@ -129,7 +129,9 @@ level; at error level it logs the add-on and the exit code alone
 schema from version 7 to 12 at the first start, and an older daemon is not
 expected to open the upgraded file. Take a backup before the update; to go
 back to 0.6.x, restore the add-on together with its data from that backup
-rather than installing the older version over the upgraded store.
+rather than installing the older version over the upgraded store. The same
+holds for 0.17.0 (go-fabric v0.47.0): its first start moves the store to
+version 13, and an older daemon refuses it.
 
 A store that has lost its fabrics shows at start as `ha2fabric.fabrics
 count=0` with the commissioning window open (`commissioning.own_window.open`),
