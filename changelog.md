@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- The source files name the go-ha2fabric authors ([`AUTHORS`](AUTHORS)) in their
+  copyright line, and a file with portions of another project names it there.
+  [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) lists these works;
+  [`docs/provenance.md`](docs/provenance.md) has the rules and the check.
 - go-fabric v0.45.0 → v0.46.0. The daemon's own code is unchanged; what a
   controller or an operator sees:
   - A pairing that ends without a session counts as one failed attempt,
