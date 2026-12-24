@@ -29,7 +29,7 @@ import (
 // store's directory, written while the daemon runs, so the Supervisor
 // backs the add-on up without stopping it. The recipe is go-fabric's
 // (docs/guides/persistence.md, "Hot backup of a running node", at
-// v0.45.0): the pre-backup hook asks the daemon for the snapshots
+// v0.46.0): the pre-backup hook asks the daemon for the snapshots
 // (ha2fabric --backup snapshot), the backup leaves the live store files
 // out (*.db and SQLite's companions) and keeps the snapshots, the
 // post-backup hook deletes them (ha2fabric --backup remove), and a start
