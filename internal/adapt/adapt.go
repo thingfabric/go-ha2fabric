@@ -195,7 +195,7 @@ func description(domain string, attrs map[string]any) map[string]any {
 	ex := map[string]any{}
 	if v, ok := toInt(attrs["supported_features"]); ok {
 		// helpers/entity.py:1213; go-hamapping decodes the mask with
-		// go-ha-catalog data/features.json (binding.go features at v0.18.0).
+		// go-ha-catalog data/features.json (binding.go features at v0.19.0).
 		ex["supported_features"] = v
 	}
 	switch domain {
@@ -234,7 +234,7 @@ func description(domain string, attrs map[string]any) map[string]any {
 		// Row cover/window_covering folds the tilt onto Matter's axis by
 		// the cover's own tilt ends: extra.open_tilt_position,
 		// extra.closed_tilt_positions, extra.tilt_start_angle and
-		// extra.tilt_end_angle (go-hamapping value.go:420-472 at v0.18.0,
+		// extra.tilt_end_angle (go-hamapping value.go:418-472 at v0.19.0,
 		// tiltEnds; changelog.md [0.15.0], "What a host must do"). They are
 		// passed unchanged: go-hamapping checks their types and ranges.
 		for _, k := range []string{"open_tilt_position", "closed_tilt_positions", "tilt_start_angle", "tilt_end_angle"} {

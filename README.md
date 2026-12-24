@@ -33,7 +33,7 @@ reserved to Alliance members and certified products under the *Connectivity
 Standards Alliance Trademark and Logo Usage Guidelines and Terms*
 (<https://csa-iot.org/resources/governing-documents/>; the terms are restated in
 go-fabric's
-[`licenses/NOTICE-matter.js.txt`](https://github.com/thingfabric/go-fabric/blob/v0.46.0/licenses/NOTICE-matter.js.txt),
+[`licenses/NOTICE-matter.js.txt`](https://github.com/thingfabric/go-fabric/blob/v0.47.0/licenses/NOTICE-matter.js.txt),
 shipped in this project's `licenses/` tree). This project is neither, so the
 mark is not part of its name; the word appears only descriptively, as in "a
 bridge for Matter controllers", and never to suggest certification or

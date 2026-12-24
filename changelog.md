@@ -8,7 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ## [0.17.0] - 2026-12-24
 
-go-fabric v0.47.0, go-fabric-ui v0.32.0 and go-hamapping v0.18.0. Which
+go-fabric v0.47.0, go-fabric-ui v0.32.0 and go-hamapping v0.19.0. Which
 entities are exposed and what reaches Home Assistant is unchanged.
 
 **Take a backup before the update.** The store of each node moves to schema 13
@@ -26,10 +26,12 @@ only way back.
   light whose level is not known; the light went to the end of its range.
 - The web UI words the messages about compatibility and about finding the node on
   the network anew, and its pairing page says "pairing window" throughout.
+- The reasons why a lock's opening and a camera without a live stream are not
+  mapped are worded anew.
 - The archive and the images carry the licence texts of more of the works they
   contain ([`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md)).
 - go-fabric `v0.45.0` → `v0.47.0`, go-fabric-ui `v0.30.0` → `v0.32.0`,
-  go-hamapping `v0.17.0` → `v0.18.0`.
+  go-hamapping `v0.17.0` → `v0.19.0`.
 
 ### Fixed
 

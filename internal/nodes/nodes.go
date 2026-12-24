@@ -67,8 +67,8 @@ const maxSlug = maxKey - 8
 
 // reservedKeys are the node family's page names and the default node's
 // key, which a registry key may not be (go-fabric-ui
-// fabricui/handler.go:229-231 at v0.31.0, reservedNodeKeys, and
-// fabricui/options.go:113-114 at v0.31.0, DefaultNodeKey).
+// fabricui/handler.go:230-232 at v0.32.0, reservedNodeKeys, and
+// fabricui/options.go:113-114 at v0.32.0, DefaultNodeKey).
 var reservedKeys = []string{
 	"status", "pair", "fabrics", "selection", "endpoints", "endpoint", "surface", "diagnostics", "topology",
 	fabricui.DefaultNodeKey,
@@ -512,7 +512,7 @@ func (r *Registry) Remove(key string) error {
 
 // RemoveFiles deletes the store of n — with SQLite's -journal, -wal and
 // -shm beside it, go-fabric's instance lock and pid files (.lock, .pid:
-// go-fabric store/lock.go:37-41 at v0.46.0; the lock file stays after the
+// go-fabric store/lock.go:37-41 at v0.47.0; the lock file stays after the
 // store closes), and its hot-backup snapshot (SnapshotName), a copy of
 // its keys outside go-fabric's erase — its selection, the selection's last-good copy (.bak,
 // selection.BackupSuffix) and any selection moved aside as corrupt. A

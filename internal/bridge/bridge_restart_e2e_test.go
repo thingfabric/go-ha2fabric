@@ -37,11 +37,11 @@ type restartRun struct {
 // node restarts silently, and the report the re-established subscription primes
 // with names every bridged endpoint from before — when the node starts after its
 // bridge's first sync, as cmd/ha2fabric orders it (go-fabric's cookbook "Embed
-// in a daemon", §4 at v0.46.0). The topology's Prepare runs after
+// in a daemon", §4 at v0.47.0). The topology's Prepare runs after
 // node.New and before Start on every start (fabrictest/device.go:65-71 at
-// v0.46.0), so it mirrors the daemon's steps up to its Primed; the helpers
+// v0.47.0), so it mirrors the daemon's steps up to its Primed; the helpers
 // mirror go-fabric's TestRestartPrimesPartsListFromTheTreeBuiltBeforeStart
-// (fabrictest/restart_parts_list_test.go:45 at v0.46.0), with public API only.
+// (fabrictest/restart_parts_list_test.go:45 at v0.47.0), with public API only.
 // It asserts what the controller is told, not who re-established the
 // subscription.
 func TestRestartPrimesPartsListWithTheBridgedEndpoints(t *testing.T) {
@@ -149,7 +149,7 @@ func restartNode(t *testing.T, wait bool) (before, priming []datatype.EndpointNu
 	// Configure takes the daemon's identity and commissioning values, as
 	// the camera env does (bridge_e2e_test.go); Site.AddNode passes an
 	// empty Topology, so Prepare needs AddDevice (fabrictest/device.go:
-	// 150-153 at v0.46.0).
+	// 150-153 at v0.47.0).
 	dev := site.AddDevice(fabrictest.Topology{
 		Configure: func(cfg *node.Config) {
 			cfg.Commissioning.Passcode, cfg.Commissioning.Discriminator = daemon.Commissioning.Passcode, daemon.Commissioning.Discriminator
@@ -188,7 +188,7 @@ func restartNode(t *testing.T, wait bool) (before, priming []datatype.EndpointNu
 		<-reports
 	}
 	// The silent restart (go-fabric fabrictest/silent_restart_test.go:27-38 at
-	// v0.46.0): every datagram the device sends while it stops is lost, as on a
+	// v0.47.0): every datagram the device sends while it stops is lost, as on a
 	// power cut; Start runs Prepare again.
 	addr := dev.Addr().String()
 	site.Net().Filter(func(d fabrictest.Datagram) bool { return d.From.String() != addr })
@@ -206,7 +206,7 @@ func restartNode(t *testing.T, wait bool) (before, priming []datatype.EndpointNu
 
 // waitPersistedSubscription waits until the device stored the
 // subscription for re-establishment (go-fabric fabrictest/
-// silent_restart_test.go:213-227 at v0.46.0).
+// silent_restart_test.go:213-227 at v0.47.0).
 func waitPersistedSubscription(ctx context.Context, t *testing.T, site *fabrictest.Site, dev *fabrictest.Device) {
 	t.Helper()
 	if err := site.Eventually(ctx, "the device to persist the subscription", func() bool {

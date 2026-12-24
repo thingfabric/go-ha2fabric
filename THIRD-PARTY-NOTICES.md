@@ -28,7 +28,7 @@ sections of its diagnostic reports) and the generated
 `<cluster>def` packages; in tests its
 in-process controller (`fabrictest`).
 
-- Source: <https://github.com/thingfabric/go-fabric>, module `thingfabric.dev/go-fabric`, pinned `v0.46.0`.
+- Source: <https://github.com/thingfabric/go-fabric>, module `thingfabric.dev/go-fabric`, pinned `v0.47.0`.
 - Copyright (C) 2026 The go-fabric Authors. Apache License 2.0. Its `NOTICE`
   (portions derived from matter.js, connectedhomeip, matterjs-server and the
   smaller works it names) and those projects' notices, with its own
@@ -41,8 +41,8 @@ in-process controller (`fabrictest`).
 The table: which Home Assistant entity becomes which device type and
 cluster, and which controller command becomes which entity command.
 
-- Source: <https://github.com/SukramJ/go-hamapping>, module `sukramj.dev/go-hamapping`, pinned `v0.18.0`.
-- Copyright (C) 2026 SukramJ. Apache License 2.0.
+- Source: <https://github.com/SukramJ/go-hamapping>, module `sukramj.dev/go-hamapping`, pinned `v0.19.0`.
+- Copyright (C) 2026 The go-hamapping Authors. Apache License 2.0.
 - Reason: the mapping is go-hamapping's (CONCEPT.md, Shape).
 
 ### go-fabric-ui — Apache-2.0
@@ -51,8 +51,8 @@ The web interface: the `fabricui` handlers and the built bundle embedded in
 the module (Svelte 5 pages compiled at go-fabric-ui's release; no Node.js
 in this build).
 
-- Source: <https://github.com/thingfabric/go-fabric-ui>, module `thingfabric.dev/go-fabric-ui`, pinned `v0.31.0`.
-- Copyright (C) 2026 SukramJ. Apache License 2.0; the bundle's npm
+- Source: <https://github.com/thingfabric/go-fabric-ui>, module `thingfabric.dev/go-fabric-ui`, pinned `v0.32.0`.
+- Copyright (C) 2026 The go-fabric-ui Authors. Apache License 2.0; the bundle's npm
   licences and its `THIRD-PARTY-NOTICES.md` are in
   [`licenses/modules/thingfabric.dev/go-fabric-ui/`](licenses/modules/thingfabric.dev/go-fabric-ui/).
 - Reason: one web interface for the family's daemons.
