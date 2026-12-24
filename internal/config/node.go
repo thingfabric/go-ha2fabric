@@ -25,7 +25,7 @@ const (
 // each draw a fresh 32-byte salt when they open (go-fabric CHANGELOG
 // 0.23.0; node.Commissioning Salt's godoc). node.Config.Validate still
 // checks it — a salt outside the bounds fails (node/config.go:1153-1162 at
-// v0.46.0) — so it stays.
+// v0.47.0) — so it stays.
 var spake2Salt = []byte("go-ha2fabric-spake2p-salt")
 
 // spake2Iterations is the verifier's PBKDF2 iteration count, the value of
@@ -42,7 +42,7 @@ const spake2Iterations = 1000
 // over TCP: a camera's signals carry an SDP, which rarely fits one UDP
 // message, and the node sends them over the controller's TCP session
 // (go-fabric docs/guides/camera.md:159-166, bridge/tcp_listen.go:17-30 at
-// v0.46.0). The configured node and every registry node get theirs here.
+// v0.47.0). The configured node and every registry node get theirs here.
 func (c *Config) Node(logger *slog.Logger) node.Config {
 	return node.Config{
 		Network: node.Network{

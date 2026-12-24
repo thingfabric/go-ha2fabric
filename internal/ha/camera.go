@@ -81,9 +81,9 @@ var (
 )
 
 // DefaultImageLimit bounds a still: go-fabric's large-message bound of
-// 64000 bytes (secure/sessionparams/sessionparams.go:41 at v0.46.0), of
+// 64000 bytes (secure/sessionparams/sessionparams.go:41 at v0.47.0), of
 // which its snapshot bound is the image's share, 100 bytes less
-// (cluster/camera/avstream.go:36-42 at v0.46.0). An image between the two reaches
+// (cluster/camera/avstream.go:36-42 at v0.47.0). An image between the two reaches
 // the kit, which answers RESOURCE_EXHAUSTED for it.
 const DefaultImageLimit = 64000
 
