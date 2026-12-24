@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package ha_test
 
@@ -11,9 +11,9 @@ import (
 	"thingfabric.dev/go-ha2fabric/internal/ha"
 )
 
-// TestErrorTextIsCut (HR-P2-bound-39): Home Assistant's error text — an
-// integration's exception message — is cut where it becomes an error, so
-// the log ring, stderr and the status hold a bounded record.
+// TestErrorTextIsCut: Home Assistant's error text — an integration's
+// exception message — is cut where it becomes an error, so the log ring,
+// stderr and the status hold a bounded record.
 func TestErrorTextIsCut(t *testing.T) {
 	long := strings.Repeat("é", 1<<19) // 1 MiB of two-byte runes
 	e := &ha.Error{Code: "home_assistant_error" + long, Message: "boom " + long}

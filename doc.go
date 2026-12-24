@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 // Package goha2fabric is Home Assistant entities as a bridge for Matter
 // controllers, in pure Go on go-fabric. The daemon is cmd/ha2fabric; its

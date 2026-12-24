@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package adapt_test
 
@@ -17,9 +17,9 @@ import (
 
 // FuzzEntityState holds the translation of an entity's state and
 // attributes (hostile entity data from any integration) into go-hamqtt's
-// model against any value: Entity and State never panic, the entity
-// keeps its id and domain, and its name and its device's carry no control
-// or bidirectional control character (HR-P2-data-31).
+// model against any value: Entity and State never panic, the entity keeps
+// its id and domain, and its name and its device's carry no control or
+// bidirectional control character.
 func FuzzEntityState(f *testing.F) {
 	f.Add("light.a", "on", []byte(`{"brightness":180,"color_temp_kelvin":2702,"hs_color":[28.4,65.7],"xy_color":[0.5,0.4],"color_mode":"color_temp","supported_color_modes":["hs","color_temp"]}`))
 	f.Add("climate.a", "heat", []byte(`{"hvac_modes":["off","heat",7],"min_temp":"x","target_temp_low":null,"supported_features":1e30}`))

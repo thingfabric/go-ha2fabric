@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package main
 
@@ -11,11 +11,11 @@ import (
 	"thingfabric.dev/go-ha2fabric/internal/version"
 )
 
-// TestVersionBannerFindsItsModules (HR-P4-test-67): the version banner
-// names the go-fabric and go-hamapping versions go.mod requires. This
-// test binary links both, as the daemon does, so internal/version's
-// debug.ReadBuildInfo lookup finds them by their module paths; a path
-// that misses (a module moved) answers "unknown" and fails here.
+// TestVersionBannerFindsItsModules: the version banner names the go-fabric
+// and go-hamapping versions go.mod requires. This test binary links both,
+// as the daemon does, so internal/version's debug.ReadBuildInfo lookup
+// finds them by their module paths; a path that misses (a module moved)
+// answers "unknown" and fails here.
 func TestVersionBannerFindsItsModules(t *testing.T) {
 	b, err := os.ReadFile("../../go.mod")
 	if err != nil {

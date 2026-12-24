@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package bridge
 
@@ -21,16 +21,15 @@ import (
 // evict a camera's session at its bounds (camera.Options.EvictIdle).
 func SetCameraEvictIdle(o *Options, d time.Duration) { o.cameraEvictIdle = d }
 
-// HeldStates is how many states the bridge holds beside its last
-// snapshot (HR-P2-bound-38).
+// HeldStates is how many states the bridge holds beside its last snapshot.
 func HeldStates(b *Bridge) int {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return len(b.states)
 }
 
-// Serving reports whether the last sync serves entity id on an endpoint:
-// the HR-P1-conc-33 guard's set.
+// Serving reports whether the last sync serves entity id on an endpoint; a
+// queued command runs only for such an entity.
 func Serving(b *Bridge, id string) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package bridge
 
@@ -31,9 +31,9 @@ func syncBridge(t *testing.T, up *fakeUp, edit ...func(*Options)) *Bridge {
 	return b
 }
 
-// TestDebounceHasALatestTime (HR-P2-data-30): a stream of re-sync
-// requests closer than the debounce cannot put the sync off without end;
-// it runs at the latest maxWait debounces after the first request.
+// TestDebounceHasALatestTime: a stream of re-sync requests closer than the
+// debounce cannot put the sync off without end; it runs at the latest
+// maxWait debounces after the first request.
 func TestDebounceHasALatestTime(t *testing.T) {
 	up := &fakeUp{}
 	up.connected.Store(true)
@@ -90,9 +90,8 @@ func (c ctxUp) GetStates(ctx context.Context) ([]ha.State, error) {
 	}
 }
 
-// TestCancelledSyncIsNoFailure (HR-P2-err-67): a sync the stop, an erase
-// or a delete cancels is no failure: no bridge.sync_failed at Error, no
-// SyncError.
+// TestCancelledSyncIsNoFailure: a sync the stop, an erase or a delete
+// cancels is no failure: no bridge.sync_failed at Error, no SyncError.
 func TestCancelledSyncIsNoFailure(t *testing.T) {
 	up := &fakeUp{}
 	up.connected.Store(true)
@@ -109,8 +108,8 @@ func TestCancelledSyncIsNoFailure(t *testing.T) {
 	}
 }
 
-// TestCancelledCommandIsNoFailure (HR-P2-err-67): a call_service the
-// stop cancels is not counted as a failed command.
+// TestCancelledCommandIsNoFailure: a call_service the stop cancels is not
+// counted as a failed command.
 func TestCancelledCommandIsNoFailure(t *testing.T) {
 	b, up := rangeBridge(t)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -121,9 +120,9 @@ func TestCancelledCommandIsNoFailure(t *testing.T) {
 	}
 }
 
-// TestFailedSyncIsRetried (HR-P2-err-61): a sync that fails while Home
-// Assistant stays connected is tried again, with a back-off; without a
-// connection it is not (the reconnection syncs).
+// TestFailedSyncIsRetried: a sync that fails while Home Assistant stays
+// connected is tried again, with a back-off; without a connection it is
+// not (the reconnection syncs).
 func TestFailedSyncIsRetried(t *testing.T) {
 	up := &fakeUp{}
 	up.connected.Store(true)
@@ -140,8 +139,8 @@ func TestFailedSyncIsRetried(t *testing.T) {
 	}
 }
 
-// TestResyncSaysWhetherItPlanned (HR-P2-err-65): a Resync whose sync
-// found Home Assistant gone reports it, instead of a success.
+// TestResyncSaysWhetherItPlanned: a Resync whose sync found Home Assistant
+// gone reports it, instead of a success.
 func TestResyncSaysWhetherItPlanned(t *testing.T) {
 	up := &fakeUp{}
 	up.connected.Store(true)
@@ -159,9 +158,9 @@ func TestResyncSaysWhetherItPlanned(t *testing.T) {
 	}
 }
 
-// TestSyncFailureInView (HR-P2-err-61, HR-P2-bound-37): a sync that keeps
-// failing — its retry failed too — is in the read model with its error
-// and since when; a sync that fails once is not.
+// TestSyncFailureInView: a sync that keeps failing — its retry failed too
+// — is in the read model with its error and since when; a sync that fails
+// once is not.
 func TestSyncFailureInView(t *testing.T) {
 	up := &fakeUp{}
 	up.connected.Store(true)
@@ -177,9 +176,9 @@ func TestSyncFailureInView(t *testing.T) {
 	}
 }
 
-// TestOneEventOneSnapshot (HR-P2-bound-62): one registry event on the
-// daemon's one connection reads Home Assistant once, not once per node:
-// the bridges share the connection's reader (ha.Fanout.Snapshots).
+// TestOneEventOneSnapshot: one registry event on the daemon's one
+// connection reads Home Assistant once, not once per node: the bridges
+// share the connection's reader (ha.Fanout.Snapshots).
 func TestOneEventOneSnapshot(t *testing.T) {
 	up := &fakeUp{}
 	up.connected.Store(true)
@@ -197,11 +196,10 @@ func TestOneEventOneSnapshot(t *testing.T) {
 	}
 }
 
-// TestDroppedCommandRestoresTheState (HR-P2-err-63): a controller's
-// command that never reaches call_service (the queue full, or the
-// command not mappable) carries Home Assistant's state onto the device
-// again, as a failed call_service does: the controller already saw its
-// value applied.
+// TestDroppedCommandRestoresTheState: a controller's command that never
+// reaches call_service (the queue full, or the command not mappable)
+// carries Home Assistant's state onto the device again, as a failed
+// call_service does: the controller already saw its value applied.
 func TestDroppedCommandRestoresTheState(t *testing.T) {
 	t.Run("queue full", func(t *testing.T) {
 		b, _ := rangeBridge(t)
@@ -238,10 +236,9 @@ func dropped(recs []slog.Record) int64 {
 	return n
 }
 
-// TestQueueFullLogsASummary (HR-P2-bound-64): a burst beyond the queue
-// writes one line at its start and one summary with the count, not one
-// Error line per dropped item, which would push everything else out of
-// the operation page's ring.
+// TestQueueFullLogsASummary: a burst beyond the queue writes one line at
+// its start and one summary with the count, not one Error line per dropped
+// item, which would push everything else out of the operation page's ring.
 func TestQueueFullLogsASummary(t *testing.T) {
 	up := &fakeUp{}
 	up.connected.Store(true)
@@ -263,8 +260,7 @@ func TestQueueFullLogsASummary(t *testing.T) {
 	}
 }
 
-// TestCommandDroppedLogsASummary (HR-P2-bound-64): the same for the
-// command queue.
+// TestCommandDroppedLogsASummary: the same for the command queue.
 func TestCommandDroppedLogsASummary(t *testing.T) {
 	b, _ := rangeBridge(t)
 	rec := &records{}
@@ -282,10 +278,9 @@ func TestCommandDroppedLogsASummary(t *testing.T) {
 	}
 }
 
-// TestCameraCloseOffTheSync (HR-P2-conc-60): a camera host that left the
-// bridge is closed beside the worker, so a session of a controller that
-// went away does not hold the sync, and with it every state; Run's end
-// waits for the close.
+// TestCameraCloseOffTheSync: a camera host that left the bridge is closed
+// beside the worker, so a session of a controller that went away does not
+// hold the sync, and with it every state; Run's end waits for the close.
 func TestCameraCloseOffTheSync(t *testing.T) {
 	release, closing := make(chan struct{}), make(chan struct{}, 1)
 	defer func(f func(*camera.Host, context.Context)) { closeHost = f }(closeHost)

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package text_test
 
@@ -20,7 +20,7 @@ func TestClean(t *testing.T) {
 		"می\u200cخو":                   "می\u200cخو", // ZWNJ kept
 		"👩\u200d💻":                     "👩\u200d💻",   // ZWJ kept
 		"\xff":                         "�",
-		"Kitchen\u2028Light\u2029":     "Kitchen Light", // HR-P4-data-22
+		"Kitchen\u2028Light\u2029":     "Kitchen Light",
 	} {
 		if got := text.Clean(in); got != want {
 			t.Errorf("Clean(%q) = %q, want %q", in, got, want)

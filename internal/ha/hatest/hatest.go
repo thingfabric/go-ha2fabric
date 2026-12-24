@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 // Package hatest is a fake Home Assistant WebSocket API for the daemon's
-// tests: the auth handshake, the registry lists (entities, devices,
-// areas, labels), get_states, get_config,
-// homeassistant/expose_entity/list, subscribe_events with the events the
-// test raises, ping, call_service recording, the camera's WebRTC
-// signalling (camera/webrtc/offer with scripted events,
-// camera/webrtc/candidate, unsubscribe_events) and the camera proxy's
-// still over HTTP. Its data is the recorded
-// fixtures under testdata/ha/ of the repository, each of which names the
-// Home Assistant core lines (tag 2026.12.2) whose shape it mirrors.
+// tests: the auth handshake, the registry lists (entities, devices, areas,
+// labels), get_states, get_config, homeassistant/expose_entity/list,
+// subscribe_events with the events the test raises, ping, call_service
+// recording, the camera's WebRTC signalling (camera/webrtc/offer with
+// scripted events, camera/webrtc/candidate, unsubscribe_events) and the
+// camera proxy's still over HTTP. Its data is the fixtures under
+// testdata/ha/ of the repository, written for the tests, each of which
+// names the Home Assistant core lines (tag 2026.12.2) whose shape it has.
+// The messages of its refusals are core's.
 package hatest
 
 import (
@@ -81,7 +81,7 @@ type conn struct {
 	lastID int64
 }
 
-// Fixtures is the directory of the recorded fixtures: testdata/ha/ at the
+// Fixtures is the directory of the fixtures: testdata/ha/ at the
 // repository root.
 func Fixtures() string {
 	_, file, _, _ := runtime.Caller(0)
@@ -121,8 +121,7 @@ func decode[T any](tb testing.TB, name string) T {
 	return v
 }
 
-// New starts the fake with the recorded fixtures; the test's cleanup
-// stops it.
+// New starts the fake with the fixtures; the test's cleanup stops it.
 func New(tb testing.TB) *Server {
 	tb.Helper()
 	s := &Server{
@@ -240,7 +239,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		id, _ := cmd["id"].(float64)
 		if int64(id) <= c.lastID {
-			// websocket_api/connection.py refuses an id that does not
+			// websocket_api/connection.py:300-303 refuses an id that does not
 			// increase; the fake fails the test instead.
 			s.t.Errorf("hatest: id %v after %d", cmd["id"], c.lastID)
 			return
@@ -305,7 +304,7 @@ func (s *Server) command(ctx context.Context, c *conn, id int64, cmd map[string]
 		result = clone(map[string]any{"exposed_entities": s.exposed})
 	case "subscribe_events":
 		// Without an event type every event (MATCH_ALL,
-		// websocket_api/commands.py:197 at 2026.12.2; HR-P4-test-68).
+		// websocket_api/commands.py:197 at 2026.12.2).
 		et, _ := cmd["event_type"].(string)
 		if et == "" {
 			et = matchAll
@@ -391,7 +390,7 @@ func (s *Server) fire(eventType string, data any) {
 	}
 	s.mu.Lock()
 	// A copy made under the lock: data may hold the fake's live maps
-	// (SetState's new state), which a later write changes (HR-P4-test-61).
+	// (SetState's new state), which a later write changes.
 	ev["data"] = clone(data)
 	conns := make([]*conn, 0, len(s.conns))
 	for c := range s.conns {
@@ -648,9 +647,9 @@ func (s *Server) Calls() []ha.ServiceCall {
 	return slices.Clone(s.calls)
 }
 
-// WaitCall waits for a call that match accepts, the calls made before
-// it included. It reads every call from Calls in order; the call channel
-// only wakes it, so no call is missed however many came (HR-P4-test-68).
+// WaitCall waits for a call that match accepts, the calls made before it
+// included. It reads every call from Calls in order; the call channel only
+// wakes it, so no call is missed however many came.
 func (s *Server) WaitCall(ctx context.Context, match func(ha.ServiceCall) bool) (ha.ServiceCall, error) {
 	seen := 0
 	t := time.NewTicker(20 * time.Millisecond)

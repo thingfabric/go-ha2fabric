@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package web
 
@@ -67,7 +67,7 @@ func TestHandler(t *testing.T) {
 
 // TestAllow: the client filter serves the listed addresses only, and an
 // entry that is not an IP address fails New instead of being dropped —
-// with none left the filter would serve everyone (HR-P0-err-26).
+// with none left the filter would serve everyone.
 func TestAllow(t *testing.T) {
 	for _, allow := range [][]string{{"172.30.32.2", "nonsense"}, {"nonsense"}, {""}} {
 		if _, err := New(Options{Allow: allow}); err == nil || !strings.Contains(err.Error(), "not an IP address") {
@@ -208,10 +208,10 @@ func TestIngressAdmin(t *testing.T) {
 	}
 }
 
-// TestRunLoopback (HR-P1-cfg-15): a server that must be on loopback —
-// WEB_ADMIN without WEB_ALLOW, accepted because WEB_LISTEN names
-// loopback, "localhost" by name — refuses an address that bound to
-// anything else, and serves one that bound to loopback.
+// TestRunLoopback: a server that must be on loopback — WEB_ADMIN without
+// WEB_ALLOW, accepted because WEB_LISTEN names loopback, "localhost" by
+// name — refuses an address that bound to anything else, and serves one
+// that bound to loopback.
 func TestRunLoopback(t *testing.T) {
 	err := mustNew(t, Options{Listen: "0.0.0.0:0", Loopback: true}).Run(context.Background())
 	if err == nil || !strings.Contains(err.Error(), "loopback") {

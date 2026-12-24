@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package selection
 
@@ -111,9 +111,9 @@ func TestUnreadableFile(t *testing.T) {
 	}
 }
 
-// TestNameText (HR-P2-data-31): a web UI name with a control or a
-// bidirectional control character is refused — it becomes a NodeLabel —
-// and one in the file is read without them; the joiners stay.
+// TestNameText: a web UI name with a control or a bidirectional control
+// character is refused — it becomes a NodeLabel — and one in the file is
+// read without them; the joiners stay.
 func TestNameText(t *testing.T) {
 	path := filepath.Join(t.TempDir(), fileName)
 	s, err := Open(path, nil)
@@ -140,9 +140,9 @@ func TestNameText(t *testing.T) {
 	}
 }
 
-// TestClosedStoreWritesNothing (HR-P2-conc-68): after Close — a node's
-// delete, before its files are removed — a Set fails and writes no file,
-// so an apply racing the delete leaves no orphan file behind.
+// TestClosedStoreWritesNothing: after Close — a node's delete, before its
+// files are removed — a Set fails and writes no file, so an apply racing
+// the delete leaves no orphan file behind.
 func TestClosedStoreWritesNothing(t *testing.T) {
 	path := filepath.Join(t.TempDir(), fileName)
 	s, err := Open(path, nil)

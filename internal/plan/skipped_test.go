@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package plan_test
 
@@ -61,9 +61,9 @@ func skippedEnv(t *testing.T, rule expose.Rule) (srv *hatest.Server, verdict fun
 	}
 }
 
-// TestSkippedEntityEntryIsNotExposed (HR-P1-data-90): a hidden entity
-// whose registry entry stops decoding is not exposed as an unregistered
-// one by a rule that exposes everything.
+// TestSkippedEntityEntryIsNotExposed: a hidden entity whose registry entry
+// stops decoding is not exposed as an unregistered one by a rule that
+// exposes everything.
 func TestSkippedEntityEntryIsNotExposed(t *testing.T) {
 	srv, verdict := skippedEnv(t, expose.Rule{Include: []string{"*"}})
 	srv.UpdateEntity("light.kitchen", map[string]any{"hidden_by": "user"})
@@ -76,9 +76,8 @@ func TestSkippedEntityEntryIsNotExposed(t *testing.T) {
 	}
 }
 
-// TestSkippedDeviceEntryIsNotExposed (HR-P1-data-90): an entity whose
-// device carries an exclude label is not exposed once the device's entry
-// stops decoding.
+// TestSkippedDeviceEntryIsNotExposed: an entity whose device carries an
+// exclude label is not exposed once the device's entry stops decoding.
 func TestSkippedDeviceEntryIsNotExposed(t *testing.T) {
 	srv, verdict := skippedEnv(t, expose.Rule{Include: []string{"*"}, ExcludeLabels: []string{"secret"}})
 	srv.UpdateDevice("dev-hue-1", map[string]any{"labels": []any{"secret"}})
@@ -91,9 +90,9 @@ func TestSkippedDeviceEntryIsNotExposed(t *testing.T) {
 	}
 }
 
-// TestSkippedLabelEntryFailsTheSync (HR-P1-data-90): an exclude label
-// configured by its name whose registry entry stops decoding does not
-// let its entities through: the snapshot is refused (plan.Check).
+// TestSkippedLabelEntryFailsTheSync: an exclude label configured by its
+// name whose registry entry stops decoding does not let its entities
+// through: the snapshot is refused (plan.Check).
 func TestSkippedLabelEntryFailsTheSync(t *testing.T) {
 	srv, verdict := skippedEnv(t, expose.Rule{Include: []string{"*"}, ExcludeLabels: []string{"Matter"}})
 	if exposed, _, err := verdict("sensor.outdoor"); err != nil || exposed {
@@ -110,9 +109,8 @@ func TestSkippedLabelEntryFailsTheSync(t *testing.T) {
 	}
 }
 
-// TestSkippedEntryWithoutID (HR-P1-data-90): an entity or device entry
-// whose id cannot be read fails the snapshot rather than leaving an
-// entity unjudged.
+// TestSkippedEntryWithoutID: an entity or device entry whose id cannot be
+// read fails the snapshot rather than leaving an entity unjudged.
 func TestSkippedEntryWithoutID(t *testing.T) {
 	srv, verdict := skippedEnv(t, expose.Rule{Include: []string{"*"}})
 	srv.UpdateDevice("dev-hue-1", map[string]any{"id": 7})

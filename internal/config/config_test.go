@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package config
 
@@ -78,8 +78,7 @@ func TestWebAllowedHosts(t *testing.T) {
 	for bad, want := range map[string]string{
 		"bridge.lan:8099": "has a port", "http://bridge.lan": "has a scheme", "bridge.lan/ui": "has a path",
 		"*.lan": "wildcard", "fe80::1": "IP address", "192.168.1.5": "IP address",
-		// White space go-fabric-ui refuses that the list does not split on
-		// (HR-P4-cfg-05).
+		// White space go-fabric-ui refuses that the list does not split on.
 		"bridge\v.lan": "white space", "bridge\r.lan": "white space", "bridge\u00a0.lan": "white space", "bridge\u2003.lan": "white space",
 	} {
 		base["WEB_ALLOWED_HOSTS"] = bad
@@ -279,7 +278,7 @@ func TestMDNSInterfaces(t *testing.T) {
 }
 
 // TestHelpHidesPasscode: the usage text does not show an environment
-// PASSCODE as the flag's default (HR-P0-leak-29).
+// PASSCODE as the flag's default.
 func TestHelpHidesPasscode(t *testing.T) {
 	var out strings.Builder
 	if _, err := Load([]string{"-h"}, MapEnv(map[string]string{"PASSCODE": "34567890"}), &out); !IsHelp(err) {
@@ -294,9 +293,8 @@ func TestHelpHidesPasscode(t *testing.T) {
 	}
 }
 
-// TestHAURL: HA_URL parses as a URL with a host (HR-P0-err-03's
-// configuration half), and one with userinfo is refused without echoing
-// it (HR-P0-leak-25).
+// TestHAURL: HA_URL parses as a URL with a host, and one with userinfo is
+// refused without echoing it.
 func TestHAURL(t *testing.T) {
 	for _, u := range []string{"ws://ha.local:8123/api/websocket", "wss://[::1]:8123/api/websocket", "ws://10.0.0.2/api/websocket?x=1"} {
 		if _, err := Load(nil, MapEnv(map[string]string{"HA_URL": u, "HA_TOKEN": "t"}), io.Discard); err != nil {
@@ -315,7 +313,7 @@ func TestHAURL(t *testing.T) {
 }
 
 // TestTokenInClear: ws:// to a host that is neither loopback nor the
-// Supervisor sends the token unencrypted (HR-P0-ha-23).
+// Supervisor sends the token unencrypted.
 func TestTokenInClear(t *testing.T) {
 	for u, want := range map[string]bool{
 		"ws://homeassistant.local:8123/api/websocket": true,
@@ -335,7 +333,7 @@ func TestTokenInClear(t *testing.T) {
 }
 
 // TestWebAdminOffLoopback: WEB_ADMIN on a listener that is not loopback
-// needs WEB_ALLOW; the refusal names both remedies (HR-P0-cfg-22).
+// needs WEB_ALLOW; the refusal names both remedies.
 func TestWebAdminOffLoopback(t *testing.T) {
 	base := map[string]string{"HA_URL": "ws://127.0.0.1/api/websocket", "HA_TOKEN": "t", "WEB_ADMIN": "true"}
 	with := func(kv ...string) Env {
@@ -369,7 +367,7 @@ func TestWebAdminOffLoopback(t *testing.T) {
 
 // TestPasscodeUnset: without PASSCODE the passcode is 0, the daemon's
 // random one; the public test value set explicitly is honoured and
-// reported (HR-P0-cfg-21).
+// reported.
 func TestPasscodeUnset(t *testing.T) {
 	env := map[string]string{"HA_URL": "ws://a/api/websocket", "HA_TOKEN": "t"}
 	c, err := Load(nil, MapEnv(env), io.Discard)
@@ -384,7 +382,7 @@ func TestPasscodeUnset(t *testing.T) {
 }
 
 // TestAddonWebAllow: in the add-on the client filter is the Ingress proxy:
-// WEB_ALLOW defaults to it and another value is refused (HR-P0-cfg-30).
+// WEB_ALLOW defaults to it and another value is refused.
 func TestAddonWebAllow(t *testing.T) {
 	store := []string{"--store-path", t.TempDir() + "/s.db"}
 	c, err := Load(store, MapEnv(map[string]string{SupervisorTokenEnv: "sup"}), io.Discard)
@@ -399,7 +397,7 @@ func TestAddonWebAllow(t *testing.T) {
 }
 
 // TestHelpHidesHAURL: the usage text does not show an environment HA_URL,
-// which may carry a credential before Load refuses it (HR-P0-ha-56).
+// which may carry a credential before Load refuses it.
 func TestHelpHidesHAURL(t *testing.T) {
 	var out strings.Builder
 	if _, err := Load([]string{"-h"}, MapEnv(map[string]string{"HA_URL": "wss://me:hunter2@ha.local/api/websocket?k=v"}), &out); !IsHelp(err) {
@@ -416,9 +414,8 @@ func TestHelpHidesHAURL(t *testing.T) {
 	}
 }
 
-// TestLabelText (HR-P1-data-20, HR-P2-data-31): LABEL is valid UTF-8
-// without control and bidirectional control characters, as it becomes the
-// node's NodeLabel.
+// TestLabelText: LABEL is valid UTF-8 without control and bidirectional
+// control characters, as it becomes the node's NodeLabel.
 func TestLabelText(t *testing.T) {
 	for _, l := range []string{"\xff\xfe", "Bridge\x07", "a\nb", "\u202eevil", "a\u2066b", "x\u200e"} {
 		_, err := Load(nil, MapEnv(map[string]string{"HA_URL": "ws://a", "HA_TOKEN": "t", "LABEL": l}), io.Discard)
@@ -514,7 +511,8 @@ func TestAddonSupervisorSocket(t *testing.T) {
 
 // TestDefaultIssueURLOpensTheReportForm: the default opens the bug form
 // and fills its report field, the one the issue guard accepts in place of
-// the raw uploads; the form must carry that field.
+// the raw uploads; the form must carry that field (after go-fabric-server's
+// TestDefaultIssueURLOpensTheBugForm).
 func TestDefaultIssueURLOpensTheReportForm(t *testing.T) {
 	u, err := url.Parse(DefaultIssueURL)
 	if err != nil {

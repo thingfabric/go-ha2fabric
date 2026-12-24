@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- The source files name the go-ha2fabric authors ([`AUTHORS`](AUTHORS)) in their
+  copyright line, and a file with portions of another project names it there.
+  [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) lists these works;
+  [`docs/provenance.md`](docs/provenance.md) has the rules and the check.
 - go-fabric v0.45.0 → v0.46.0. The daemon's own code is unchanged; what a
   controller or an operator sees:
   - A pairing that ends without a session counts as one failed attempt,
@@ -105,7 +109,7 @@ A minor release: diagnostic reports with Home Assistant's side of a command, and
 
 ### Added
 
-- Diagnostic reports (go-fabric concept v14, wave H). The web UI's
+- Diagnostic reports. The web UI's
   Diagnostics page lists each node's reports, runs a diagnosis on demand
   and downloads a report in full or in its public variant (go-fabric-ui
   `v0.24.0`). Every node's reports carry go-hamapping's mapping sections
@@ -269,7 +273,7 @@ v0.6.1.
   Supervisor stops injecting the token for the deprecated TCP API. Without
   the socket the TCP path stays as before. The client also accepts a
   WebSocket that answers `auth_ok` at once, without asking for a token.
-- **Wire:** go-fabric `v0.37.0` → `v0.38.0` (review wave C). Among its
+- **Wire:** go-fabric `v0.37.0` → `v0.38.0`. Among its
   changes a controller can see: an InvokeRequest whose command path lacks
   its cluster or its command is answered InvalidAction instead of FAILURE.
 - go-hamapping `v0.13.1` → `v0.14.0`: the library's rows on go-fabric's
@@ -302,14 +306,13 @@ v0.6.1.
 - The camera host takes and passes WebRTC end reasons as go-fabric's
   `WebRTCEndReasonEnum` (#103) and reaches the camera's
   WebRtcTransportProvider through its typed server's `Host` instead of
-  asserting the kit server's type (go-fabric finding #45). No behaviour
+  asserting the kit server's type. No behaviour
   change.
 - The end-to-end tests invoke a command with the endpoint and the
   request that names it; `client.CommandAt` is gone (#106).
 - The camera host refuses `SolicitOffer` with go-fabric's
   `contract.StatusInvalidInState` instead of a constant of its own, and the
-  end-to-end tests subscribe with `client.SubscribeRequest` (go-fabric
-  review wave C, charge 6: one IM status type, `client.SubscribePaths`
+  end-to-end tests subscribe with `client.SubscribeRequest` (go-fabric: one IM status type, `client.SubscribePaths`
   removed). No behaviour change.
 
 ### Removed
@@ -477,7 +480,7 @@ and the image are built for linux/amd64 and linux/arm64 only.
   makes as a command's (thingfabric/go-fabric#658), so go-hamapping drops
   its workaround for it; what reaches Home Assistant is unchanged (a level
   command "with On/Off" to the minimum still turns the light off there).
-  go-fabric's `WindowSnapshot` gains `Generation` (#657), unused here.
+  go-fabric's `WindowSnapshot` gains `Generation` (go-fabric #657), unused here.
 - go-fabric `v0.32.0` → `v0.34.0` and go-fabric-ui `v0.16.1` → `v0.18.1`.
   No deprecated go-fabric identifier was in use, so v0.34.0's removals
   change nothing here; the citations are read again at the new versions.
@@ -509,11 +512,10 @@ aarch64 only (see Removed).
   each Go module's, Go's own, go-fabric's `NOTICE` with matter.js's, the
   npm licences of go-fabric-ui's web bundle — in a generated `licenses/`
   tree, shipped in the release archives and in both images under
-  `/usr/share/doc/go-ha2fabric/`; CI fails when it is stale
-  (HR-P3-sup-37).
+  `/usr/share/doc/go-ha2fabric/`; CI fails when it is stale.
 - Release archives and both images carry a build provenance and an SBOM
   (CycloneDX) attestation, checkable with `gh attestation verify`; the
-  archives' SBOM is also a release asset (HR-P3-sup-36).
+  archives' SBOM is also a release asset.
 - `ha2fabric --health` and the plain image's `HEALTHCHECK`
   (`--interval=30s --timeout=5s --start-period=30s --retries=3`, exec
   form): the probe asks the daemon's new `GET /healthz` on `WEB_LISTEN`'s
@@ -524,7 +526,7 @@ aarch64 only (see Removed).
   web UI off, with `WEB_LISTEN` on a specific non-loopback address (run
   the container with `--no-healthcheck`) and in the add-on (#71).
 - `SECURITY.md`: report a vulnerability privately through GitHub's
-  private vulnerability reporting (HR-P3-sup-44).
+  private vulnerability reporting.
 
 ### Changed
 
@@ -565,7 +567,7 @@ aarch64 only (see Removed).
 - `make licenses` is an allow-list (Apache-2.0, MIT, BSD-2-Clause,
   BSD-3-Clause, ISC) instead of a deny-list, so a licence go-licenses
   cannot classify fails too; `modernc.org/mathutil` (BSD-3-Clause, not
-  classified by its wording) is ignored by name (go-hamapping HM-P3-sup-51).
+  classified by its wording) is ignored by name (as go-hamapping).
 - go-hamapping `v0.9.0` → `v0.10.0`: the camera row passes the host's
   eviction at the session bounds (`WebRTCSessionEviction`, see Cameras
   below); nothing else changes for a controller.
@@ -610,7 +612,7 @@ aarch64 only (see Removed).
 - Development tools: golangci-lint `v2.14.0` → `v2.15.0`, govulncheck
   `v1.8.0` → `v1.10.0`.
 - Cameras: the WebRTC session bounds and their eviction are go-fabric's
-  camera kit's, which the daemon hands them (#83, HR-P4-bound-20). A camera
+  camera kit's, which the daemon hands them (#83). A camera
   holds at most 8 sessions and a fabric at most 4; a fabric keeps
   `8 / fabrics holding sessions` of them, at most 4. At a bound a new offer
   ends the offering fabric's own session without signalling for a minute,
@@ -628,23 +630,20 @@ aarch64 only (see Removed).
 - Add-on: the web UI binds to the address the Supervisor gives the add-on
   (the Supervisor network's gateway, where the Ingress proxy connects),
   read at start; when it cannot be read, every interface as before, with
-  the warning `ha2fabric.web_listen`. The client filter is unchanged
-  (HR-P0-cfg-27).
+  the warning `ha2fabric.web_listen`. The client filter is unchanged.
 - Add-on: the `label` option is `str(1,32)` in the schema, so the
-  Supervisor's options form refuses an empty or a longer label
-  (HR-P3-cfg-68).
+  Supervisor's options form refuses an empty or a longer label.
 - Base images are pinned by digest: the add-on's Home Assistant base
   `3.24-2026.11.1` instead of `latest`; a local add-on build takes
-  `BUILD_ARCH`, not `BUILD_FROM` (HR-P3-sup-34).
+  `BUILD_ARCH`, not `BUILD_FROM`.
 - Images and archives are published only for a tag on `main`; there is no
   manual image build any more (a published image is never rebuilt, a base
   update ships as a patch release), and `:latest` moves only with the
-  newest release (HR-P3-sup-32).
+  newest release.
 - The image's build no longer names a BuildKit frontend
   (`# syntax=docker/dockerfile:1`, an unpinned image the build ran); CI
-  refuses one not pinned by digest (HR-P4-sup-03), and holds the Go
-  version of `go.mod`, both Dockerfiles and every workflow together
-  (HR-P4-sup-04).
+  refuses one not pinned by digest, and holds the Go
+  version of `go.mod`, both Dockerfiles and every workflow together.
 - The Home Assistant reference is `home-assistant/core` 2026.11.3 (was
   2026.10.3): every citation of it in the code, the fixtures and the docs
   is checked against that tag.
@@ -694,40 +693,39 @@ aarch64 only (see Removed).
 - Add-on: the daemon gets the stop signal itself
   (`S6_CMD_RECEIVE_SIGNALS=1`), so a stop has the daemon's 25 s budget —
   an erase finishes, the nodes and camera sessions end in order — instead
-  of s6-overlay's 3 s before it kills the daemon (HR-P4-cfg-01).
+  of s6-overlay's 3 s before it kills the daemon.
 - A Home Assistant reply that is not a result with `success` fails its
-  command instead of passing as a success (HR-P3-ha-09).
+  command instead of passing as a success.
 - A device whose replacement go-fabric refuses keeps its state,
   reachability and commands on the endpoint still served, until a later
-  sync applies it (HR-P4-err-40).
+  sync applies it.
 - Deleting a node that does not stop is refused (500) and keeps its record
   and files for a second Delete, instead of leaving the node running
-  unlisted; the node has left its fabrics already (HR-P4-err-64).
+  unlisted; the node has left its fabrics already.
 - A node create whose record cannot be written stops the started node
   within the stop budget; a node that does not stop keeps its files and
-  is stopped with the daemon (HR-P4-conc-65, HR-P4-err-93). An erase stops
-  a node an earlier failed erase kept before it resets the current one
-  (HR-P4-err-66).
+  is stopped with the daemon. An erase stops
+  a node an earlier failed erase kept before it resets the current one.
 - The web UI's selection shows why an exposed camera is not served while
   the camera option is off, and why an entity whose state is over 256 KiB
-  is not mapped (HR-P4-err-41).
+  is not mapped.
 - A device with very many entities no longer makes each sync slow: its
-  signature was quadratic in its entities (HR-P4-bound-43).
+  signature was quadratic in its entities.
 - `WEB_ALLOWED_HOSTS` with white space inside an entry is refused at
-  start, as the web UI would refuse it later (HR-P4-cfg-05).
+  start, as the web UI would refuse it later.
 - An ICE candidate's `sdpMid` counts toward the 1 KiB bound with its
   line: Home Assistant's longer candidate is refused as before, a
-  controller's is answered CONSTRAINT_ERROR (HR-P4-bound-21); a line or paragraph separator (U+2028, U+2029) in a
-  name becomes a space (HR-P4-data-22).
+  controller's is answered CONSTRAINT_ERROR; a line or paragraph separator (U+2028, U+2029) in a
+  name becomes a space.
 - Docs: the add-on's "Mapped today" lists what go-hamapping v0.8.0 maps
   (scenes, media players, an air conditioner's fan modes and more were
   listed as not mapped); `THIRD-PARTY-NOTICES.md` names `go.mod`'s
   modules and versions; the co-installed add-ons an operator should trust
   (`docs/operations.md`, The web UI). The container image's examples
   run it with `--stop-timeout 30` (Compose: `stop_grace_period: 30s`),
-  since Docker kills after 10 s, inside the stop's budget (HR-P4-cfg-02);
+  since Docker kills after 10 s, inside the stop's budget;
   `docs/operations.md` names `SSL_CERT_FILE` / `SSL_CERT_DIR` for `wss://`
-  to a Home Assistant with a private certificate authority (HR-P4-doc-24).
+  to a Home Assistant with a private certificate authority.
 
 ## [0.7.0] - 2026-11-25
 
@@ -852,13 +850,13 @@ to reach it from the network, run the image with
   percentage, an `auto` preset to a null percentage; labels and the vendor
   are cut by UTF-8 bytes, the vendor name to 32. A cover with tilt is
   served (before, go-fabric refused it and its device's other entities
-  with it, HR-P2-adpt-33): Type TiltBlindLift with the end product type its
+  with it): Type TiltBlindLift with the end product type its
   device class allows; a tilt-only cover's open, close and position move
   its tilt, and a tilt without `SET_TILT_POSITION` opens
   (`open_cover_tilt`) at 0 % only and closes (`close_cover_tilt`)
   otherwise, as a lift without `SET_POSITION` does. A select with 256 options and a thermostat whose `min_temp` is
   above its `max_temp` are unmappable with a reason instead of refused by
-  the node (HR-P2-adpt-34, HR-P2-adpt-43); select labels that repeat are
+  the node; select labels that repeat are
   numbered.
 
 ### Fixed
@@ -952,79 +950,72 @@ to reach it from the network, run the image with
 - A controller that moves a thermostat's heat/cool range writes two
   setpoints; the second call now carries the first one's new bound instead
   of the stale state's, and a bound that crosses the other moves it along,
-  so Home Assistant no longer refuses the first call (HR-P1-adpt-30).
+  so Home Assistant no longer refuses the first call.
 - A burst of Home Assistant events that overflows the bridge's queue no
   longer loses the promised re-sync, the unreachable marking of an outage or
-  the forgetting of a removed entity (HR-P1-conc-32).
+  the forgetting of a removed entity.
 - An endpoint go-fabric refuses in a sync's batch is no longer counted as
   served: the status shows `sync_error`, the web UI's reassemble returns it,
-  and the next sync adds it again (HR-P1-err-31).
+  and the next sync adds it again.
 - A controller command still queued when its entity leaves the bridge is
-  dropped (`bridge.command_unserved`), not sent to Home Assistant
-  (HR-P1-conc-33).
+  dropped (`bridge.command_unserved`), not sent to Home Assistant.
 - An include or exclude label configured by its name keeps working after
   the label is renamed in Home Assistant, while the daemon runs; the warning
-  of an exclude label that names no label says it excludes nothing now
-  (HR-P1-cfg-34).
+  of an exclude label that names no label says it excludes nothing now.
 - A stream of Home Assistant events closer than the one-second debounce
   no longer puts the bridge's re-sync off without end: it runs at the
-  latest five seconds after the first event (HR-P2-data-30). A sync that
+  latest five seconds after the first event. A sync that
   fails while Home Assistant stays connected is tried again after 5
-  seconds, doubling to 5 minutes (HR-P2-err-61); from the second failure
-  in a row the status page shows the warning `sync_failed` with the error
-  (HR-P2-bound-37). The web UI's reassemble reports a sync that did not
-  run, instead of a success (HR-P2-err-65). The nodes on the one Home
-  Assistant connection share one read of it per event instead of one each
-  (HR-P2-bound-62).
+  seconds, doubling to 5 minutes; from the second failure
+  in a row the status page shows the warning `sync_failed` with the error. The web UI's reassemble reports a sync that did not
+  run, instead of a success. The nodes on the one Home
+  Assistant connection share one read of it per event instead of one each.
 - The bridge holds only its served entities' states beside the last
-  snapshot, not a second copy of every state (HR-P2-bound-38).
+  snapshot, not a second copy of every state.
 - A stop or an erase no longer waits past its budget for a bridge whose
   camera sessions do not end (`ha2fabric.bridge_stop_overrun`), an erase
   no longer holds the status pages while it waits, and a sync no longer
-  waits for a camera's sessions to end (HR-P2-conc-60).
+  waits for a camera's sessions to end.
 - A controller's command that the full queue drops, or that has no
   service, puts Home Assistant's state back on the device, as a failed
-  call does (HR-P2-err-63).
+  call does.
 - `bridge.queue_full` and `bridge.command_dropped` are one line per burst
-  and then a count every 10 seconds, not one Error line per dropped item
-  (HR-P2-bound-64). A sync or a command a stop cancels is no longer logged
-  as failed (HR-P2-err-67).
+  and then a count every 10 seconds, not one Error line per dropped item. A sync or a command a stop cancels is no longer logged
+  as failed.
 - An entity go-fabric refuses no longer takes its Home Assistant device's
   other entities off the bridge: it (with what rides on its endpoint) is
   unmappable with go-fabric's reason, and the rest of the device is built
-  without it (`bridge.build_refused`) (HR-P2-data-35).
+  without it (`bridge.build_refused`).
 - A camera's WebRTC sessions end together, within the stop's budget: a
   controller that went away no longer holds the stop for ten seconds per
-  session (HR-P2-conc-60).
+  session.
 - Camera: Home Assistant's ICE candidates are bounded as the
   controller's are — 256 per session, 1 KiB each — and an event the
-  relay ignores no longer counts as activity for the eviction
-  (HR-P2-bound-40).
+  relay ignores no longer counts as activity for the eviction.
 - Home Assistant's names, manufacturers, models, versions and serials
   reach the controllers without control and bidirectional control
   characters; a web UI name, a node's label and `LABEL` carrying one are
-  refused; `--dump-plan` prints such a cell quoted (HR-P2-data-31, closes
-  HR-P1-data-36). A registry name made only of such characters falls back
+  refused; `--dump-plan` prints such a cell quoted. A registry name made only of such characters falls back
   to the entity's other names, and a node's label already in `nodes.json`
-  is used cleaned and logged (`nodes.label_refused`) (HR-P2-data-94).
+  is used cleaned and logged (`nodes.label_refused`).
 - A select's option, a fan's preset and a climate's fan mode go back to
-  Home Assistant untrimmed (HR-P2-data-32).
+  Home Assistant untrimmed.
 - A state over 256 KiB is read without its attributes and logged
   (`ha.state_oversized`, also for a `state_changed`), and its plan line
-  says so (HR-P2-bound-38).
+  says so.
 - An entity whose state is over 256 KiB is unmappable ("state over
   256 KiB") until a state under the cap, which brings its endpoint back on
   its number; it is no longer mapped from the state without attributes as
-  another device type (HR-P2-bound-90).
+  another device type.
 - A message from Home Assistant over the read limit is named in the
-  sync's error, not only as a dropped connection (HR-P2-bound-37).
+  sync's error, not only as a dropped connection.
 - Home Assistant's error text is cut to 512 bytes in errors, the log and
-  the status (HR-P2-bound-39).
+  the status.
 - The add-on's Supervisor check reads the version every 10 minutes also
   after it passed; a Supervisor downgraded below 2026.10.4 takes the web
-  UI's administrator away again (HR-P2-cfg-03).
+  UI's administrator away again.
 - A web UI apply racing a node's delete no longer writes the deleted
-  node's `selection-<key>.json` again (HR-P2-conc-68).
+  node's `selection-<key>.json` again.
 
 ## [0.6.3] - 2026-11-12
 
@@ -1245,8 +1236,7 @@ Several nodes created in the web UI and its Operation page; go-fabric
 
 ### Added
 
-- Several nodes, created in the web UI (#36, go-fabric-ui contract 0.6.0,
-  concept U6): beside the configured node — the add-on options, the
+- Several nodes, created in the web UI (#36, go-fabric-ui contract 0.6.0): beside the configured node — the add-on options, the
   flags — the web UI's node selector creates, renames and deletes further
   nodes, one per ecosystem with its own device scope. Each is a go-fabric
   node of its own on the next free port above the configured one, with a
@@ -1305,8 +1295,7 @@ Dependency release: go-fabric `v0.17.0`, go-fabric-ui `v0.5.0`, go-hamapping
   subscription's `Updated` returns an error (go-fabric changelog 0.17.0,
   `SubscribeRequest.Updated`). A cover without `SET_POSITION` (a garage
   door, a Lift-only WindowCovering) now builds and gets its endpoint,
-  partially mappable, where go-fabric refused the device before (report
-  H2, Q1). go-fabric answers DNS-SD with its own responder, so
+  partially mappable, where go-fabric refused the device before. go-fabric answers DNS-SD with its own responder, so
   github.com/grandcat/zeroconf and github.com/cenkalti/backoff leave the
   module graph.
 - go-fabric-ui `v0.5.0` (was `v0.2.9`). `*node.Node` remains the
@@ -1344,7 +1333,7 @@ Dependency release: go-fabric `v0.15.6`, go-fabric-ui `v0.2.9`, go-hamapping
 
 ## [0.5.0] - 2026-10-31
 
-The camera relay (brief R6), on go-hamapping `v0.4.0`'s camera row.
+The camera relay, on go-hamapping `v0.4.0`'s camera row.
 
 ### Added
 
@@ -1376,7 +1365,7 @@ The camera relay (brief R6), on go-hamapping `v0.4.0`'s camera row.
 
 ## [0.4.0] - 2026-10-31
 
-The roadmap rows R1–R5 (brief R1–R5): the entities go-hamapping `v0.3.0`
+The roadmap rows R1–R5: the entities go-hamapping `v0.3.0`
 maps now reach a controller, and a controller's commands on them reach
 Home Assistant.
 
@@ -1423,7 +1412,7 @@ Dependency release: go-fabric `v0.15.4`, go-fabric-ui `v0.2.8`.
 - go-fabric `v0.15.3` → `v0.15.4`: `node.Observers.OnSurfaceChanged` announces
   an endpoint whose served surface an assembly changed; a withheld key's
   record leaves `Node.Surface().Withheld` on `Remove` and `Forget`; two test
-  flakes (#306). Nothing composed changes.
+  flakes (go-fabric #306). Nothing composed changes.
 - go-fabric-ui `v0.2.7` → `v0.2.8`: `surface_changed` comes from the node's
   observer, so a reassembly the host runs on its own reaches the stream too;
   the status page's warning count text is neutral; the Surface page shows the
@@ -1564,7 +1553,7 @@ frame.
 
 ## [0.2.3] - 2026-10-26
 
-The F1 follow-ups (brief F2, issue #10): go-fabric-ui `v0.1.3`.
+Follow-ups of the family bump (issue #10): go-fabric-ui `v0.1.3`.
 
 ### Changed
 
@@ -1581,7 +1570,7 @@ The F1 follow-ups (brief F2, issue #10): go-fabric-ui `v0.1.3`.
 
 ## [0.2.2] - 2026-10-26
 
-The family bump (brief F1): go-fabric `v0.13.3`, go-fabric-ui `v0.1.2`,
+The family bump: go-fabric `v0.13.3`, go-fabric-ui `v0.1.2`,
 go-hamapping `v0.2.1`.
 
 ### Added
@@ -1598,10 +1587,9 @@ go-hamapping `v0.2.1`.
 
 - The labels column of the web UI's selection is list-valued
   (`fabricui.Column.Multi`): the filter offers each label and matches an
-  entity that carries it, not the combination of an entity's labels
-  (H3 Q2).
+  entity that carries it, not the combination of an entity's labels.
 - A rename in the web UI is the endpoint's node label as typed, without
-  the device name (go-hamapping `Options.Name`, verbatim; H3 Q3). Before,
+  the device name (go-hamapping `Options.Name`, verbatim). Before,
   go-hamapping composed it with the device name.
 - An entity whose endpoint is removed and added again — turned off and on
   in the web UI, or left out by the rule and let in again — gets its
@@ -1633,7 +1621,7 @@ The add-on icon, and a sync that survives a non-string device identifier.
 
 ## [0.2.0] - 2026-10-25
 
-Labels, the family's web UI, and the stable entity identity (brief H3).
+Labels, the family's web UI, and the stable entity identity.
 
 ### Added
 
@@ -1663,11 +1651,11 @@ Labels, the family's web UI, and the stable entity identity (brief H3).
   (go-hamapping `v0.2.0` `Options.StableKey`), so a renamed entity id keeps
   its endpoint; every existing endpoint gets a new number once, and a
   controller re-learns the bridge. What Apple Home does with the old
-  devices is not recorded in the H2 report (a real pairing was the owner's
-  step) nor in matter-hub; matter-hub's code says a lost endpoint number
+  devices was not tried (a real pairing was the owner's
+  step), and matter-hub does not say it; matter-hub's code says a lost endpoint number
   makes controllers "treat the recreated device as new and lose groups",
   naming Alexa (`packages/backend/src/services/bridges/bridge-endpoint-manager.ts:968-971`,
-  #438 at `:55-58`, at `664575a`). Expect to put the devices into rooms and
+  its issue #438 at `:55-58`, at `664575a`). Expect to put the devices into rooms and
   groups again.
 - go-fabric `v0.12.0`, go-hamapping `v0.2.0`; the command mapping uses
   go-hamapping's method constants.
@@ -1683,7 +1671,7 @@ Labels, the family's web UI, and the stable entity identity (brief H3).
 
 ## [0.1.0] - 2026-10-25
 
-The first release: the daemon and its Home Assistant add-on (brief H2).
+The first release: the daemon and its Home Assistant add-on.
 
 ### Added
 

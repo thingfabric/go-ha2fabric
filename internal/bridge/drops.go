@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package bridge
 
@@ -14,9 +14,9 @@ const dropEvery = 10 * time.Second
 
 // dropLog logs a run of dropped items (a full work or command queue) as
 // one Error line at its first item and then, every interval while items
-// keep being dropped, one line with their count (HR-P2-bound-64): one
-// line per item would fill go-fabric's log ring, and the operation page
-// would show nothing else.
+// keep being dropped, one line with their count: one line per item would
+// fill go-fabric's log ring, and the operation page would show nothing
+// else.
 type dropLog struct {
 	log   *slog.Logger
 	msg   string

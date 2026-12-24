@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package bridge
 
@@ -58,10 +58,10 @@ func (b *Bridge) attachCameras(g *group, plan *hamapping.Plan, devs []*device.De
 }
 
 // closeCameras closes the hosts no built device carries any more: the
-// entity left the bridge, its row changed, or its build failed. The
-// closes run beside the worker (HR-P2-conc-60): a session of a controller
-// that went away can take its signal timeout to end, and the worker would
-// apply no state meanwhile. Run's end waits for them ([Bridge.closeAll]).
+// entity left the bridge, its row changed, or its build failed. The closes
+// run beside the worker: a session of a controller that went away can take
+// its signal timeout to end, and the worker would apply no state
+// meanwhile. Run's end waits for them ([Bridge.closeAll]).
 func (b *Bridge) closeCameras(ctx context.Context) {
 	for id, h := range b.hosts {
 		kept := false

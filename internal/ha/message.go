@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package ha
 
@@ -66,7 +66,7 @@ type Error struct {
 }
 
 // Error is the code and the message, each an Excerpt: the message is an
-// integration's exception text, of any length (HR-P2-bound-39).
+// integration's exception text, of any length.
 func (e *Error) Error() string {
 	return "home assistant: " + Excerpt(e.Code) + ": " + Excerpt(e.Message)
 }
@@ -158,12 +158,12 @@ type State struct {
 	Oversized int `json:"-"`
 }
 
-// MaxStateBytes bounds one state object as it decodes (HR-P2-bound-38,
-// decision 42). The read limit bounds a frame, not what it decodes to:
-// attributes of small values decode to many times their size, and the
-// bridge holds every state. A state over the bound keeps its id, its
-// state and its times; its attributes are dropped, and Oversized says
-// so; the client logs it (ha.state_oversized) and the plan can name it.
+// MaxStateBytes bounds one state object as it decodes. The read limit
+// bounds a frame, not what it decodes to: attributes of small values
+// decode to many times their size, and the bridge holds every state. A
+// state over the bound keeps its id, its state and its times; its
+// attributes are dropped, and Oversized says so; the client logs it
+// (ha.state_oversized) and the plan can name it.
 const MaxStateBytes = 256 << 10
 
 // UnmarshalJSON decodes a state object, without its attributes when it

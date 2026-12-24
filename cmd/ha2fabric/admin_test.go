@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package main
 
@@ -60,13 +60,13 @@ func adminRoutes(t *testing.T) []string {
 	return routes
 }
 
-// TestAdminTable (HR-P1-test-16): every administrator route of
-// go-fabric-ui's contract, as each kind of client, through the web server
-// as the daemon builds it (webOptions: the client filter, the
-// administrator check, the Host check). Only the add-on's Ingress request
-// of a Home Assistant administrator, on a recent Supervisor, is not
-// refused (403; a route this host does not mount is 404 to everyone); stand-alone without WEB_ADMIN nobody is the administrator, and
-// with it no request without the UI's token.
+// TestAdminTable: every administrator route of go-fabric-ui's contract, as each
+// kind of client, through the web server as the daemon builds it (webOptions:
+// the client filter, the administrator check, the Host check). Only the add-on's
+// Ingress request of a Home Assistant administrator, on a recent Supervisor, is
+// not refused (403; a route this host does not mount is 404 to everyone);
+// stand-alone without WEB_ADMIN nobody is the administrator, and with it no
+// request without the UI's token.
 func TestAdminTable(t *testing.T) {
 	routes := adminRoutes(t)
 	quiet := slog.New(slog.DiscardHandler)

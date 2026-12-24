@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (C) 2026 The go-ha2fabric Authors.
+
 # go-ha2fabric — make targets. `make help` lists them.
 GO ?= go
 
@@ -91,8 +94,7 @@ fuzz-smoke: ## every fuzz target, $(FUZZTIME) each
 	done
 
 # The paths whose go-fabric, go-fabric-ui and go-hamapping citations name
-# go.mod's version and exist there (script/cite; decision 61 of the
-# 2026-11-23 review).
+# go.mod's version and exist there (script/cite).
 CITE_PATHS ?= cmd internal script testdata docs/operations.md docs/by_design.md CONCEPT.md README.md addon/DOCS.md CLAUDE.md
 
 cite: ## fail on a go-fabric, go-fabric-ui or go-hamapping citation that does not hold at go.mod's version
@@ -102,10 +104,10 @@ vuln: ## govulncheck ./...
 	govulncheck ./...
 
 # GOROOT explicit: go-licenses tells the standard library by its GOROOT. An
-# allow-list, not a deny-list (go-hamapping HM-P3-sup-51): a licence
-# go-licenses cannot classify fails too. modernc.org/mathutil's LICENSE
-# (BSD-3-Clause, in go-fabric's graph) is not classified by its wording, so
-# it is ignored by name; read it again when its version moves.
+# allow-list, not a deny-list: a licence go-licenses cannot classify fails
+# too. modernc.org/mathutil's LICENSE (BSD-3-Clause, in go-fabric's graph)
+# is not classified by its wording, so it is ignored by name; read it again
+# when its version moves.
 licenses: ## fail on a dependency licence other than Apache-2.0, MIT, BSD-2-Clause, BSD-3-Clause or ISC (go-licenses)
 	GOROOT=$$($(GO) env GOROOT) go-licenses check ./... \
 	  --allowed_licenses=Apache-2.0,MIT,BSD-2-Clause,BSD-3-Clause,ISC --ignore modernc.org/mathutil
@@ -142,6 +144,11 @@ release: version-check ## stage the cross-compiled release archives and notes in
 	@cd $(DIST_DIR) && sha256sum *.tar.gz > SHA256SUMS
 	@script/extract-release-notes.sh $(RELEASE_VERSION) > $(DIST_DIR)/RELEASE_NOTES.md
 	@ls -lh $(DIST_DIR)
+
+.PHONY: spectext-check
+spectext-check: ## compare the tracked text with the Matter specification's, whose text files MATTER_SPEC_TEXT names
+	@test -n "$$MATTER_SPEC_TEXT" || { echo "spectext-check: MATTER_SPEC_TEXT names no directory with the text of the specification: not compared"; exit 2; }
+	$(GO) test -count=1 -v -run TestSpecificationText ./script/headercheck
 
 ci: build vet test lint cite licenses-check ## everything the pipeline's main jobs run
 

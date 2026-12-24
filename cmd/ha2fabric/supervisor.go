@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package main
 
@@ -42,10 +42,10 @@ const addonInfoURL = "http://supervisor/addons/self/info"
 
 // minSupervisor is the minimum Supervisor version of the admin check,
 // which reads the Ingress user's groups (web.UserGroupsHeader): 2026.10.4
-// (Supervisor commit 3fbb083b; the header constant is defined in
+// (Supervisor commit 3fbb083b; the header's constant is in
 // supervisor/const.py, :113 at tag 2026.10.4 and :115 at fe91b8db, and
-// used by supervisor/api/ingress.py; 2026.10.3 lacks it). Below it the
-// add-on's web UI has no administrator.
+// supervisor/api/ingress.py:418-419 sets it; 2026.10.3 has no such
+// constant). Below it the add-on's web UI has no administrator.
 var minSupervisor = [3]int{2026, 10, 4}
 
 // minSupervisorText is minSupervisor as the messages name it.
@@ -74,11 +74,10 @@ const (
 
 // supervisorGate decides whether the add-on's web UI may have an
 // administrator at all: only on a Supervisor of minSupervisor or later.
-// Until its version is read, and below it, the UI is the status page
-// only, with a warning. run reads the version at start, again every retry
-// until it has one, and every recheck after: a Supervisor updated past
-// the floor opens the gate, one downgraded below it closes it again
-// (HR-P2-cfg-03).
+// Until its version is read, and below it, the UI is the status page only,
+// with a warning. run reads the version at start, again every retry until
+// it has one, and every recheck after: a Supervisor updated past the floor
+// opens the gate, one downgraded below it closes it again.
 type supervisorGate struct {
 	url     string
 	token   string
@@ -360,12 +359,12 @@ func addonAddress(ctx context.Context, client *http.Client, target, token string
 	return a.Unmap(), nil
 }
 
-// addonWebListen is the web UI's address in the add-on (decision 54 of
-// the 2026-11-23 review): an unspecified host in WEB_LISTEN (the add-on's
-// 0.0.0.0:8486) becomes the address the Supervisor gives the add-on, so
-// the listener is not on the LAN; the port stays. Not found after
-// addressTries, the bind stays as given, with one warning. A host set
-// explicitly stays; the client filter (WEB_ALLOW) holds either way.
+// addonWebListen is the web UI's address in the add-on: an unspecified
+// host in WEB_LISTEN (the add-on's 0.0.0.0:8486) becomes the address the
+// Supervisor gives the add-on, so the listener is not on the LAN; the port
+// stays. Not found after addressTries, the bind stays as given, with one
+// warning. A host set explicitly stays; the client filter (WEB_ALLOW)
+// holds either way.
 func addonWebListen(ctx context.Context, listen string, read func(context.Context) (netip.Addr, error), pause time.Duration, log *slog.Logger) string {
 	host, port, err := net.SplitHostPort(listen)
 	if err != nil {

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 // Package config is the daemon's configuration: environment variables,
 // each overridden by its command-line flag, defaulted and validated as a
-// whole (the form of go-zendure2mqtt's internal/config: every problem in
-// one error). The access token is read from the environment only — a flag
-// would show it in the process list — and never printed.
+// whole, every problem in one error, in the form of go-zendure2mqtt's
+// internal/config. The access token is read from the environment only — a
+// flag would show it in the process list — and never printed.
 package config
 
 import (
@@ -76,6 +76,8 @@ const (
 	// a free body, which the issue guard closes. Home Assistant keeps an
 	// add-on's stored options across updates, so an install carries it
 	// until the user edits it; Load reads it as [DefaultIssueURL].
+	// The form's URL and this reading of the old one are go-fabric-server's
+	// (internal/daemon/guard.go, 5871ec7).
 	LegacyIssueURL = "https://github.com/thingfabric/go-ha2fabric/issues/new?title={title}&body={body}"
 	// IssueURLOff is the ISSUE_URL that offers no issue link.
 	IssueURLOff      = "off"
@@ -231,9 +233,9 @@ func (c *Config) Exposure() expose.Rule {
 // TokenInClear reports whether the token travels unencrypted to another
 // host: HA_URL is ws:// and its host is neither a loopback address nor
 // "localhost" nor the Supervisor's internal name (the add-on's hop). The
-// daemon warns about it and does not refuse it (owner decision 17 of the
-// 2026-11-23 review): Home Assistant serves plain HTTP by default, so
-// for many installations there is no wss:// endpoint to prefer.
+// daemon warns about it and does not refuse it: Home Assistant serves
+// plain HTTP by default, so for many installations there is no wss://
+// endpoint to prefer.
 func (c *Config) TokenInClear() bool {
 	u, err := url.Parse(c.HAURL)
 	if err != nil || u.Scheme != "ws" {
@@ -501,10 +503,9 @@ func Load(args []string, env Env, out io.Writer) (*Config, error) {
 	if c.Addon && !slices.Equal(c.WebAllow, []string{IngressProxy}) {
 		add("WEB_ALLOW in the add-on is the Ingress proxy %s only, got %q", IngressProxy, strings.Join(c.WebAllow, ","))
 	}
-	// WEB_ADMIN makes whoever reaches the port the administrator, over
-	// plain HTTP: off loopback only with WEB_ALLOW naming who that is.
-	// An address filter is not authentication; it is the explicit
-	// statement (decision 15 of the 2026-11-23 review). The add-on
+	// WEB_ADMIN makes whoever reaches the port the administrator, over plain
+	// HTTP: off loopback only with WEB_ALLOW naming who that is. An address
+	// filter is not authentication; it is the explicit statement. The add-on
 	// ignores WEB_ADMIN.
 	if c.WebAdmin && !c.Addon && c.WebListen != "" && len(c.WebAllow) == 0 && !loopback(c.WebListen) {
 		add("WEB_ADMIN=true on WEB_LISTEN %q, which is not a loopback address, makes every client that reaches it the administrator: set WEB_ALLOW to the administrators' addresses, or bind WEB_LISTEN to loopback (%s)", c.WebListen, DefaultWebListen)
@@ -600,8 +601,7 @@ func allowedHost(h string) string {
 	case strings.Contains(h, "*"):
 		return "has a wildcard; name each host"
 	case strings.ContainsFunc(h, unicode.IsSpace):
-		// White space the list does not split on (\v, \r, U+00A0, …)
-		// (HR-P4-cfg-05).
+		// White space the list does not split on (\v, \r, U+00A0, …).
 		return "has white space"
 	}
 	return ""
@@ -652,6 +652,7 @@ func IsHelp(err error) bool { return errors.Is(err, flag.ErrHelp) }
 
 // validIssueURL reports whether v is an http or https URL with a host:
 // the shape go-fabric-ui opens in a new tab (Options.IssueURL).
+// go-fabric-server's checkIssueURL (internal/daemon/guard.go) follows it.
 func validIssueURL(v string) bool {
 	u, err := url.Parse(v)
 	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" && u.User == nil

@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 // Package ha is the daemon's Home Assistant client: the WebSocket API
 // (https://developers.home-assistant.io/docs/api/websocket) with its auth
 // handshake, the id-tagged command envelope, ping keepalive, event
 // subscriptions, commands whose events follow their result
 // (camera/webrtc/offer), the camera proxy's still over HTTP, and a
-// reconnect with back-off. Every payload shape is
-// taken from Home Assistant core at the pinned release 2026.12.2; the
-// citations are file:line at that tag.
+// reconnect with back-off. Every payload shape is Home Assistant core's at
+// the pinned release 2026.12.2 (home-assistant/core); the citations are
+// file:line at that tag, a path without a directory of its own under
+// homeassistant/ or homeassistant/components/.
 //
 // The access token (a long-lived token stand-alone, SUPERVISOR_TOKEN in
 // the add-on) is held in memory only: it is sent in the auth message and
@@ -328,7 +329,7 @@ func (c *Client) serve(ctx context.Context, h Handler) (up time.Duration, authed
 		return 0, false, err
 	}
 	// The refusal ends with this authentication, not with the end of the
-	// connection it opens (HR-P1-ha-92).
+	// connection it opens.
 	c.setRefused(false)
 	began := time.Now()
 	defer func() { up = time.Since(began) }()
@@ -452,7 +453,7 @@ func (c *Client) read(ctx context.Context, s *session, h Handler) {
 		_, b, err := s.ws.Read(ctx)
 		if err != nil {
 			if errors.Is(err, websocket.ErrMessageTooBig) {
-				// Named, so the sync's error says why (HR-P2-bound-37).
+				// Named, so the sync's error says why.
 				err = fmt.Errorf("%w of %d bytes: %w", ErrReadLimit, c.opts.ReadLimit, err)
 			}
 			s.fail(fmt.Errorf("ha: read: %w", err))
@@ -602,10 +603,10 @@ func (s *session) callWith(ctx context.Context, cmd map[string]any, sub bool, st
 			s.mu.Unlock()
 			return Message{}, dropped(err)
 		}
-		// A ping's reply is a pong; every other command's a result with
-		// success (core websocket_api/messages.py:63-65 result_message,
-		// :81-104 error_message; commands.py:824-830 pong, at 2026.12.2).
-		// Anything else is no answer to trust (HR-P3-ha-09).
+		// A ping's reply is a pong; every other command's a result with success
+		// (core websocket_api/messages.py:63-65 result_message, :81-104
+		// error_message; commands.py:824-830 pong, at 2026.12.2). Anything else is
+		// no answer to trust.
 		want := TypeResult
 		if cmd["type"] == TypePing {
 			want = TypePong
@@ -733,7 +734,7 @@ func (c *Client) ListLabels(ctx context.Context) ([]Label, error) {
 // decode is left out: its entity has no state for the sync and stays out
 // until its next state_changed. A state over MaxStateBytes comes without
 // its attributes (State.Oversized) and is logged with its entity id, at
-// Warn the first time for each entity (HR-P2-bound-38).
+// Warn the first time for each entity.
 func (c *Client) GetStates(ctx context.Context) ([]State, error) {
 	states, err := listOf[State](ctx, c, "get_states", nil)
 	for i := range states {
@@ -791,8 +792,7 @@ func (c *Client) CallService(ctx context.Context, sc ServiceCall) error {
 
 // SkippedError is a registry list some of whose entries did not decode;
 // the list method returns it beside the entries that did. A sync judges
-// the entities it concerns rather than reading them without their entry
-// (HR-P1-data-90).
+// the entities it concerns rather than reading them without their entry.
 type SkippedError struct {
 	// Command is the list command.
 	Command string

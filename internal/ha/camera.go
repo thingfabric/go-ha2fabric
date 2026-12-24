@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package ha
 
@@ -38,10 +38,11 @@ type WebRTCEvent struct {
 }
 
 // ICECandidate is webrtc-models' RTCIceCandidateInit as Home Assistant
-// sends and parses it (webrtc_models/__init__.py:76-85 at 0.3.0, pinned
-// by requirements.txt at 2026.12.2; the aliases are the JSON keys,
-// default values omitted, :23-25). An empty Candidate is the
-// end-of-candidates indication (:89-92).
+// sends and parses it (webrtc_models/__init__.py:67-85 at 0.3.0, pinned by
+// requirements.txt at 2026.12.2; the aliases are the JSON keys, default
+// values omitted, :23-25), without userFragment (:83-85), which the daemon
+// does not carry. An empty Candidate says that no more candidates follow
+// (:89-92).
 type ICECandidate struct {
 	Candidate     string  `json:"candidate"`
 	SdpMid        *string `json:"sdpMid,omitempty"`

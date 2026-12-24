@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package main
 
@@ -30,8 +30,7 @@ import (
 
 // nodeStart bounds what a node start may take on the slowest runner
 // (TestRun's 90 s, main_test.go): eventually's wait, and a request that
-// starts a node inside it — a Create, an erase's come-back
-// (HR-P4-test-60).
+// starts a node inside it — a Create, an erase's come-back.
 const nodeStart = 90 * time.Second
 
 // daemon is one run of the daemon in a test, with its web UI's address.
@@ -199,7 +198,7 @@ func (d *daemon) want(method, path, body string, code int) []byte {
 
 func (d *daemon) eventually(what string, cond func() bool) {
 	d.t.Helper()
-	// Only this wait's errors (HR-P4-test-99).
+	// Only this wait's errors.
 	d.note(nil)
 	deadline := time.Now().Add(nodeStart)
 	for !cond() {
@@ -375,8 +374,8 @@ func TestNodeRegistry(t *testing.T) {
 		t.Fatal("no node_deleted line")
 	}
 
-	// A NODE_LIMIT lowered below the registry's nodes starts them all,
-	// with a warning (HR-P1-cfg-66: the limit bounds creation).
+	// A NODE_LIMIT lowered below the registry's nodes starts them all, with a
+	// warning: the limit bounds creation.
 	vars["NODE_LIMIT"] = "0"
 	d = startDaemon(t, env, web)
 	if l := d.nodes(); len(l.Nodes) != 2 || !l.Nodes[1].Enabled {
@@ -483,10 +482,10 @@ func eraseEnv(t *testing.T) (env config.Env, web string) {
 
 const eraseBody = `{"confirm":"erase-node"}`
 
-// TestNodeErase erases the configured node and a registry node through
-// the web UI (go-fabric-ui contract 0.7.0, brief E1): the node comes back
-// on its erased store, the status reads the new one through the switch,
-// the fixtures' endpoints come back, and Delete works after an erase.
+// TestNodeErase erases the configured node and a registry node through the
+// web UI (go-fabric-ui contract 0.7.0): the node comes back on its erased
+// store, the status reads the new one through the switch, the fixtures'
+// endpoints come back, and Delete works after an erase.
 func TestNodeErase(t *testing.T) {
 	env, web := eraseEnv(t)
 	d := startDaemon(t, env, web)
@@ -512,10 +511,9 @@ func TestNodeErase(t *testing.T) {
 		return len(after) == len(before)
 	})
 	// go-fabric v0.19.1's FactoryReset erases the numbering with the rows
-	// (EraseEndpoints, go-fabric issue 457): the node that comes back
-	// numbers from the first bridged number again, so the entities take
-	// the numbers they had (issue #50; brief E1 §4.1 measured 2–n becoming
-	// n+1–2n before).
+	// (EraseEndpoints, go-fabric issue 457): the node that comes back numbers
+	// from the first bridged number again, so the entities take the numbers
+	// they had (issue #50; before, 2–n became n+1–2n).
 	slices.Sort(before)
 	slices.Sort(after)
 	t.Logf("configured node's endpoints across the erase: before %v, after %v", before, after)
@@ -544,11 +542,10 @@ func TestNodeErase(t *testing.T) {
 	d.stop()
 }
 
-// TestNodeEraseFailed is a come-back that fails (brief E1 §3, decided
-// 2026-11-08): the erase answers 500, the daemon keeps running, every
-// status page shows node_erase_failed, and the next Erase starts the node
-// again. A registry node in that state is listed not enabled and can be
-// deleted.
+// TestNodeEraseFailed is a come-back that fails: the erase answers 500,
+// the daemon keeps running, every status page shows node_erase_failed, and
+// the next Erase starts the node again. A registry node in that state is
+// listed not enabled and can be deleted.
 func TestNodeEraseFailed(t *testing.T) {
 	env, web := eraseEnv(t)
 	d := startDaemon(t, env, web)
@@ -625,9 +622,9 @@ func readRegistry(t *testing.T, dir string) []nodes.Node {
 	return r.Nodes()
 }
 
-// TestResyncWithoutRun (HR-P2-err-65): a reassemble while the node is
-// between an erase and its come-back did not run; it says so instead of a
-// success. The stored selection applies at the next run's first sync.
+// TestResyncWithoutRun: a reassemble while the node is between an erase
+// and its come-back did not run; it says so instead of a success. The
+// stored selection applies at the next run's first sync.
 func TestResyncWithoutRun(t *testing.T) {
 	s := &served{}
 	if err := s.Resync(context.Background()); err == nil {
@@ -635,9 +632,9 @@ func TestResyncWithoutRun(t *testing.T) {
 	}
 }
 
-// TestDaemonDoKeepsTheError (HR-P4-test-60): a request the client could
-// not make is an error naming the method, the path and the time it took,
-// not status 0; call keeps it for eventually's message.
+// TestDaemonDoKeepsTheError: a request the client could not make is an
+// error naming the method, the path and the time it took, not status 0;
+// call keeps it for eventually's message.
 func TestDaemonDoKeepsTheError(t *testing.T) {
 	d := newDaemon(t, freePort(t, "tcp"))
 	code, b, err := d.do(http.MethodGet, "/api/v1/node/status", "")
@@ -652,11 +649,11 @@ func TestDaemonDoKeepsTheError(t *testing.T) {
 	}
 }
 
-// TestLaunchAppliesTheFirstBatchBeforeStart (#99, brief W99 T1): every
-// node starts with its bridged endpoints already in the Aggregator's set,
-// so the subscriptions Start re-establishes prime from them (go-fabric's
-// cookbook "Embed in a daemon", §4 at commit c07b56ac2). The startNode seam
-// reads the set at the call (Aggregator.Endpoints, go-fabric
+// TestLaunchAppliesTheFirstBatchBeforeStart (#99): every node starts with
+// its bridged endpoints already in the Aggregator's set, so the
+// subscriptions Start re-establishes prime from them (go-fabric's cookbook
+// "Embed in a daemon", §4 at v0.46.0). The startNode seam reads
+// the set at the call (Aggregator.Endpoints, go-fabric
 // node/aggregator.go:469-470 at v0.46.0): for the configured node and a
 // registry node at the daemon's start, and for the come-back of each after
 // an erase. The registry node gets a selection first, as a new one exposes

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 // Package plan is the bridge's pure core. A snapshot of Home Assistant and
 // the effective exposure rule ([Input]) become the candidates' verdicts
@@ -80,16 +80,15 @@ const CameraOff = "the camera option is off (CAMERA, add-on option camera)"
 
 // The expose reasons of an entity a snapshot cannot judge: its registry
 // entry, or its device's, did not decode (ha.Snapshot.Skipped), so its
-// hidden_by, disabled_by and labels are unknown (HR-P1-data-90).
+// hidden_by, disabled_by and labels are unknown.
 const (
 	UnreadEntity = "its entity registry entry could not be read; not exposed until it can (ha.entry_skipped)"
 	UnreadDevice = "its device registry entry could not be read; not exposed until it can (ha.entry_skipped)"
 )
 
-// Check refuses a snapshot the rule cannot be applied to: a label
-// registry entry that did not decode while the rule names labels, which
-// would leave a label value unresolved — an exclude label excluding
-// nothing (HR-P1-data-90).
+// Check refuses a snapshot the rule cannot be applied to: a label registry
+// entry that did not decode while the rule names labels, which would leave
+// a label value unresolved — an exclude label excluding nothing.
 func Check(s *ha.Snapshot, in Input) error {
 	if len(s.Skipped.Labels) > 0 && len(in.Rule.IncludeLabels)+len(in.Rule.ExcludeLabels) > 0 {
 		return fmt.Errorf("config/label_registry/list: %d entries could not be read (ha.entry_skipped) while INCLUDE_LABELS or EXCLUDE_LABELS name labels; the sync waits for a list that reads", len(s.Skipped.Labels))
@@ -204,8 +203,7 @@ func Assess(s *ha.Snapshot, in Input) ([]Verdict, []*Group) {
 			continue
 		}
 		// A state over ha.MaxStateBytes came without the attributes its
-		// description is read from: mapped, it would be another device
-		// type (HR-P2-bound-90, decision 52).
+		// description is read from: mapped, it would be another device type.
 		if st.Oversized > 0 {
 			v.unmappable(OversizedReason(st.Oversized))
 			verdicts = append(verdicts, v)
@@ -243,9 +241,8 @@ func Assess(s *ha.Snapshot, in Input) ([]Verdict, []*Group) {
 	for _, k := range keys {
 		g := groups[k]
 		dev, _ := json.Marshal(g.Device)
-		// One builder, grown once: concatenation copied the whole
-		// signature per entity, quadratic in a device's entities
-		// (HR-P4-bound-43).
+		// One builder, grown once: concatenation copied the whole signature per
+		// entity, quadratic in a device's entities.
 		n := len(dev)
 		for _, e := range g.Entities {
 			n += 2 + len(e.Key()) + len(g.Descs[e.Key()])
@@ -266,8 +263,7 @@ func Assess(s *ha.Snapshot, in Input) ([]Verdict, []*Group) {
 }
 
 // unmappable makes v unmappable before go-hamapping for reason: the
-// summary and the full verdict, which the web UI reads, both carry it
-// (HR-P4-err-41, decision 52).
+// summary and the full verdict, which the web UI reads, both carry it.
 func (v *Verdict) unmappable(reason string) {
 	v.State, v.Reason = contract.EligibilityUnmappable.String(), reason
 	v.Full = contract.EligibilityVerdict{State: contract.EligibilityUnmappable, Reason: reason}
@@ -285,8 +281,7 @@ func Describe(e model.Entity) string {
 
 // OversizedReason is the verdict reason of an exposed entity whose state
 // of n bytes was over ha.MaxStateBytes: it came without its attributes,
-// and the entity is unmappable until a state under the cap
-// (HR-P2-bound-38, HR-P2-bound-90; decisions 42 and 52).
+// and the entity is unmappable until a state under the cap.
 func OversizedReason(n int) string {
 	return fmt.Sprintf("state over %d KiB (%d bytes): its attributes were dropped, so it is not mapped until a state under the cap", ha.MaxStateBytes>>10, n)
 }
@@ -325,8 +320,8 @@ func deviceName(d *ha.DeviceEntry) string {
 //
 // names are the web UI's name overrides: an overridden entity's node label
 // is the name as typed, without the device name (hamapping.Options.Name,
-// verbatim; the owner's decision on H3 Q3, a name typed in a UI is final).
-// ports is handed through as Options.Ports ([Input.Ports]).
+// verbatim): a name typed in a UI is final. ports is handed through as
+// Options.Ports ([Input.Ports]).
 func MapOptions(regs map[string]*ha.EntityEntry, names map[string]string, ports func(model.Entity) any) hamapping.Options {
 	return hamapping.Options{
 		Ports: ports,

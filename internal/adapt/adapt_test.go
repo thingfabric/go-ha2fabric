@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package adapt_test
 
@@ -71,8 +71,8 @@ func TestEntitiesMeetTheirRows(t *testing.T) {
 		{"generic binary", state("binary_sensor.g", "off", map[string]any{}), "binary_sensor/generic", contract.EligibilityMappable},
 		{"connectivity", state("binary_sensor.c", "on", map[string]any{"device_class": "connectivity"}), "binary_sensor/no_device_type", contract.EligibilityUnmappable},
 		{"cover", state("cover.a", "open", map[string]any{"device_class": "blind", "current_position": 70.0, "supported_features": 15.0}), "cover/window_covering", contract.EligibilityMappable},
-		// A cover without SET_POSITION: Lift without PositionAwareLift,
-		// which go-fabric's kit builds at v0.17.0 (report H2, Q1).
+		// A cover without SET_POSITION: Lift without PositionAwareLift, which
+		// go-fabric's kit builds at v0.17.0.
 		{"garage", state("cover.g", "closed", map[string]any{"device_class": "garage", "supported_features": 3.0}), "cover/window_covering", contract.EligibilityPartial},
 		{"climate heat", state("climate.a", "heat", map[string]any{"hvac_modes": []any{"off", "heat"}, "min_temp": 7.0, "max_temp": 35.0, "current_temperature": 20.0, "temperature": 21.0, "supported_features": 1.0}), "climate/thermostat", contract.EligibilityMappable},
 		{"climate presets", state("climate.b", "heat_cool", map[string]any{"hvac_modes": []any{"off", "heat_cool", "auto"}, "preset_modes": []any{"eco"}, "fan_modes": []any{"low"}}), "climate/thermostat", contract.EligibilityPartial},
@@ -83,7 +83,7 @@ func TestEntitiesMeetTheirRows(t *testing.T) {
 		{"fan presets", state("fan.b", "on", map[string]any{"percentage": 50.0, "preset_modes": []any{"auto", "sleep"}, "supported_features": 9.0}), "fan/fan", contract.EligibilityPartial},
 		{"button", state("button.a", "unknown", map[string]any{}), "button/plug", contract.EligibilityMappable},
 		{"media player", state("media_player.tv", "off", map[string]any{}), "media_player/unmapped", contract.EligibilityUnmappable},
-		// The rows of go-hamapping v0.3.0 (R1-R5), on the fixtures' shapes.
+		// The rows go-hamapping has since v0.3.0, on the fixtures' shapes.
 		{"frequency", state("sensor.hz", "50.02", map[string]any{"device_class": "frequency", "unit_of_measurement": "Hz", "state_class": "measurement"}), "sensor/frequency", contract.EligibilityMappable},
 		{"flow", state("sensor.flow", "12.5", map[string]any{"device_class": "volume_flow_rate", "unit_of_measurement": "L/min", "state_class": "measurement"}), "sensor/volume_flow_rate", contract.EligibilityMappable},
 		{"button pressed", state("button.r", "2026-10-24T22:00:00.000000+00:00", map[string]any{"device_class": "restart"}), "button/plug", contract.EligibilityMappable},
@@ -101,7 +101,7 @@ func TestEntitiesMeetTheirRows(t *testing.T) {
 		}), "water_heater/thermostat", contract.EligibilityPartial},
 		{"speaker", state("media_player.s", "playing", map[string]any{"volume_level": 0.5, "is_volume_muted": false, "device_class": "speaker", "supported_features": 396.0}), "media_player/speaker", contract.EligibilityMappable},
 		{"tv", state("media_player.t", "on", map[string]any{"volume_level": 0.2, "is_volume_muted": false, "device_class": "tv", "supported_features": 21897.0}), "media_player/video_player", contract.EligibilityPartial},
-		// The rows of go-hamapping v0.4.5 (C2): actions as plug-in units.
+		// The rows go-hamapping has since v0.4.5: actions as plug-in units.
 		{"script", state("script.s", "off", map[string]any{}), "script/plug", contract.EligibilityMappable},
 		{"scene", state("scene.s", "2026-11-07T19:30:00.000000+00:00", map[string]any{}), "scene/plug", contract.EligibilityMappable},
 		{"automation", state("automation.s", "on", map[string]any{}), "automation/plug", contract.EligibilityMappable},
@@ -260,7 +260,7 @@ func TestState(t *testing.T) {
 	if st := adapt.State(state("sensor.a", ha.StateUnavailable, nil)); st.Available {
 		t.Fatalf("unavailable is available: %+v", st)
 	}
-	// unknown is no value, not an outage (HM-P1-consumer-12).
+	// unknown is no value, not an outage.
 	if st := adapt.State(state("sensor.a", ha.StateUnknown, nil)); !st.Available || st.Value != ha.StateUnknown {
 		t.Fatalf("unknown %+v", st)
 	}
@@ -350,7 +350,7 @@ func TestService(t *testing.T) {
 		{cmd("water_heater.a", hamapping.MethodOperationMode, "on"), heaterNoOnOff, ha.ServiceCall{Domain: "water_heater", Service: "set_operation_mode", EntityID: "water_heater.a", Data: map[string]any{"operation_mode": "eco"}}},
 		{cmd("water_heater.a", hamapping.MethodOperationMode, "off"), heaterNoOffMode, ha.ServiceCall{Domain: "water_heater", Service: "turn_off", EntityID: "water_heater.a"}},
 		{cmd("water_heater.a", hamapping.MethodTemperature, "55.5"), nil, ha.ServiceCall{Domain: "water_heater", Service: "set_temperature", EntityID: "water_heater.a", Data: map[string]any{"temperature": 55.5}}},
-		// Clamped to min_temp and max_temp; an absent bound clamps nothing (HM-P2-cmd-51).
+		// Clamped to min_temp and max_temp; an absent bound clamps nothing.
 		{cmd("water_heater.a", hamapping.MethodTemperature, "75"), heaterBounds, ha.ServiceCall{Domain: "water_heater", Service: "set_temperature", EntityID: "water_heater.a", Data: map[string]any{"temperature": 60.0}}},
 		{cmd("water_heater.a", hamapping.MethodTemperature, "20"), heaterBounds, ha.ServiceCall{Domain: "water_heater", Service: "set_temperature", EntityID: "water_heater.a", Data: map[string]any{"temperature": 43.5}}},
 		{cmd("water_heater.a", hamapping.MethodTemperature, "50"), heaterBounds, ha.ServiceCall{Domain: "water_heater", Service: "set_temperature", EntityID: "water_heater.a", Data: map[string]any{"temperature": 50.0}}},
@@ -423,10 +423,10 @@ func TestService(t *testing.T) {
 	}
 }
 
-// TestServiceClampsOutOfRange (HR-P0-data-01): a number beyond the int
-// range clamps to the bound it passed, on every architecture — converted
-// first, 1e300 was the minimum int on amd64 and 3e9 one beyond int32 on
-// 386 and arm/v7 (GOARCH=386 go test ./internal/adapt holds the second).
+// TestServiceClampsOutOfRange: a number beyond the int range clamps to the
+// bound it passed, on every architecture — converted first, 1e300 was the
+// minimum int on amd64 and 3e9 one beyond int32 on 386 and arm/v7
+// (GOARCH=386 go test ./internal/adapt holds the second).
 func TestServiceClampsOutOfRange(t *testing.T) {
 	light := func(data map[string]any) ha.ServiceCall {
 		return ha.ServiceCall{Domain: "light", Service: "turn_on", EntityID: "light.a", Data: data}
@@ -477,9 +477,9 @@ func TestAppliedStateIsNotACommand(t *testing.T) {
 	}
 }
 
-// TestOptionNotTrimmed (HR-P2-data-32): a value go-hamapping takes from
-// the entity's own option list goes back to Home Assistant byte for
-// byte — "Eco " beside "Eco" is another option.
+// TestOptionNotTrimmed: a value go-hamapping takes from the entity's own
+// option list goes back to Home Assistant byte for byte — "Eco " beside
+// "Eco" is another option.
 func TestOptionNotTrimmed(t *testing.T) {
 	for _, c := range []struct {
 		id, method, key string
@@ -503,12 +503,12 @@ func TestOptionNotTrimmed(t *testing.T) {
 	}
 }
 
-// TestHostileText (HR-P2-data-31): Home Assistant's free text reaches the
-// model without control and bidirectional control characters — the
-// device's name, manufacturer, model, versions, serial and area, an own
-// device's name, and the entity's name from the registry, the
-// friendly_name or the web UI; the joiners stay. An option keeps its
-// bytes (it goes back to Home Assistant).
+// TestHostileText: Home Assistant's free text reaches the model without
+// control and bidirectional control characters — the device's name,
+// manufacturer, model, versions, serial and area, an own device's name,
+// and the entity's name from the registry, the friendly_name or the web
+// UI; the joiners stay. An option keeps its bytes (it goes back to Home
+// Assistant).
 func TestHostileText(t *testing.T) {
 	const bad = "A\x00B\nC\x1b[31m\u202eevil\u2066\u200e\u0085"
 	const clean = "AB C[31mevil"
@@ -552,9 +552,9 @@ func TestHostileText(t *testing.T) {
 	}
 }
 
-// TestUnsafeOnlyRegistryName (HR-P2-data-94): a registry name made only
-// of unsafe characters cleans to "" and falls through to the entity's
-// other names, not to its device's (an empty name).
+// TestUnsafeOnlyRegistryName: a registry name made only of unsafe
+// characters cleans to "" and falls through to the entity's other names,
+// not to its device's (an empty name).
 func TestUnsafeOnlyRegistryName(t *testing.T) {
 	st := state("switch.a", "on", map[string]any{"friendly_name": "Kaffee"})
 	dev := adapt.OwnDevice("switch.a", "Küche")
@@ -572,11 +572,11 @@ func TestUnsafeOnlyRegistryName(t *testing.T) {
 	}
 }
 
-// TestEntityNameShapes (decisions L1b-1, L1b-2): Home Assistant 2026.11's
-// registry list carries no has_entity_name and an original_name without
-// the device's name; the older lists carry the key, and without it an
-// original_name the friendly_name holds as well. The device's name is
-// composed by go-hamapping, so the entity's must not carry it again.
+// TestEntityNameShapes: Home Assistant 2026.11's registry list carries no
+// has_entity_name and an original_name without the device's name; the
+// older lists carry the key, and without it an original_name the
+// friendly_name holds as well. The device's name is composed by
+// go-hamapping, so the entity's must not carry it again.
 func TestEntityNameShapes(t *testing.T) {
 	yes, no := true, false
 	st := state("switch.a", "on", map[string]any{"friendly_name": "Küche Kaffee"})

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0. Portions derived from python-webrtc-models, Copyright Robert Resch, Apache-2.0.
 
 package hatest
 
@@ -265,13 +265,12 @@ func (s *Server) cameraCommand(ctx context.Context, c *conn, id int64, typ strin
 }
 
 // cameraProxy is GET /api/camera_proxy/{entity_id} (camera/__init__.py:
-// 338-394 at 2026.12.2): 401 for a wrong Authorization header, 403
-// without one, 503 for a camera that is off, the image otherwise, with
-// the type its bytes name. It differs from core where no test looks
-// (HR-P4-test-68): core looks the entity up before the authentication
-// and answers 401 for an unknown entity of a request without a header
-// (:340-343), where the fake answers 403 — the client always sends the
-// header.
+// 338-394 at 2026.12.2): 401 for a wrong Authorization header, 403 without
+// one, 503 for a camera that is off, the image otherwise, with the type
+// its bytes name. It differs from core where no test looks: core looks the
+// entity up before the authentication and answers 401 for an unknown
+// entity of a request without a header (:340-343), where the fake answers
+// 403 — the client always sends the header.
 func (s *Server) cameraProxy(w http.ResponseWriter, r *http.Request) {
 	entity := r.PathValue("entity_id")
 	if h := r.Header.Get("Authorization"); h != "Bearer "+Token {

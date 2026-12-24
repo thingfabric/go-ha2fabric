@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package bridge_test
 
@@ -37,12 +37,12 @@ func attrOf(s diagreport.Section, key string) string {
 	return ""
 }
 
-// TestDiagnosticSections (concept v14 wave H): with the bridge's sections
-// registered on its node, a command report of a light's endpoint carries
-// go-hamapping's mapping of the light and the daemon's record of the
-// Home Assistant call the controller's Off became; a composition report
-// carries go-hamapping's summary and the daemon's exposure counts. The
-// public variant names no entity id.
+// TestDiagnosticSections: with the bridge's sections registered on its
+// node, a command report of a light's endpoint carries go-hamapping's
+// mapping of the light and the daemon's record of the Home Assistant call
+// the controller's Off became; a composition report carries go-hamapping's
+// summary and the daemon's exposure counts. The public variant names no
+// entity id.
 func TestDiagnosticSections(t *testing.T) {
 	e := newEnv(t, expose.Rule{Assist: true})
 	e.commission()

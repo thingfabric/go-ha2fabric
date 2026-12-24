@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package main
 
@@ -60,9 +60,8 @@ type served struct {
 	// lost.
 	fatal func(error)
 
-	// op serialises erase and close; closed is set by close, unstopped
-	// when a stop of close failed, so a second close retries it
-	// (decision 74).
+	// op serialises erase and close; closed is set by close, unstopped when a
+	// stop of close failed, so a second close retries it.
 	op        sync.Mutex
 	closed    bool
 	unstopped bool
@@ -129,9 +128,9 @@ var (
 )
 
 // rollbackContext is the context of Create's rollback: the request's
-// values, not its end — the node must be stopped also when the client
-// left — bounded by the stop budget, so a bridge worker that does not end
-// does not hold the fleet's lock (HR-P4-conc-65).
+// values, not its end — the node must be stopped also when the client left
+// — bounded by the stop budget, so a bridge worker that does not end does
+// not hold the fleet's lock.
 func rollbackContext(ctx context.Context) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.WithoutCancel(ctx), stopBudget)
 }
@@ -160,7 +159,8 @@ func serve(base context.Context, client *ha.Client, fan *ha.Fanout, ncfg node.Co
 	return s, nil
 }
 
-// runPhase is where a run stands.
+// runPhase is where a run stands; go-fabric-server's
+// internal/daemon/nodes.go (bdec17e) has the same phases after these.
 type runPhase uint8
 
 const (
@@ -197,14 +197,13 @@ func (r *nodeRun) enter(p runPhase) {
 	r.phase = p
 }
 
-// prepare builds a run: node.New and the bridge on the unstarted node,
-// whose Primed starts it (go-fabric's cookbook "Embed in a daemon", §4 and
-// §6 at commit c07b56ac2, PR #756, in no tag yet: a batch before Start
-// only changes the set, and Start re-establishes the controllers' former
-// subscriptions, whose priming reports read the tree present then — a node
-// started before its first batch tells every controller that the bridge
-// has no devices, #99). comeback marks an erase's. It touches none of s's
-// state, so it needs no lock.
+// prepare builds a run: node.New and the bridge on the unstarted node, whose
+// Primed starts it (go-fabric's cookbook "Embed in a daemon", §4 and §6 at
+// v0.46.0, go-fabric PR #756: a batch before Start only changes the set, and
+// Start re-establishes the controllers' former subscriptions, whose priming
+// reports read the tree present then — a node started before its first batch
+// tells every controller that the bridge has no devices, #99). comeback marks
+// an erase's. It touches none of s's state, so it needs no lock.
 func (s *served) prepare(comeback bool) (*nodeRun, error) {
 	n, err := newNode(s.base, s.ncfg)
 	if err != nil {
@@ -226,7 +225,7 @@ func (s *served) prepare(comeback bool) (*nodeRun, error) {
 		Primed: func(ctx context.Context) { s.primed(ctx, r) },
 	})
 	// The node's diagnostic reports carry the mapping's and the bridge's
-	// sections (concept v14 §I.3); they live as long as the node.
+	// sections; they live as long as the node.
 	r.br.RegisterDiagnostics(n)
 	return r, nil
 }
@@ -485,10 +484,10 @@ func (s *served) leave() <-chan struct{} {
 	return s.done
 }
 
-// join waits for a worker leave cancelled until ctx ends: a worker held
-// by a camera's sessions of controllers that went away does not hold the
-// stop or an erase past its budget (HR-P2-conc-60). The overrun is logged;
-// the worker ends on its own.
+// join waits for a worker leave cancelled until ctx ends: a worker held by
+// a camera's sessions of controllers that went away does not hold the stop
+// or an erase past its budget. The overrun is logged; the worker ends on
+// its own.
 func (s *served) join(ctx context.Context, done <-chan struct{}) {
 	select {
 	case <-done:
@@ -509,8 +508,8 @@ func (s *served) View() bridge.View {
 }
 
 // Resync is the web UI's reassemble on the current bridge. Without a run
-// there is nothing to rebuild, and it says so (HR-P2-err-65): the next
-// run's first sync applies the stored selection.
+// there is nothing to rebuild, and it says so: the next run's first sync
+// applies the stored selection.
 func (s *served) Resync(ctx context.Context) error {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -559,29 +558,27 @@ func (s *served) Warnings(ctx context.Context) []fabricui.Warning {
 	return append(out, fabricui.Warning{Code: code, Message: msg, Since: at})
 }
 
-// erase is the web UI's Erase (go-fabric-ui contract 0.7.0): the run's
-// bridge leaves the connection, the node is reset (go-fabric
-// Node.FactoryReset at v0.18.0: its fabrics leave through RemoveFabric —
-// only on a started node, so no Stop before it —, it stops, its store and
-// endpoint records are erased), and a new run starts from the same
-// configuration on the erased store, pending until its first batch: the
-// erase does not wait for it. A pending node is not erased (errPending).
-// A run whose Start failed is stopped already: its store is erased
-// without the fabrics' removal. Without a run — a come-back whose node was
-// not built — it only starts, after resetting a node an earlier reset did
-// not stop (stale). A reset that fails may leave the node running
-// (go-fabric node/factory_reset.go:50-54 at v0.46.0: "the node is not
-// stopped and keeps its store"): it is stopped before the come-back, and
-// kept as stale when that fails too. A come-back whose node is not built
-// leaves s without a run and the switch on the stopped node; the daemon
-// keeps running. It runs detached from the request, bounded by eraseTimeout. A
-// stop of the daemon (s.base ends) does not cut the reset at once — one
-// cut between its fabrics' removal and the store's reset leaves the erase
-// half done — but gives it eraseGrace of the stop budget (decision 29 of
-// the 2026-11-23 review); a reset that fails then keeps its node as stale
-// for close, and no new run starts. s.mu is held only to take the run out
-// and to put the new one in, so a status read does not wait for the reset
-// (op serialises erase and close).
+// erase is the web UI's Erase (go-fabric-ui contract 0.7.0): the run's bridge
+// leaves the connection, the node is reset (go-fabric Node.FactoryReset at
+// v0.18.0: its fabrics leave through RemoveFabric — only on a started node, so
+// no Stop before it —, it stops, its store and endpoint records are erased),
+// and a new run starts from the same configuration on the erased store,
+// pending until its first batch: the erase does not wait for it. A pending
+// node is not erased (errPending). A run whose Start failed is stopped
+// already: its store is erased without the fabrics' removal. Without a run — a
+// come-back whose node was not built — it only starts, after resetting a node
+// an earlier reset did not stop (stale). A reset that fails may leave the node
+// running (go-fabric node/factory_reset.go:50-54 at v0.46.0: "the node is not
+// stopped and keeps its store"): it is stopped before the come-back, and kept
+// as stale when that fails too. A come-back whose node is not built leaves s
+// without a run and the switch on the stopped node; the daemon keeps running.
+// It runs detached from the request, bounded by eraseTimeout. A stop of the
+// daemon (s.base ends) does not cut the reset at once — one cut between its
+// fabrics' removal and the store's reset leaves the erase half done — but
+// gives it eraseGrace of the stop budget; a reset that fails then keeps its
+// node as stale for close, and no new run starts. s.mu is held only to take
+// the run out and to put the new one in, so a status read does not wait for
+// the reset (op serialises erase and close).
 func (s *served) erase(context.Context) error { //nolint:contextcheck // detached from the request on purpose, below
 	s.op.Lock()
 	defer s.op.Unlock()
@@ -607,8 +604,8 @@ func (s *served) erase(context.Context) error { //nolint:contextcheck // detache
 	})()
 	s.mu.Lock()
 	if s.n != nil && s.stale != nil {
-		// A node an earlier erase kept: stopped before this run is reset,
-		// so the run's reset does not drop it unstopped (HR-P4-err-66).
+		// A node an earlier erase kept: stopped before this run is reset, so the
+		// run's reset does not drop it unstopped.
 		old := s.stale
 		s.mu.Unlock()
 		sctx, scancel := context.WithTimeout(ectx, 10*time.Second)
@@ -639,8 +636,7 @@ func (s *served) erase(context.Context) error { //nolint:contextcheck // detache
 	}
 	s.mu.Unlock()
 	if done != nil {
-		// Outside s.mu, so the status pages keep answering while the worker
-		// ends (HR-P2-conc-60).
+		// Outside s.mu, so the status pages keep answering while the worker ends.
 		s.join(ectx, done) //nolint:contextcheck // the daemon's base, above
 	}
 	var rerr error
@@ -708,11 +704,10 @@ func (s *served) erase(context.Context) error { //nolint:contextcheck // detache
 	return errors.Join(rerr, serr)
 }
 
-// logFabrics writes the fabrics the store holds at start — their count,
-// and per fabric the index, the vendor and the label — so an empty or lost
+// logFabrics writes the fabrics the store holds at start — their count, and
+// per fabric the index, the vendor and the label — so an empty or lost
 // store is visible in the log itself and not only through the commissioning
-// window it opens (2026-10-30: a lost store was diagnosed from the pairing
-// hint alone). With no fabric the line says what that means and how a
+// window it opens. With no fabric the line says what that means and how a
 // store comes back. It returns the count, -1 when it cannot be read.
 func logFabrics(ctx context.Context, n *node.Node, logger *slog.Logger) int {
 	infos, err := n.FabricInfos(ctx)
@@ -732,14 +727,6 @@ func logFabrics(ctx context.Context, n *node.Node, logger *slog.Logger) int {
 	return len(infos)
 }
 
-// logMDNSInterfaces writes, at start, what go-fabric's diagnosis finds
-// about the configured mDNS interfaces (MDNS_INTERFACES): a name the host
-// does not have, a named bridge the default filter keeps out, a named
-// interface without an advertised address (Node.DiagnoseMDNS, the
-// interface_* codes, at v0.19.1). Warnings carry no mDNS finding, so the
-// start-up log is where an operator who set the list reads it; the web
-// UI's mDNS page shows the whole diagnosis. Without the list nothing is
-// written.
 // mdnsInterfaces are the interfaces the node's own responder is restricted
 // to: config.Node configures a node.MDNSResponder; any other variant names
 // none.
@@ -748,6 +735,16 @@ func mdnsInterfaces(c node.Config) []string {
 	return r.Interfaces
 }
 
+// logMDNSInterfaces writes, at start, what go-fabric's diagnosis finds
+// about the configured mDNS interfaces (MDNS_INTERFACES): a name the host
+// does not have, a named bridge the default filter keeps out, a named
+// interface without an advertised address (Node.DiagnoseMDNS, the
+// interface_* codes, at v0.19.1). Warnings carry no mDNS finding, so the
+// start-up log is where an operator who set the list reads it; the web
+// UI's mDNS page shows the whole diagnosis. Without the list nothing is
+// written.
+// openccu-loom's logMatterMDNSInterfaces (cmd/openccu-loom/daemon_matter.go,
+// 5f10630f) follows this function, which was written first (6b4b19e).
 func logMDNSInterfaces(n *node.Node, names []string, logger *slog.Logger) {
 	if len(names) == 0 {
 		return
@@ -760,15 +757,14 @@ func logMDNSInterfaces(n *node.Node, names []string, logger *slog.Logger) {
 	}
 }
 
-// logPairing writes the pairing codes to the log (cookbook §7) only
-// while the node has no fabric, when its own window is open and the codes
-// are what a first controller needs; a node with a fabric, or whose
-// fabrics could not be read (fabrics < 0), logs only where the codes are:
-// the administrator's pairing page (decision 16 of the 2026-11-23 review).
-// The log is also the ring behind go-fabric-ui's Operations port, which
-// states that nothing it returns carries a passcode (fabricui/
-// operations.go:26-27 at v0.31.0): the codes reach it only before the
-// first pairing.
+// logPairing writes the pairing codes to the log (cookbook §7) only while
+// the node has no fabric, when its own window is open and the codes are
+// what a first controller needs; a node with a fabric, or whose fabrics
+// could not be read (fabrics < 0), logs only where the codes are: the
+// administrator's pairing page. The log is also the ring behind
+// go-fabric-ui's Operations port, which states that nothing it returns
+// carries a passcode (fabricui/ operations.go:26-27 at v0.31.0): the codes
+// reach it only before the first pairing.
 func logPairing(n *node.Node, fabrics int, logger *slog.Logger) {
 	if fabrics != 0 {
 		logger.Info("ha2fabric.pairing", slog.Int("fabrics", fabrics),
@@ -785,13 +781,13 @@ func logPairing(n *node.Node, fabrics int, logger *slog.Logger) {
 		slog.String("hint", "pair from a Matter controller with the manual code or the QR code in the web UI; the commissioning window is open while no controller has paired"))
 }
 
-// close takes the bridge off the connection, ends its worker and stops
-// the node, and a node an erase kept (stale); an erase running meanwhile
-// ends first — its reset within eraseGrace of the daemon's stop —, and a
-// later one answers errStopping. It waits for the erase until ctx ends.
-// The node is listed not enabled from then on. A second call does
-// nothing, unless a stop failed: then it stops what did not stop again
-// (decision 74: a registry node's Delete retries).
+// close takes the bridge off the connection, ends its worker and stops the
+// node, and a node an erase kept (stale); an erase running meanwhile ends
+// first — its reset within eraseGrace of the daemon's stop —, and a later
+// one answers errStopping. It waits for the erase until ctx ends. The node
+// is listed not enabled from then on. A second call does nothing, unless a
+// stop failed: then it stops what did not stop again, so a second Delete
+// of a registry node retries.
 func (s *served) close(ctx context.Context) error {
 	if !lockBy(ctx, &s.op) {
 		return fmt.Errorf("an erase or a delete still runs: %w", ctx.Err())
@@ -834,9 +830,8 @@ func (s *served) close(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-// lockBy takes mu, or gives up when ctx ends: the stop's one deadline
-// (decision 29 of the 2026-11-23 review) also bounds the wait for an
-// operation that holds it.
+// lockBy takes mu, or gives up when ctx ends: the stop's one deadline also
+// bounds the wait for an operation that holds it.
 func lockBy(ctx context.Context, mu *sync.Mutex) bool {
 	t := time.NewTicker(10 * time.Millisecond)
 	defer t.Stop()
@@ -857,13 +852,12 @@ type member struct {
 	s   *served
 }
 
-// fleet is the daemon's [fabricui.NodeRegistry] (go-fabric-ui contract
-// 0.6.0, concept U6 C.3): the nodes beside the configured one, each a
-// node of its own with its own store, selection and bridge, all on the
-// daemon's one Home Assistant connection. A registry node begins with
-// the daemon and in Create, pending until its first batch; Erase resets it and starts it again on its
-// erased store; Delete stops it, removes its fabrics, its files and its
-// record.
+// fleet is the daemon's [fabricui.NodeRegistry] (go-fabric-ui contract 0.6.0):
+// the nodes beside the configured one, each a node of its own with its own
+// store, selection and bridge, all on the daemon's one Home Assistant
+// connection. A registry node begins with the daemon and in Create, pending
+// until its first batch; Erase resets it and starts it again on its erased
+// store; Delete stops it, removes its fabrics, its files and its record.
 //
 // A registry node's exposure is its selection alone: its rule exposes
 // nothing by itself (no Assist, no lists), so a new node serves nothing
@@ -883,8 +877,8 @@ type fleet struct {
 	mu      sync.RWMutex
 	members []*member
 	closed  bool
-	// orphans are nodes a Create started and could not record nor stop
-	// (decision 77, HR-P4-err-93): Close stops them; op guards them.
+	// orphans are nodes a Create started and could not record nor stop: Close
+	// stops them; op guards them.
 	orphans []*served
 }
 
@@ -1021,8 +1015,8 @@ func (f *fleet) Create(ctx context.Context, spec fabricui.NodeSpec) (fabricui.No
 		cerr := s.close(rctx)
 		cancel()
 		if cerr != nil {
-			// The node runs on: its files stay with it, and the daemon's
-			// stop stops it again (decision 77).
+			// The node runs on: its files stay with it, and the daemon's stop stops it
+			// again.
 			f.orphans = append(f.orphans, s)
 			f.log.Warn("ha2fabric.node_stop", slog.String("node", rec.Key), slog.String("error", cerr.Error()),
 				slog.String("hint", "the node did not stop after its start or its record failed; the daemon's stop stops it, its files stay"))
@@ -1090,11 +1084,11 @@ func (f *fleet) Rename(ctx context.Context, key, label string) error {
 
 // Delete implements [fabricui.NodeRegistry], finally: the node leaves
 // every fabric it holds (node.RemoveFabric: the Leave event, the sessions
-// and subscriptions go, so the controllers lose it), stops, and its
-// store, selection and record are removed. A node whose stop fails, or a
-// file that cannot be removed, leaves the record, listed as not enabled,
-// for a second Delete (decision 74): a node that did not stop keeps its
-// files and its place in the fleet, whose Close stops it again.
+// and subscriptions go, so the controllers lose it), stops, and its store,
+// selection and record are removed. A node whose stop fails, or a file
+// that cannot be removed, leaves the record, listed as not enabled, for a
+// second Delete: a node that did not stop keeps its files and its place in
+// the fleet, whose Close stops it again.
 func (f *fleet) Delete(ctx context.Context, key string) error {
 	f.op.Lock()
 	defer f.op.Unlock()
@@ -1119,7 +1113,7 @@ func (f *fleet) Delete(ctx context.Context, key string) error {
 			return fmt.Errorf("node %s: stop: %w", key, err)
 		}
 		// An exposure apply that took the node before the delete writes no
-		// selection file after its removal (HR-P2-conc-68).
+		// selection file after its removal.
 		s.sel.Close()
 		f.mu.Lock()
 		m.s = nil

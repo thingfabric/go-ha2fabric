@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package bridge
 
@@ -50,10 +50,10 @@ const (
 	resultQueueFull = "queue-full"
 )
 
-// outcome is what became of one command go-hamapping handed the daemon.
-// It holds no text of Home Assistant's or of the command's: an error
-// message can echo the call's data ("Value 42 for … is outside the valid
-// range"), and an adapt error quotes the payload; both stay in the log.
+// outcome is what became of one command go-hamapping handed the daemon. It
+// holds no text of Home Assistant's or of the command's: an error message
+// can echo the call's data (a number's refusal names the value), and an
+// adapt error quotes the payload; both stay in the log.
 type outcome struct {
 	at time.Time
 	// service is the call's domain.service, or the command's method when

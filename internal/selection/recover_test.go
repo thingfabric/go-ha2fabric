@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package selection
 
@@ -19,9 +19,9 @@ func writeFile(t *testing.T, path, body string) {
 	}
 }
 
-// TestOtherVersionReadLeniently (HR-P1-err-06, decision 25): a file of
-// another version whose entities have the known shape is honoured — a
-// hidden entity stays hidden — with a warning, and stays where it is.
+// TestOtherVersionReadLeniently: a file of another version whose entities
+// have the known shape is honoured — a hidden entity stays hidden — with a
+// warning, and stays where it is.
 func TestOtherVersionReadLeniently(t *testing.T) {
 	for name, body := range map[string]string{
 		"later":      `{"version": 2, "entities": {"lock.front_door": {"enabled": false, "colour": "red"}}, "more": [1]}`,
@@ -52,10 +52,9 @@ func TestOtherVersionReadLeniently(t *testing.T) {
 	}
 }
 
-// TestCorruptFallsBackToLastGood (HR-P1-err-06, decision 25): each write
-// keeps the file it replaces as selection.json.bak; a file that does not
-// parse is moved aside and the last-good copy is read, losing at most the
-// last change.
+// TestCorruptFallsBackToLastGood: each write keeps the file it replaces as
+// selection.json.bak; a file that does not parse is moved aside and the
+// last-good copy is read, losing at most the last change.
 func TestCorruptFallsBackToLastGood(t *testing.T) {
 	path := filepath.Join(t.TempDir(), fileName)
 	s, err := Open(path, quietLog)
@@ -87,10 +86,9 @@ func TestCorruptFallsBackToLastGood(t *testing.T) {
 	}
 }
 
-// TestRestoreLastsPastOneStart (HR-P1-err-91, decision 25): the
-// last-good copy read at one start is written back, so the next start
-// reads it as the file; and a missing file beside a last-good copy reads
-// the copy and says so.
+// TestRestoreLastsPastOneStart: the last-good copy read at one start is
+// written back, so the next start reads it as the file; and a missing file
+// beside a last-good copy reads the copy and says so.
 func TestRestoreLastsPastOneStart(t *testing.T) {
 	path := filepath.Join(t.TempDir(), fileName)
 	s, err := Open(path, quietLog)
@@ -134,9 +132,9 @@ func TestRestoreLastsPastOneStart(t *testing.T) {
 	}
 }
 
-// TestNothingUnderstoodWarns (HR-P1-cfg-95): a file that parses but
-// carries nothing this version understands ({} or null) says that the
-// overrides started empty, not that they apply.
+// TestNothingUnderstoodWarns: a file that parses but carries nothing this
+// version understands ({} or null) says that the overrides started empty,
+// not that they apply.
 func TestNothingUnderstoodWarns(t *testing.T) {
 	for _, body := range []string{`{}`, `null`, `{"version": 2}`} {
 		path := filepath.Join(t.TempDir(), fileName)
@@ -152,8 +150,8 @@ func TestNothingUnderstoodWarns(t *testing.T) {
 	}
 }
 
-// TestCorruptBackupIsNotKept (HR-P1-err-06): a write over a file that
-// does not parse keeps the last-good copy rather than the damaged file.
+// TestCorruptBackupIsNotKept: a write over a file that does not parse
+// keeps the last-good copy rather than the damaged file.
 func TestCorruptBackupIsNotKept(t *testing.T) {
 	path := filepath.Join(t.TempDir(), fileName)
 	s, err := Open(path, quietLog)
@@ -176,9 +174,9 @@ func TestCorruptBackupIsNotKept(t *testing.T) {
 	}
 }
 
-// TestNothingToRecoverWarns (HR-P1-err-06): neither the file nor a
-// last-good copy parses — the store starts empty and the warning says
-// that entities turned off are exposed again.
+// TestNothingToRecoverWarns: neither the file nor a last-good copy parses
+// — the store starts empty and the warning says that entities turned off
+// are exposed again.
 func TestNothingToRecoverWarns(t *testing.T) {
 	path := filepath.Join(t.TempDir(), fileName)
 	writeFile(t, path, `{not json`)
@@ -193,9 +191,9 @@ func TestNothingToRecoverWarns(t *testing.T) {
 	}
 }
 
-// TestEntityKeys (HR-P1-data-20): Open drops a key that is not an entity
-// id, and Set refuses one; a name longer than MaxName is cut at Open and
-// refused by Set.
+// TestEntityKeys: Open drops a key that is not an entity id, and Set
+// refuses one; a name longer than MaxName is cut at Open and refused by
+// Set.
 func TestEntityKeys(t *testing.T) {
 	path := filepath.Join(t.TempDir(), fileName)
 	long := strings.Repeat("é", MaxName)

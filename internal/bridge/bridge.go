@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 // Package bridge is the reconciler: it brings one go-fabric node to what
 // internal/plan decides from Home Assistant. Its worker reads a snapshot
@@ -82,15 +82,15 @@ type Options struct {
 	// event only (go-fabric-ui ui/src/lib/store.svelte.ts:483-493 at
 	// v0.31.0). ctx is the sync's that made the change.
 	OnChange func(ctx context.Context, exposure []string, endpoints bool)
-	// Retry is the first wait before a sync that failed while Home
-	// Assistant stays connected is tried again; it doubles with each
-	// failure up to maxRetry and starts again after a sync that succeeded
-	// (HR-P2-err-61). 0 is five seconds.
+	// Retry is the first wait before a sync that failed while Home Assistant
+	// stays connected is tried again; it doubles with each failure up to
+	// maxRetry and starts again after a sync that succeeded. 0 is five
+	// seconds.
 	Retry time.Duration
 	// Snapshots is the connection's shared snapshot reader
 	// (ha.Fanout.Snapshots), so the nodes on one connection read Home
-	// Assistant once per event, not once each (HR-P2-bound-62); nil reads
-	// through the upstream alone.
+	// Assistant once per event, not once each; nil reads through the upstream
+	// alone.
 	Snapshots *ha.Snapshots
 	// CameraUpstream is Home Assistant's side of the camera relay
 	// (camera.HA of the client). Without it a camera has no host ports
@@ -137,11 +137,11 @@ type group struct {
 	keys     []device.SourceKey
 	// cameras are the entities whose camera host the build attached.
 	cameras map[string]bool
-	// stale are the entities whose endpoint's Replace go-fabric refused
-	// (decision 73, HR-P4-err-40): the node still serves the device of an
-	// earlier group under the key, so that group's plan stays live for
-	// them — states, reachability, commands and the read model's endpoint
-	// — until a later batch applies the Replace. Each maps to that group.
+	// stale are the entities whose endpoint's Replace go-fabric refused: the
+	// node still serves the device of an earlier group under the key, so that
+	// group's plan stays live for them — states, reachability, commands and
+	// the read model's endpoint — until a later batch applies the Replace.
+	// Each maps to that group.
 	stale map[string]*group
 	// served are the devices the node serves under the refused keys, for
 	// unreachable.
@@ -177,11 +177,10 @@ type Bridge struct {
 	cmds chan queuedCommand
 
 	connected atomic.Bool
-	// outage is set by Disconnected and cleared by the next sync that
-	// reads Home Assistant: a reconnect within the client's backoff, before
-	// the worker ran the Disconnected's sync, finds the connection back and
-	// never runs unreachable, so that sync forgets the outage itself
-	// (HM-P2-consumer-104).
+	// outage is set by Disconnected and cleared by the next sync that reads
+	// Home Assistant: a reconnect within the client's backoff, before the
+	// worker ran the Disconnected's sync, finds the connection back and never
+	// runs unreachable, so that sync forgets the outage itself.
 	outage atomic.Bool
 	// owed is a sync the worker owes: work that did not fit the queue
 	// (an event, a Connected, a Disconnected, the debounce's sync). The
@@ -193,21 +192,20 @@ type Bridge struct {
 	// drops are the logs of the work and the command queue's dropped
 	// items ([dropLog]).
 	drops struct{ work, cmds *dropLog }
-	// wake tells a waiting worker that a sync is owed: the failed send and
-	// the mark are two steps, so the worker can drain the queue between
-	// them and would otherwise wait with the sync owed (HR-P1-conc-96).
+	// wake tells a waiting worker that a sync is owed: the failed send and the
+	// mark are two steps, so the worker can drain the queue between them and
+	// would otherwise wait with the sync owed.
 	wake chan struct{}
 
 	// worker-owned
 	groups map[string]*group
 	owner  map[string]*group
 	known  map[string]bool
-	// oversized holds the entities whose state_changed over
-	// ha.MaxStateBytes was logged at Warn (HR-P2-bound-38).
+	// oversized holds the entities whose state_changed over ha.MaxStateBytes
+	// was logged at Warn.
 	oversized map[string]bool
-	// hollow holds the exposed entities the last sync left unmappable
-	// for a state over ha.MaxStateBytes: a state under the cap re-syncs
-	// (HR-P2-bound-90, decision 52).
+	// hollow holds the exposed entities the last sync left unmappable for a
+	// state over ha.MaxStateBytes: a state under the cap re-syncs.
 	hollow map[string]bool
 	unit   string
 	warned string
@@ -265,9 +263,9 @@ type Bridge struct {
 	// sync forgets it instead of removing it ([Bridge.noteRemoved]).
 	// Recorded under mu at the event, never through the droppable queue.
 	forget map[string]device.SourceKey
-	// removals counts the removals noted; removedAt is each forget's
-	// count. A sync whose read began before a removal may still plan the
-	// entity, so that forget is kept for the next sync (HR-P1-conc-93).
+	// removals counts the removals noted; removedAt is each forget's count. A
+	// sync whose read began before a removal may still plan the entity, so
+	// that forget is kept for the next sync.
 	removals  uint64
 	removedAt map[string]uint64
 	// serving are the entity ids the last sync serves on an endpoint: a
@@ -394,19 +392,18 @@ func (b *Bridge) Disconnected(error) {
 	b.enqueue(func(ctx context.Context) { _ = b.sync(ctx, time.Now()) })
 }
 
-// unreachable marks every served endpoint unreachable, and logs the
-// outage once. Each served entity — a primary or a rider, on its group's
-// plan or on the plan a refused Replace keeps live (group.live) — gets
-// Home Assistant's unavailable state through its plan's Apply, as a
-// state_changed to unavailable does: Apply sets the device's
-// reachability and forgets the entity's event baselines, so the first
-// state after the outage does not replay a press (go-hamapping
-// plan.go:718-725, events.go:85-90 at v0.18.0; HM-P2-consumer-104). A
-// rider on its primary's device sets no reachability; its clusters take
-// the unavailable state, so a riding measurement (a battery, a
-// temperature) reads null until the reconnect's sync, as after a
-// state_changed to unavailable. A served device no plan made
-// unreachable that way keeps SetReachable.
+// unreachable marks every served endpoint unreachable, and logs the outage
+// once. Each served entity — a primary or a rider, on its group's plan or
+// on the plan a refused Replace keeps live (group.live) — gets Home
+// Assistant's unavailable state through its plan's Apply, as a
+// state_changed to unavailable does: Apply sets the device's reachability
+// and forgets the entity's event baselines, so the first state after the
+// outage does not replay a press (go-hamapping plan.go:718-725,
+// events.go:85-90 at v0.18.0). A rider on its primary's device sets no
+// reachability; its clusters take the unavailable state, so a riding
+// measurement (a battery, a temperature) reads null until the reconnect's
+// sync, as after a state_changed to unavailable. A served device no plan
+// made unreachable that way keeps SetReachable.
 func (b *Bridge) unreachable(ctx context.Context) {
 	reached := map[*device.Device]bool{}
 	for _, g := range b.groups {
@@ -547,13 +544,13 @@ const maxRetry = 5 * time.Minute
 var errNotConnected = errors.New("bridge: Home Assistant is not connected")
 
 // maxWait is how many debounces a stream of re-sync requests can put a
-// sync off, counted from the first request (HR-P2-data-30).
+// sync off, counted from the first request.
 const maxWait = 5
 
 // resyncSoon schedules one sync after the debounce; requests within it
 // coalesce, but a stream of them cannot put the sync off without end: it
 // runs at the latest maxWait debounces after the first request the timer
-// serves (HR-P2-data-30). A full queue when it fires leaves the sync owed.
+// serves. A full queue when it fires leaves the sync owed.
 func (b *Bridge) resyncSoon() {
 	now := time.Now()
 	b.mu.Lock()
@@ -660,9 +657,8 @@ func (b *Bridge) logCameraOff(verdicts []plan.Verdict) {
 // While Home Assistant is not connected it marks every endpoint
 // unreachable instead and returns errNotConnected. A read or a batch that
 // fails while Home Assistant stays connected is tried again after a
-// back-off (HR-P2-err-61); the error is the sync's. Its snapshot is a
-// read that began at or after since, the time of what the sync is for
-// ([ha.Snapshots]).
+// back-off; the error is the sync's. Its snapshot is a read that began at
+// or after since, the time of what the sync is for ([ha.Snapshots]).
 func (b *Bridge) sync(ctx context.Context, since time.Time) error {
 	if !b.up.Connected() {
 		b.unreachable(ctx)
@@ -703,8 +699,7 @@ func (b *Bridge) syncConnected(ctx context.Context, since time.Time) error {
 	}
 	if err != nil {
 		if ctx.Err() != nil {
-			// A stop, an erase or a delete ended the worker: no failure
-			// (HR-P2-err-67).
+			// A stop, an erase or a delete ended the worker: no failure.
 			b.log.Debug("bridge.sync_cancelled", slog.String("error", err.Error()))
 			return err
 		}
@@ -850,7 +845,7 @@ func (b *Bridge) syncConnected(ctx context.Context, since time.Time) error {
 		}
 	}
 	// The states of the entities the bridge serves, pointing into the
-	// snapshot: every other state is the snapshot's alone (HR-P2-bound-38).
+	// snapshot: every other state is the snapshot's alone.
 	b.mu.Lock()
 	b.states = map[string]*ha.State{}
 	for i := range snap.States {
@@ -888,8 +883,8 @@ func (b *Bridge) syncConnected(ctx context.Context, since time.Time) error {
 		}
 	}
 	slices.Sort(moved)
-	// Served is what the plan built: an entity go-fabric refused stays in
-	// its group without an endpoint (HR-P2-data-35, HR-P2-data-91).
+	// Served is what the plan built: an entity go-fabric refused stays in its
+	// group without an endpoint.
 	serving := map[string]bool{}
 	for _, g := range next {
 		if len(g.devices) == 0 || g.plan == nil {
@@ -994,22 +989,21 @@ func (b *Bridge) endpointsDone(changed bool, err error) bool {
 	return true
 }
 
-// settle takes back what the batch did not apply (HR-P1-err-31), so the
-// next sync tries it again. What applied is the node's set after the
-// batch, not the calls' answers: go-fabric (since v0.26.0) holds a call whose key
-// another endpoint serves, answers it nil and may refuse it at the
-// commit (node.Partition.Batch). An Add or a Replace applied when the set
-// serves its very endpoint under its key; a refused Add's key is not
-// served, so it leaves its group's keys and endpoints; a group with a
-// refused Add or Replace keeps no signature, so the next sync rebuilds it
-// and plan.Diff adds or replaces its keys again; until then a refused
-// Replace's entities stay on the plan whose device the node still serves
-// (keepStale, decision 73). A Forget applied unless its call failed — at
-// the call, or after fn as an entry of the batch's *node.BatchError
-// (batchCallErrors), a skipped erasure among them — or an endpoint still
-// serves its key, itself or as a part (the node's refusal); a Forget not
-// applied is recorded again for the next sync. A failed Remove needs nothing: the node refuses it for a
-// key it does not serve.
+// settle takes back what the batch did not apply, so the next sync tries it
+// again. What applied is the node's set after the batch, not the calls' answers:
+// go-fabric (since v0.26.0) holds a call whose key another endpoint serves,
+// answers it nil and may refuse it at the commit (node.Partition.Batch). An Add
+// or a Replace applied when the set serves its very endpoint under its key; a
+// refused Add's key is not served, so it leaves its group's keys and endpoints;
+// a group with a refused Add or Replace keeps no signature, so the next sync
+// rebuilds it and plan.Diff adds or replaces its keys again; until then a
+// refused Replace's entities stay on the plan whose device the node still serves
+// (keepStale). A Forget applied unless its call failed — at the call, or after
+// fn as an entry of the batch's *node.BatchError (batchCallErrors), a skipped
+// erasure among them — or an endpoint still serves its key, itself or as a part
+// (the node's refusal); a Forget not applied is recorded again for the next
+// sync. A failed Remove needs nothing: the node refuses it for a key it does not
+// serve.
 //
 // The set is the default partition's: go-fabric judges a key against
 // every partition, but this daemon creates no other (each node of the
@@ -1086,11 +1080,11 @@ func (b *Bridge) settle(ops []plan.Op[*device.Device], errs []error, next map[st
 }
 
 // keepStale keeps the plan live that serves the endpoint the node still
-// serves under key, whose Replace by g's device it refused (decision
-// 73): the earlier group of g's device, or the group it kept stale
-// after an earlier refusal. Its entities on that endpoint — the
-// endpoint's own and its riders — go to that plan, and a camera's host
-// back to the served device's provider.
+// serves under key, whose Replace by g's device it refused: the earlier
+// group of g's device, or the group it kept stale after an earlier
+// refusal. Its entities on that endpoint — the endpoint's own and its
+// riders — go to that plan, and a camera's host back to the served
+// device's provider.
 func (b *Bridge) keepStale(g *group, key string, ep node.Endpoint) {
 	d, ok := ep.(*device.Device)
 	old := b.groups[g.Key]
@@ -1125,26 +1119,24 @@ func (b *Bridge) keepStale(g *group, key string, ep node.Endpoint) {
 	}
 }
 
-// closePlan is (*hamapping.Plan).Close; a test counts the closes
-// (HR-P4-test-91).
+// closePlan is (*hamapping.Plan).Close; a test counts the closes.
 var closePlan = (*hamapping.Plan).Close
 
 // buildPlan is (*hamapping.Plan).Build; a test stands between the build
 // and the bridge.
 var buildPlan = (*hamapping.Plan).Build
 
-// closePlans closes the plans of the groups in b.groups, and of the
-// groups they keep stale, that no group of next uses any more, as its
-// own or kept stale (HM-P2-consumer-105). It runs after settle, which
-// reads the node's set: in the set every endpoint of such a plan is
-// removed or replaced, since one whose Replace go-fabric refused is kept
-// stale by a group of next until a later batch applies it, and a Remove
-// fails only for a key the node does not serve. The set is not always
-// what the node serves: after a failed reassembly the node still serves
-// the topology before until the next batch reassembles (endpointsDone),
-// and a closed plan's device served meanwhile refuses a handled command
-// and answers a change line's success without handing it on
-// (go-hamapping plan.go:828-834 at v0.18.0).
+// closePlans closes the plans of the groups in b.groups, and of the groups
+// they keep stale, that no group of next uses any more, as its own or kept
+// stale. It runs after settle, which reads the node's set: in the set
+// every endpoint of such a plan is removed or replaced, since one whose
+// Replace go-fabric refused is kept stale by a group of next until a later
+// batch applies it, and a Remove fails only for a key the node does not
+// serve. The set is not always what the node serves: after a failed
+// reassembly the node still serves the topology before until the next
+// batch reassembles (endpointsDone), and a closed plan's device served
+// meanwhile refuses a handled command and answers a change line's success
+// without handing it on (go-hamapping plan.go:828-834 at v0.18.0).
 func (b *Bridge) closePlans(next map[string]*group) {
 	used := map[*hamapping.Plan]bool{}
 	for _, g := range next {
@@ -1265,7 +1257,7 @@ func (b *Bridge) warn(found []string) ([]string, []Warning) {
 // Resync reads Home Assistant again and brings the endpoints to it, and
 // returns when that sync has run: the web UI's reassemble. Its error is
 // the sync's, errNotConnected when Home Assistant went away before the
-// sync ran (HR-P2-err-65).
+// sync ran.
 func (b *Bridge) Resync(ctx context.Context) error {
 	if !b.up.Connected() {
 		return errNotConnected
@@ -1300,21 +1292,20 @@ func (b *Bridge) Resync(ctx context.Context) error {
 const buildRefused = "go-fabric refused the device: "
 
 // build maps and builds one device's plan. An endpoint go-fabric refuses
-// (go-hamapping's *BuildError) costs only the entity whose declarations
-// it refused (BuildError.Owner, the primary or one of its riders): it is
+// (go-hamapping's *BuildError) costs only the entity whose declarations it
+// refused (BuildError.Owner, the primary or one of its riders): it is
 // unmappable with the refusal as its reason, and the device is mapped and
-// built again without it, at most once per entity (HR-P2-data-35,
-// decision 40). Any other build failure leaves the
-// device without endpoints and says why in its verdicts.
+// built again without it, at most once per entity. Any other build failure
+// leaves the device without endpoints and says why in its verdicts.
 func (b *Bridge) build(ctx context.Context, p *plan.Group) (*group, []hamapping.Verdict) {
 	entities := p.Entities
 	var refused []hamapping.Verdict
 	for {
 		hp, mv := hamapping.Map(p.Device, entities, plan.MapOptions(p.Regs, p.Names, b.ports))
-		// The command functions before Build, so no built device ever
-		// takes a controller's command without them: a handled command is
-		// refused and a change line's reaches no one while none is set
-		// (go-hamapping plan.go:769-786 at v0.18.0, HM-P0-pre-69).
+		// The command functions before Build, so no built device ever takes a
+		// controller's command without them: a handled command is refused and a
+		// change line's reaches no one while none is set (go-hamapping
+		// plan.go:769-786 at v0.18.0).
 		hp.OnChange(b.onCommand)
 		hp.OnDiscard(b.onDiscard)
 		g := &group{Group: p, plan: hp}
@@ -1350,10 +1341,9 @@ func (b *Bridge) build(ctx context.Context, p *plan.Group) (*group, []hamapping.
 			}
 		}
 		b.log.Warn("bridge.build_failed", slog.String("device", p.Device.Name.Default), slog.String("error", err.Error()))
-		// A plan builds once and a failed one serves nothing
-		// (go-hamapping plan.go:567-571 at v0.18.0): closed here, with
-		// its command functions, and not kept on the group
-		// (HM-P2-consumer-105).
+		// A plan builds once and a failed one serves nothing (go-hamapping
+		// plan.go:567-571 at v0.18.0): closed here, with its command functions,
+		// and not kept on the group.
 		closePlan(hp)
 		g.plan = nil
 		for i := range mv {
@@ -1405,10 +1395,9 @@ func (b *Bridge) logOversized(ctx context.Context, st *ha.State) {
 
 // stateChanged applies one state_changed: the value onto the device, or a
 // re-sync when the entity's description moved (a capability attribute
-// appeared), the entity is new, or its state crossed ha.MaxStateBytes
-// (an oversized entity is unmappable, HR-P2-bound-90). Only a served
-// entity's state is kept (HR-P2-bound-38): the next sync reads every
-// other one again.
+// appeared), the entity is new, or its state crossed ha.MaxStateBytes (an
+// oversized entity is unmappable). Only a served entity's state is kept:
+// the next sync reads every other one again.
 func (b *Bridge) stateChanged(ctx context.Context, sc ha.StateChanged) {
 	if sc.NewState != nil && sc.NewState.Oversized > 0 {
 		b.logOversized(ctx, sc.NewState)

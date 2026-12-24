@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package main
 
@@ -34,11 +34,10 @@ func restoreSeams(t *testing.T) {
 	})
 }
 
-// TestEraseResetFailedKeepsNode (HR-P1-err-61, HR-P1-test-70): a reset
-// that returns without stopping the node — go-fabric's FactoryReset can
-// (node/factory_reset.go:50-54 at v0.46.0) — does not orphan it: the
-// daemon stops it before the come-back, so the node comes back on its
-// port. The erase answers the reset's error.
+// TestEraseResetFailedKeepsNode: a reset that returns without stopping the
+// node — go-fabric's FactoryReset can (node/factory_reset.go:50-54 at
+// v0.46.0) — does not orphan it: the daemon stops it before the come-back,
+// so the node comes back on its port. The erase answers the reset's error.
 func TestEraseResetFailedKeepsNode(t *testing.T) {
 	restoreSeams(t)
 	env, web := eraseEnv(t)
@@ -55,10 +54,10 @@ func TestEraseResetFailedKeepsNode(t *testing.T) {
 	d.stop()
 }
 
-// TestEraseResetAndStopFailedKeepsNode (HR-P1-err-61, HR-P1-test-70): a
-// node that neither the reset nor the stop stopped is kept, not dropped:
-// the next erase resets that node again (go-fabric: "a later
-// FactoryReset finishes the reset") and the node comes back.
+// TestEraseResetAndStopFailedKeepsNode: a node that neither the reset nor
+// the stop stopped is kept, not dropped: the next erase resets that node
+// again (go-fabric: "a later FactoryReset finishes the reset") and the
+// node comes back.
 func TestEraseResetAndStopFailedKeepsNode(t *testing.T) {
 	restoreSeams(t)
 	env, web := eraseEnv(t)
@@ -82,15 +81,14 @@ func TestEraseResetAndStopFailedKeepsNode(t *testing.T) {
 	d.stop()
 }
 
-// TestStatusDuringErase (HR-P1-conc-63): an erase does not hold the
-// node's lock across the reset and the come-back, so a status read
-// answers while it runs.
+// TestStatusDuringErase: an erase does not hold the node's lock across the
+// reset and the come-back, so a status read answers while it runs.
 func TestStatusDuringErase(t *testing.T) {
 	restoreSeams(t)
 	env, web := eraseEnv(t)
 	d := startDaemon(t, env, web)
-	// The seam signals its entry, so the read below runs while the
-	// come-back is inside it (HR-P3-test-11), not after a guessed sleep.
+	// The seam signals its entry, so the read below runs while the come-back
+	// is inside it, not after a guessed sleep.
 	entered := make(chan struct{})
 	var once sync.Once
 	newNode = func(ctx context.Context, c node.Config) (*node.Node, error) {
@@ -122,9 +120,9 @@ func TestStatusDuringErase(t *testing.T) {
 	d.stop()
 }
 
-// TestStopWithinBudget (HR-P1-err-64, decision 29): a stop while an erase
-// is inside its reset ends within the stop budget — the erase ends with
-// the daemon, and the nodes stop under one deadline.
+// TestStopWithinBudget: a stop while an erase is inside its reset ends
+// within the stop budget — the erase ends with the daemon, and the nodes
+// stop under one deadline.
 func TestStopWithinBudget(t *testing.T) {
 	restoreSeams(t)
 	stopBudget = 3 * time.Second
@@ -146,7 +144,7 @@ func TestStopWithinBudget(t *testing.T) {
 		return errors.New("released")
 	}
 	go func() { _, _, _ = d.do(http.MethodPost, "/api/v1/node/maintenance/erase", eraseBody) }()
-	// The stop comes while the erase is inside its reset (HR-P3-test-11).
+	// The stop comes while the erase is inside its reset.
 	select {
 	case <-entered:
 	case <-time.After(30 * time.Second):
@@ -168,11 +166,11 @@ func TestStopWithinBudget(t *testing.T) {
 	}
 }
 
-// TestStopLetsEraseFinish (HR-P1-err-94, decision 29): a stop that
-// arrives while an erase resets the node does not cancel the reset at
-// once — one cut between "fabrics removed" and "store reset" would leave
-// the erase half done — but lets it finish inside the stop budget; the
-// daemon then exits 0 without bringing the node back.
+// TestStopLetsEraseFinish: a stop that arrives while an erase resets the
+// node does not cancel the reset at once — one cut between "fabrics
+// removed" and "store reset" would leave the erase half done — but lets it
+// finish inside the stop budget; the daemon then exits 0 without bringing
+// the node back.
 func TestStopLetsEraseFinish(t *testing.T) {
 	restoreSeams(t)
 	env, web := eraseEnv(t)
@@ -209,8 +207,8 @@ func TestStopLetsEraseFinish(t *testing.T) {
 	}
 }
 
-// TestSignalDuringStart (HR-P1-err-72): a stop that arrives before the
-// daemon has started is an ordinary stop: exit 0.
+// TestSignalDuringStart: a stop that arrives before the daemon has started
+// is an ordinary stop: exit 0.
 func TestSignalDuringStart(t *testing.T) {
 	srv := hatest.New(t)
 	env := config.MapEnv(map[string]string{
@@ -225,9 +223,9 @@ func TestSignalDuringStart(t *testing.T) {
 	}
 }
 
-// TestEraseAfterStopRefused (HR-P1-err-101): an erase that takes the
-// node's lock after the daemon's stop began but before close is refused,
-// so no reset starts outside the stop budget.
+// TestEraseAfterStopRefused: an erase that takes the node's lock after the
+// daemon's stop began but before close is refused, so no reset starts
+// outside the stop budget.
 func TestEraseAfterStopRefused(t *testing.T) {
 	base, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -251,9 +249,9 @@ func TestEraseAfterStopRefused(t *testing.T) {
 	}
 }
 
-// TestCloseBoundedByBridge (HR-P2-conc-60): a bridge worker that does not
-// end — a camera's sessions held by controllers that went away — does not
-// hold the node's close past the stop's context.
+// TestCloseBoundedByBridge: a bridge worker that does not end — a camera's
+// sessions held by controllers that went away — does not hold the node's
+// close past the stop's context.
 func TestCloseBoundedByBridge(t *testing.T) {
 	restoreSeams(t)
 	stopNode = func(*node.Node, context.Context) error { return nil }
@@ -269,10 +267,10 @@ func TestCloseBoundedByBridge(t *testing.T) {
 	}
 }
 
-// TestDeleteWhoseStopFailsIsRefused (decision 74, HR-P4-err-64): a
-// registry node whose stop fails is not deleted: the delete answers 500,
-// the node stays listed (not enabled) with its record and store, and a
-// second delete retries the stop, then removes it and frees its port.
+// TestDeleteWhoseStopFailsIsRefused: a registry node whose stop fails is
+// not deleted: the delete answers 500, the node stays listed (not enabled)
+// with its record and store, and a second delete retries the stop, then
+// removes it and frees its port.
 func TestDeleteWhoseStopFailsIsRefused(t *testing.T) {
 	restoreSeams(t)
 	env, web := eraseEnv(t)
@@ -307,9 +305,9 @@ func TestDeleteWhoseStopFailsIsRefused(t *testing.T) {
 	d.stop()
 }
 
-// TestCloseRetriesAFailedStop (decision 74): close whose stops failed —
-// the node's and a stale one's — is not done: a second close stops both
-// again, a third does nothing.
+// TestCloseRetriesAFailedStop: close whose stops failed — the node's and a
+// stale one's — is not done: a second close stops both again, a third does
+// nothing.
 func TestCloseRetriesAFailedStop(t *testing.T) {
 	restoreSeams(t)
 	calls := 0
@@ -334,9 +332,9 @@ func TestCloseRetriesAFailedStop(t *testing.T) {
 	}
 }
 
-// TestEraseStopsAnEarlierStaleNode (HR-P4-err-66): an erase of a run
-// does not drop a node an earlier erase kept (stale) without stopping
-// it: it stops that node first, or leaves the run and refuses.
+// TestEraseStopsAnEarlierStaleNode: an erase of a run does not drop a node
+// an earlier erase kept (stale) without stopping it: it stops that node
+// first, or leaves the run and refuses.
 func TestEraseStopsAnEarlierStaleNode(t *testing.T) {
 	restoreSeams(t)
 	stale := &node.Node{}
@@ -359,11 +357,10 @@ func TestEraseStopsAnEarlierStaleNode(t *testing.T) {
 	}
 }
 
-// TestCreateRollbackStopFails (HR-P4-conc-65, decision 77, HR-P4-err-93):
-// a Create whose record cannot be written stops the started node within
-// the stop budget, not with the request's context without a deadline;
-// when that stop fails, Create answers the error, the node's files stay
-// and the daemon's stop stops the node.
+// TestCreateRollbackStopFails: a Create whose record cannot be written
+// stops the started node within the stop budget, not with the request's
+// context without a deadline; when that stop fails, Create answers the
+// error, the node's files stay and the daemon's stop stops the node.
 func TestCreateRollbackStopFails(t *testing.T) {
 	restoreSeams(t)
 	env, web := eraseEnv(t)

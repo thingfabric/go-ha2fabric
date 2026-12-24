@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package ha_test
 
@@ -203,8 +203,8 @@ func TestHTTPBase(t *testing.T) {
 			t.Errorf("HTTPBase(%q) = %q, %v; want %q", in, got, err, want)
 		}
 	}
-	// HR-P0-err-03: an unbracketed IPv6 literal and a URL without a host
-	// gave a base that url.Parse refuses or that names no host.
+	// An unbracketed IPv6 literal and a URL without a host gave a base that
+	// url.Parse refuses or that names no host.
 	for _, in := range []string{"http://ha/api/websocket", "ws://ha/api", "::", "ws://::/websocket", "ws:///websocket", "ws://:8123/websocket"} {
 		if _, err := ha.HTTPBase(in); err == nil {
 			t.Errorf("HTTPBase(%q) accepted", in)
@@ -278,8 +278,8 @@ func TestClientImage(t *testing.T) {
 	}
 }
 
-// TestFakeRefusesAsCore (HR-P3-test-10): the fake refuses the camera
-// commands core 2026.12.2 refuses — an unknown camera and one that is off
+// TestFakeRefusesAsCore: the fake refuses the camera commands core
+// 2026.12.2 refuses — an unknown camera and one that is off
 // (camera/helper.py:14-34), a camera without WebRTC
 // (camera/webrtc.py:213-248), a candidate that is not an
 // RTCIceCandidateInit (:325-339) — and fires device_registry_updated

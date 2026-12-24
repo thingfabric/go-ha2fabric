@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package config
 
@@ -70,7 +70,7 @@ func FuzzLoad(f *testing.F) {
 				t.Fatalf("accepted WEB_ALLOWED_HOSTS %q", h)
 			}
 		}
-		// go-fabric-ui's own check, so the two cannot drift (HR-P4-cfg-05).
+		// go-fabric-ui's own check, so the two cannot drift.
 		if _, err := fabricui.NewHandler(fabricui.Options{AllowedHosts: c.WebAllowedHosts}); err != nil {
 			t.Fatalf("accepted WEB_ALLOWED_HOSTS %q, which go-fabric-ui refuses: %v", c.WebAllowedHosts, err)
 		}

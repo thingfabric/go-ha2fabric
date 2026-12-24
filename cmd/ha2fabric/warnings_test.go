@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package main
 
@@ -17,9 +17,9 @@ import (
 	"thingfabric.dev/go-ha2fabric/internal/nodes"
 )
 
-// TestStartWarnings: a configuration the daemon accepts but warns about
-// is a start-up log line and a status-page warning — the token over ws://
-// to another host (HR-P0-ha-23).
+// TestStartWarnings: a configuration the daemon accepts but warns about is
+// a start-up log line and a status-page warning — the token over ws:// to
+// another host.
 func TestStartWarnings(t *testing.T) {
 	// Nothing answers: the node stays pending; the web UI answers.
 	web := freePort(t, "tcp")
@@ -41,7 +41,7 @@ func TestStartWarnings(t *testing.T) {
 // TestPasscode: without PASSCODE the configured node's passcode is drawn
 // on the first start and kept beside the store, the same at the next
 // start; the public test value set explicitly is honoured with a log line
-// and a status warning (HR-P0-cfg-21).
+// and a status warning.
 func TestPasscode(t *testing.T) {
 	srv := hatest.New(t)
 	dir := t.TempDir()
@@ -86,8 +86,8 @@ func TestPasscode(t *testing.T) {
 }
 
 // TestLogPairing: a node with a fabric, or whose fabrics could not be
-// read, logs no pairing code, only where to find it (HR-P0-leak-24); the
-// node without a fabric logs its codes (TestRun).
+// read, logs no pairing code, only where to find it; the node without a
+// fabric logs its codes (TestRun).
 func TestLogPairing(t *testing.T) {
 	for _, fabrics := range []int{1, 3, -1} {
 		var logs safeBuffer
@@ -98,9 +98,9 @@ func TestLogPairing(t *testing.T) {
 	}
 }
 
-// TestPasscodeNotKept: a passcode.json that cannot be read or written
-// does not stop the daemon; it runs on a random passcode for this start
-// and says so (HR-P0-cfg-54).
+// TestPasscodeNotKept: a passcode.json that cannot be read or written does
+// not stop the daemon; it runs on a random passcode for this start and
+// says so.
 func TestPasscodeNotKept(t *testing.T) {
 	srv := hatest.New(t)
 	dir := t.TempDir()
@@ -124,9 +124,8 @@ func TestPasscodeNotKept(t *testing.T) {
 	d.stop()
 }
 
-// TestTokenRefusedWarning (HR-P1-ha-08, decision 28): a token Home
-// Assistant refuses is a status-page warning while the daemon keeps
-// serving and retries slowly.
+// TestTokenRefusedWarning: a token Home Assistant refuses is a status-page
+// warning while the daemon keeps serving and retries slowly.
 func TestTokenRefusedWarning(t *testing.T) {
 	// No sync without a token: the node stays pending.
 	srv := hatest.New(t)

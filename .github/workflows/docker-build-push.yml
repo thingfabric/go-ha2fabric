@@ -1,15 +1,14 @@
 name: "Docker: Build and Push"
 #
-# Build a multi-arch container image with Buildx and push it to the
-# GitHub Container Registry (ghcr.io). Triggered on tag pushes only (cutting
-# a release): a published image is never rebuilt, a base image update ships
-# as a patch release (decision 65). The image is tagged with the bare semver
-# (leading 'v' stripped) and :latest when that tag is the newest release.
+# Build a multi-arch container image with Buildx and push it to the GitHub
+# Container Registry (ghcr.io). Triggered on tag pushes only (cutting a
+# release): a published image is never rebuilt, a base image update ships as
+# a patch release. The image is tagged with the bare semver (leading 'v'
+# stripped) and :latest when that tag is the newest release.
 #
-# The gate (decision 58 of the 2026-11-23 review, HR-P3-sup-32): the tagged
-# commit is on main and its version is internal/version's and
-# addon/config.yaml's. The push job runs in the `ghcr` environment. The image gets a build provenance and
-# an SBOM attestation in the registry (decision 62, HR-P3-sup-36):
+# The gate: the tagged commit is on main and its version is internal/version's
+# and addon/config.yaml's. The push job runs in the `ghcr` environment. The
+# image gets a build provenance and an SBOM attestation in the registry:
 # `gh attestation verify oci://ghcr.io/thingfabric/go-ha2fabric:<version> -R thingfabric/go-ha2fabric`.
 # yamllint disable-line rule:truthy
 on:

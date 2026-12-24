@@ -1,5 +1,5 @@
 {
- "_mirrors": "homeassistant/components/config/entity_registry.py:43-68 (config/entity_registry/list) and homeassistant/helpers/entity_registry.py:393-425 (RegistryEntry.as_partial_dict); the C2 actions' unique_id per script/entity.py:255-256 (the script's key), homeassistant/scene.py:367-371 (the scene's id) and automation/entity.py:305 (the automation's id) @2026.12.2",
+ "_mirrors": "homeassistant/components/config/entity_registry.py:43-68 (config/entity_registry/list) and homeassistant/helpers/entity_registry.py:393-425 (RegistryEntry.as_partial_dict); the script's, scene's and automation's unique_id per script/entity.py:255-256 (the script's key), homeassistant/scene.py:367-371 (the scene's id) and automation/entity.py:305 (the automation's id) @2026.12.2",
  "result": [
   {
    "area_id": null,

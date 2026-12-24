@@ -142,7 +142,7 @@ a new fabric, and every controller sees a new device.
 Assistant and applied the first batch of devices: starting re-establishes
 the controllers' subscriptions from the store, and each one's first report
 reads the endpoints present at that moment (go-fabric's cookbook "Embed in
-a daemon", §4 at commit `c07b56ac2`). A node started
+a daemon", §4 at `v0.46.0`). A node started
 before its devices tells every controller that the bridge has none, and
 Apple Home may then drop the accessories' rooms (#99). So a node never
 starts without them: the daemon builds every node and serves the web UI at
@@ -236,31 +236,28 @@ again on every connection.
 | Outbound WebSocket | `HA_URL`; add-on `ws://supervisor/core/websocket` | Home Assistant's WebSocket API. |
 | Outbound HTTP | derived from `HA_URL` | The camera proxy's stills, only with `CAMERA` (Cameras, below). |
 
-**Host networking.** Controllers find the bridge over mDNS and talk to it
-over UDP on the LAN, so the daemon needs the host's network: the add-on
-sets `host_network: true`, the image runs with `--network host`. A
-consequence for the add-on: its web UI listens on the host too. Home
-Assistant's Ingress requires that only its proxy reaches it
-([add-on presentation, "Ingress"](https://developers.home-assistant.io/docs/apps/presentation#ingress):
-"Only connections from `172.30.32.2` must be allowed"), so the add-on sets
-`WEB_ALLOW=172.30.32.2` and the daemon refuses every other client with 403.
-In add-on mode (`SUPERVISOR_SOCKET` naming a path that exists, or
-`SUPERVISOR_TOKEN` set; The token, below) the daemon holds
-that itself:
-`WEB_ALLOW` defaults to `172.30.32.2`, and any other value is refused at
-start. The add-on also binds the web UI to the address the Supervisor
-gives it (`ip_address` of `GET /addons/self/info`, the Supervisor
-network's gateway, where the Ingress proxy connects), read at start
-(`ha2fabric.web_listen` in Logs); when it cannot read it, the web UI
-listens on every interface as before, with that line at warn. The bind
-takes the listener off the addresses the LAN reaches; the client filter
-stays either way. Stand-alone, `WEB_ALLOW` takes any list of client addresses. A
-peer on the LAN that forges the source address `172.30.32.2` cannot
-complete a connection: that address is on the Supervisor's internal
-network (`172.30.32.0/23`), so the host sends its answer there and not
+**Host networking.** Controllers find the bridge over mDNS and talk to it over
+UDP on the LAN, so the daemon needs the host's network: the add-on sets
+`host_network: true`, the image runs with `--network host`. A consequence for
+the add-on: its web UI listens on the host too. Home Assistant's Ingress
+requires that only its proxy, `172.30.32.2`, reaches it ([add-on presentation,
+"Ingress"](https://developers.home-assistant.io/docs/apps/presentation#ingress)),
+so the add-on sets `WEB_ALLOW=172.30.32.2` and the daemon refuses every other
+client with 403. In add-on mode (`SUPERVISOR_SOCKET` naming a path that exists,
+or `SUPERVISOR_TOKEN` set; The token, below) the daemon holds that itself:
+`WEB_ALLOW` defaults to `172.30.32.2`, and any other value is refused at start.
+The add-on also binds the web UI to the address the Supervisor gives it
+(`ip_address` of `GET /addons/self/info`, the Supervisor network's gateway,
+where the Ingress proxy connects), read at start (`ha2fabric.web_listen` in
+Logs); when it cannot read it, the web UI listens on every interface as before,
+with that line at warn. The bind takes the listener off the addresses the LAN
+reaches; the client filter stays either way. Stand-alone, `WEB_ALLOW` takes any
+list of client addresses. A peer on the LAN that forges the source address
+`172.30.32.2` cannot complete a connection: that address is on the Supervisor's
+internal network (`172.30.32.0/23`), so the host sends its answer there and not
 back to the LAN; a host with reverse-path filtering drops such a packet on
-arrival already. (The argument of the threat model's T2; on HAOS it is
-checked by the live Ingress test, not yet measured.)
+arrival already. (An argument from the addresses, not yet measured on Home
+Assistant OS.)
 
 ## mDNS
 
@@ -296,31 +293,30 @@ web UI's mDNS page.
 
 The daemon reaches Home Assistant as an administrator:
 
-- **In the add-on** through the Supervisor's proxy
-  (`homeassistant_api: true`). "Through the proxy, your app acts as an
-  administrator of Home Assistant"
-  ([add-on communication](https://developers.home-assistant.io/docs/apps/communication)).
-  The daemon takes the Supervisor's Unix socket when the Supervisor mounts
-  one: `SUPERVISOR_SOCKET` (`/run/supervisor/api/supervisor.sock`) naming a
-  path that exists makes add-on mode, and every request to the Supervisor
-  — the WebSocket proxy `/core/websocket`, the camera proxy under
-  `/core/api/`, `GET /info`, `GET /addons/self/info` — goes over that
-  socket at the paths of `http://supervisor/`. The socket identifies the
-  add-on by itself, so no token is needed there; the WebSocket proxy still
-  asks for an auth message and ignores its token, and the daemon sends an
-  empty one when it has none. A connection that answers `auth_ok` at once,
-  without asking, is taken as authenticated. Without the socket the daemon
-  takes the TCP path as before, authenticated with `SUPERVISOR_TOKEN`, which
-  the Supervisor injects only while the add-on keeps its deprecated TCP API;
-  with both, the socket is used and the token sent along. The token is
-  never logged or stored. `HOMEASSISTANT_API_SOCKET` is not used: no Core
-  release binds it yet.
+- **In the add-on** through the Supervisor's proxy (`homeassistant_api: true`),
+  which gives an add-on an administrator's rights ([add-on
+  communication](https://developers.home-assistant.io/docs/apps/communication)).
+  The daemon takes the Supervisor's Unix socket when the Supervisor mounts one:
+  `SUPERVISOR_SOCKET` (`/run/supervisor/api/supervisor.sock`) naming a path that
+  exists makes add-on mode, and every request to the Supervisor — the WebSocket
+  proxy `/core/websocket`, the camera proxy under `/core/api/`, `GET /info`,
+  `GET /addons/self/info` — goes over that socket at the paths of
+  `http://supervisor/`. The socket identifies the add-on by itself, so no token
+  is needed there; the WebSocket proxy still asks for an auth message and
+  ignores its token, and the daemon sends an empty one when it has none. A
+  connection that answers `auth_ok` at once, without asking, is taken as
+  authenticated. Without the socket the daemon takes the TCP path as before,
+  authenticated with `SUPERVISOR_TOKEN`, which the Supervisor injects only while
+  the add-on keeps its deprecated TCP API; with both, the socket is used and the
+  token sent along. The token is never logged or stored.
+  `HOMEASSISTANT_API_SOCKET` is not used: no Core release binds it yet.
 - **Stand-alone** with `HA_TOKEN`, a long-lived access token created on a
   Home Assistant user's profile (Security tab). The user needs to be an
   administrator: `homeassistant/expose_entity/list` is an administrator's
-  command (`homeassistant/exposed_entities.py:585-591` at 2026.12.2); the
-  three events are on the subscribe allowlist
-  (`auth/permissions/events.py:30-49`).
+  command
+  (`homeassistant/components/homeassistant/exposed_entities.py:585-591`
+  at 2026.12.2); the four events the daemon subscribes to are on the
+  subscribe allowlist (`homeassistant/auth/permissions/events.py:30-50`).
 
 Either token is read from the environment only — there is no flag for it,
 so it never shows in the process list — sent in the WebSocket auth message
@@ -541,9 +537,9 @@ What the daemon does — signalling only:
 - Home Assistant's WebRTC provider — go2rtc, or a camera integration with
   native WebRTC — produces the stream and talks to the controller directly
   (`camera/entity.py:513-536`); no media passes through the daemon.
-- A controller's `CaptureSnapshot` is the camera proxy's still,
-  `GET /api/camera_proxy/<entity_id>` with the token as a Bearer header
-  (`camera/__init__.py:338-394`, `http/auth.py:225-229`); a camera that is
+- A controller's `CaptureSnapshot` is the camera proxy's still, `GET
+  /api/camera_proxy/<entity_id>` with the token as a Bearer header
+  (`camera/__init__.py:338-394`, `http/auth.py:226-230`); a camera that is
   off answers 503 there and the snapshot fails.
 
 **TCP.** A signal carries an SDP, which rarely fits one UDP message (1178
@@ -651,30 +647,30 @@ mode (every request carries a per-process token the page reads from
 administrator). Stand-alone without `WEB_ADMIN` the UI is the status page
 only.
 
-**Co-installed add-ons.** In the add-on the administrator is told apart
-by the source address of the Ingress proxy, `172.30.32.2`, alone: the
-groups header and the Supervisor's version describe a request the
-Supervisor really sent, and nothing the Supervisor forwards is a secret
-the add-on could verify (the header is a plain value; the Ingress session
-is the Supervisor's to check, and the add-on has no call that checks it,
-Supervisor `supervisor/api/ingress.py:181-183` at `fe91b8db`). Every other add-on on the same Home Assistant runs on the
-same Supervisor network (`hassio`, `172.30.32.0/23`), sharing its layer 2
-with the proxy, and the Supervisor leaves add-ons the `NET_RAW`
-capability unless a feature flag that is off by default drops it
-(`supervisor/docker/app.py:402-407` at `fe91b8db`: "NET_RAW allows ARP and
-MAC spoofing on the shared internal network"). With it, such an add-on
-can claim the proxy's address: on a real Home Assistant OS the
-interception of that address was observed; a complete forged exchange
-with the web UI was not run on a live system. An add-on that succeeds is
-the web UI's administrator — the pairing codes (a fabric of its own, and
-with it the exposed entities), the selection, erase, the nodes and the
-log — and the daemon cannot tell its requests from the proxy's. The bind
-to the Supervisor's address (Ports and addresses) takes the listener off
-the LAN's addresses; it does not stop an add-on on the Supervisor network.
-What the operator can do: install only add-ons trusted as much as a Home
-Assistant administrator (one with `homeassistant_api`, or `hassio_api`
-with a role above `default`, reaches Home Assistant itself without this), and check the Fabrics page for a controller
-nobody paired — removing it ends that controller's access.
+**Co-installed add-ons.** In the add-on the administrator is told apart by the
+source address of the Ingress proxy, `172.30.32.2`, alone: the groups header and
+the Supervisor's version describe a request the Supervisor really sent, and
+nothing the Supervisor forwards is a secret the add-on could verify (the header
+is a plain value; the Ingress session is the Supervisor's to check, and the
+add-on has no call that checks it, Supervisor
+`supervisor/api/ingress.py:181-183` at `fe91b8db`). Every other add-on on the
+same Home Assistant runs on the same Supervisor network (`hassio`,
+`172.30.32.0/23`), sharing its layer 2 with the proxy, and the Supervisor leaves
+add-ons the `NET_RAW` capability unless a feature flag that is off by default
+drops it (`supervisor/docker/app.py:402-407` at `fe91b8db`, which names the
+spoofing of ARP and MAC addresses as the reason for the flag). With it, such an
+add-on can claim the proxy's address: on a real Home Assistant OS the
+interception of that address was observed; a complete forged exchange with the
+web UI was not run on a live system. An add-on that succeeds is the web UI's
+administrator — the pairing codes (a fabric of its own, and with it the exposed
+entities), the selection, erase, the nodes and the log — and the daemon cannot
+tell its requests from the proxy's. The bind to the Supervisor's address (Ports
+and addresses) takes the listener off the LAN's addresses; it does not stop an
+add-on on the Supervisor network. What the operator can do: install only add-ons
+trusted as much as a Home Assistant administrator (one with `homeassistant_api`,
+or `hassio_api` with a role above `default`, reaches Home Assistant itself
+without this), and check the Fabrics page for a controller nobody paired —
+removing it ends that controller's access.
 
 `WEB_ADMIN=true` on a `WEB_LISTEN` that is not a loopback address
 (`0.0.0.0:8099`, for example) is refused at start (exit 2) unless

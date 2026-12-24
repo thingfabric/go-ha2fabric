@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package ha
 
@@ -9,10 +9,9 @@ import (
 )
 
 // Fanout is a [Handler] that hands the connection's life and every event
-// to each handler it holds: one client, several nodes (go-fabric-ui
-// concept U6, C.3 — one bridge per node on the daemon's one Home Assistant
-// connection). Each handler's own work — its re-sync, its selection —
-// stays its own.
+// to each handler it holds: one client, several nodes, one bridge per node
+// on the daemon's one Home Assistant connection. Each handler's own work —
+// its re-sync, its selection — stays its own.
 //
 // A handler added while the connection is up gets [Handler.Connected] at
 // once, with the version of the connection, so a node created at run time
@@ -28,9 +27,9 @@ type Fanout struct {
 	snaps     *Snapshots
 }
 
-// Snapshots is the connection's one shared snapshot reader on src, made
-// at the first call: the nodes' bridges read through it, so one event is
-// one read of Home Assistant, not one per node (HR-P2-bound-62).
+// Snapshots is the connection's one shared snapshot reader on src, made at
+// the first call: the nodes' bridges read through it, so one event is one
+// read of Home Assistant, not one per node.
 func (f *Fanout) Snapshots(src Source) *Snapshots {
 	f.mu.Lock()
 	defer f.mu.Unlock()

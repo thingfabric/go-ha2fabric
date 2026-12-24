@@ -1,22 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
-// Package selection is the web UI's per-entity overrides, the daemon's
-// own file (owner decision 0.4 of go-fabric concept v9): in the add-on
-// /data/selection.json, beside the node's store, so the add-on's cold
-// backup holds both. The file is
+// Package selection is the web UI's per-entity overrides, the daemon's own
+// file: in the add-on /data/selection.json, beside the node's store, so
+// the add-on's backup holds both. The file is
 //
 //	{"version": 1, "entities": {"<entity_id>": {"enabled": true, "name": "…"}}}
 //
 // written atomically (a temporary file in the same directory, then a
 // rename) and read once at start. Before each write the file it replaces
 // is kept as <file>.bak, the last-good copy. A file of another version is
-// read leniently (its entities in the known shape apply); a file that
-// does not parse is renamed aside and logged, and the last-good copy is
-// read instead and written back as the file — it loses at most the last
-// change; so is a missing file beside a last-good copy. Only when neither
-// helps does the daemon start without overrides (decision 25 of the
-// 2026-11-23 review), rather than not at all.
+// read leniently (its entities in the known shape apply); a file that does
+// not parse is renamed aside and logged, and the last-good copy is read
+// instead and written back as the file — it loses at most the last change;
+// so is a missing file beside a last-good copy. Only when neither helps
+// does the daemon start without overrides, rather than not at all.
 package selection
 
 import (
@@ -79,7 +77,7 @@ var ErrClosed = errors.New("selection: the store is closed (its node was deleted
 // Close ends the store's writes: a Set in flight finishes first, every
 // later one fails with ErrClosed and writes nothing. A node's delete
 // closes it before it removes the node's files, so a web UI apply racing
-// the delete leaves no orphan file behind (HR-P2-conc-68).
+// the delete leaves no orphan file behind.
 func (s *Store) Close() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -310,9 +308,9 @@ func (s *Store) Names() map[string]string {
 
 // Set stores the given overrides over the current ones, drops the
 // overrides of remove, and writes the file; on a write error nothing
-// changes. A key that is not an entity id, a name longer than MaxName,
-// or one with a control or bidirectional control character (it becomes
-// a NodeLabel, text.Safe; HR-P2-data-31) is refused.
+// changes. A key that is not an entity id, a name longer than MaxName, or
+// one with a control or bidirectional control character (it becomes a
+// NodeLabel, text.Safe) is refused.
 func (s *Store) Set(updates map[string]Entry, remove []string) error {
 	for id, e := range updates {
 		if !EntityID(id) {

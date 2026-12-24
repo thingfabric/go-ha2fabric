@@ -17,6 +17,9 @@
   "language": "en",
   "latitude": 52.37,
   "location_name": "Home",
+  "logging": {
+   "log_file_disabled_reason": null
+  },
   "longitude": 4.89,
   "radius": 100,
   "recovery_mode": false,

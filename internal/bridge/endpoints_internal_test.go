@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package bridge
 
@@ -8,10 +8,10 @@ import (
 	"testing"
 )
 
-// TestEndpointsDoneOwed (follow-up 2a): a change of the endpoints is
-// handed on by the first sync whose batch returned nil, once — also by a
-// healing sync with an empty diff after a failed reassembly, a case the
-// end-to-end harness cannot produce.
+// TestEndpointsDoneOwed: a change of the endpoints is handed on by the
+// first sync whose batch returned nil, once — also by a healing sync with
+// an empty diff after a failed reassembly, a case the end-to-end harness
+// cannot produce.
 func TestEndpointsDoneOwed(t *testing.T) {
 	failed := errors.New("batch")
 	b := &Bridge{}

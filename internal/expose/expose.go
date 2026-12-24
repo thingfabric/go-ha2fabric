@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
-// Package expose is the daemon's exposure rule (CONCEPT.md, Open
-// decisions, decided in brief H2 §1.2, extended in brief H3 §2.2 and
-// §2.8): which Home Assistant entities are candidates for the bridge.
+// Package expose is the daemon's exposure rule (CONCEPT.md, Exposure):
+// which Home Assistant entities are candidates for the bridge.
 //
 // An entity is exposed when it is exposed to Assist ("conversation") in
 // homeassistant/expose_entity/list, or named in the include list (entity
@@ -14,8 +13,8 @@
 // Assistant's exposure settings.
 //
 // A label value matches a Home Assistant label by its name,
-// case-insensitively, else as its label_id (owner decision D1 of
-// 2026-10-25); an entity's labels are its own and its device's.
+// case-insensitively, else as its label_id; an entity's labels are its own
+// and its device's.
 package expose
 
 import (
@@ -91,8 +90,8 @@ type Labels map[string]string
 // Resolve is the label_id a configured value names: the label whose name
 // equals it case-insensitively, else the label whose id it is. known is
 // false when neither exists; id is then the value as given, so a label
-// created later matches by that id (D1; matter-hub slugifies an unknown
-// name instead, docs/by_design.md).
+// created later matches by that id. home-assistant-matter-hub makes a slug
+// of an unknown name instead (docs/by_design.md, Unresolved label names).
 func (l Labels) Resolve(value string) (id string, known bool) {
 	value = strings.TrimSpace(value)
 	for _, k := range slices.Sorted(maps.Keys(l)) {

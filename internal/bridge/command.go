@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package bridge
 
@@ -45,15 +45,14 @@ func (b *Bridge) onCommand(ctx context.Context, c model.Command) {
 
 // restore carries Home Assistant's state of id onto its device again: a
 // command that did not reach Home Assistant, or failed there, left the
-// controller's value on the device (HR-P2-err-63; go-hamapping's OnChange
-// runs after the change). A full queue leaves a sync owed instead, which
-// applies every state. While Home Assistant is away (the command failed
-// for want of a connection), or back but not read again (Bridge.outage),
-// the held state is the one before the outage:
-// applied, it would make the device reachable again and give an event
-// entity back its earlier value as the baseline, so a timestamp moved
-// during the outage would fire a late press (HM-P2-consumer-104). The
-// unavailable state is applied instead, as unreachable does.
+// controller's value on the device (go-hamapping's OnChange runs after the
+// change). A full queue leaves a sync owed instead, which applies every
+// state. While Home Assistant is away (the command failed for want of a
+// connection), or back but not read again (Bridge.outage), the held state
+// is the one before the outage: applied, it would make the device
+// reachable again and give an event entity back its earlier value as the
+// baseline, so a timestamp moved during the outage would fire a late
+// press. The unavailable state is applied instead, as unreachable does.
 func (b *Bridge) restore(id string) {
 	b.enqueue(func(ctx context.Context) {
 		g := b.owner[id]
@@ -92,8 +91,8 @@ func (b *Bridge) commandLoop(ctx context.Context) {
 func (b *Bridge) command(ctx context.Context, c model.Command) {
 	id := c.Entity.Key()
 	b.mu.Lock()
-	// A command waits in the queue; the sync before it runs may have
-	// taken its entity off the bridge (HR-P1-conc-33).
+	// A command waits in the queue; the sync before it runs may have taken its
+	// entity off the bridge.
 	if !b.serving[id] {
 		b.mu.Unlock()
 		b.log.Warn("bridge.command_unserved", slog.String("entity", id), slog.String("hint", "the entity left the bridge while its command was queued"))
@@ -116,7 +115,7 @@ func (b *Bridge) command(ctx context.Context, c model.Command) {
 	started := time.Now()
 	err = b.up.CallService(cctx, sc)
 	if err != nil && ctx.Err() != nil {
-		// The worker stops: no failure to count (HR-P2-err-67).
+		// The worker stops: no failure to count.
 		b.log.Debug("bridge.call_service_cancelled", slog.String("call", sc.String()), slog.String("error", err.Error()))
 		return
 	}

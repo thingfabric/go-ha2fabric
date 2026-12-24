@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package version
 
@@ -24,6 +24,6 @@ func TestString(t *testing.T) {
 		t.Fatalf("String() = %q", s)
 	}
 	// This test binary links neither module, so both are "unknown" here;
-	// cmd/ha2fabric's TestVersionBannerFindsItsModules checks the lookup
-	// in a binary that links them (HR-P4-test-67).
+	// cmd/ha2fabric's TestVersionBannerFindsItsModules checks the lookup in a
+	// binary that links them.
 }

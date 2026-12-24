@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 // Package version is the build metadata of go-ha2fabric, set at link time
-// (-ldflags -X); the defaults keep go run and the tests working.
+// (-ldflags -X); the defaults keep go run and the tests working. It has
+// the form of the version packages of go-zendure2mqtt and
+// go-fabric-server.
 package version
 
 import (
@@ -51,7 +53,8 @@ func dep(path string) string {
 // Software is Version as BasicInformation's SoftwareVersion: "X.Y.Z" as
 // X·10⁶ + Y·10³ + Z, monotonic across releases; anything else (a
 // development build) is 0. The encoding is the one of go-fabric's cookbook
-// daemon (go-zendure2mqtt internal/fabric softwareVersion).
+// daemon (go-zendure2mqtt internal/fabric/fabric.go:96-112 at 1d552bf,
+// softwareVersion).
 func Software() uint32 {
 	parts := strings.Split(strings.TrimPrefix(Version, "v"), ".")
 	if len(parts) != 3 {

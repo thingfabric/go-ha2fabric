@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package main
 
@@ -21,7 +21,7 @@ func TestAtLeast(t *testing.T) {
 	for v, want := range map[string]bool{
 		"2026.10.4": true, "2026.10.5": true, "2026.10.10": true, "2026.11.0": true, "2027.1.0": true,
 		"2026.11.0.dev1201": true, "2026.10.5b1": true, "2026.10.4.post1": false,
-		// A pre-release of the floor itself counts as below it (HR-P0-auth-50).
+		// A pre-release of the floor itself counts as below it.
 		"2026.10.4b1": false, "2026.10.4.dev1": false, "2026.10.4rc0": false,
 		"2026.10.3": false, "2026.10.2": false, "2026.9.9": false, "2025.12.0": false,
 		"": false, "2026.10": false, "x.y.z": false, "2026.x10.4": false, "dev": false,
@@ -104,7 +104,7 @@ func TestSupervisorGate(t *testing.T) {
 
 // TestSupervisorGateRechecks: a closed gate reads the version again and
 // opens once the Supervisor is updated, without a restart; a version that
-// does not parse is reported as such (HR-P0-auth-51).
+// does not parse is reported as such.
 func TestSupervisorGateRechecks(t *testing.T) {
 	var version atomic.Value
 	version.Store("2026.10.3")
@@ -128,9 +128,9 @@ func TestSupervisorGateRechecks(t *testing.T) {
 	}
 }
 
-// TestSupervisorGateRecloses (HR-P2-cfg-03): an open gate keeps reading
-// the version; a downgrade below the floor closes it again, a read that
-// fails meanwhile does not.
+// TestSupervisorGateRecloses: an open gate keeps reading the version; a
+// downgrade below the floor closes it again, a read that fails meanwhile
+// does not.
 func TestSupervisorGateRecloses(t *testing.T) {
 	var version atomic.Value
 	version.Store("2026.10.4")
@@ -165,10 +165,9 @@ func TestSupervisorGateRecloses(t *testing.T) {
 	}
 }
 
-// TestSupervisorGateNoRedirectNoProxy (HR-P1-ha-13, -ha-14): the gate's
-// request carries SUPERVISOR_TOKEN, so it follows no redirect and takes
-// no proxy from the environment; the call to the Supervisor never leaves
-// the host.
+// TestSupervisorGateNoRedirectNoProxy: the gate's request carries
+// SUPERVISOR_TOKEN, so it follows no redirect and takes no proxy from the
+// environment; the call to the Supervisor never leaves the host.
 func TestSupervisorGateNoRedirectNoProxy(t *testing.T) {
 	var elsewhere atomic.Int32
 	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -190,7 +189,7 @@ func TestSupervisorGateNoRedirectNoProxy(t *testing.T) {
 }
 
 // TestAddonAddress reads the add-on's address from GET /addons/self/info
-// (decision 54 of the 2026-11-23 review) and refuses an answer without one.
+// and refuses an answer without one.
 func TestAddonAddress(t *testing.T) {
 	for _, c := range []struct {
 		name, body string
@@ -263,9 +262,9 @@ func TestAddonWebListen(t *testing.T) {
 	}
 }
 
-// TestSupervisorGateBadAnswers (HR-P3-test-12): a 200 answer whose body
-// does not decode, whose result is not "ok" or that names no Supervisor
-// version leaves the gate closed with warningSupervisorUnknown.
+// TestSupervisorGateBadAnswers: a 200 answer whose body does not decode,
+// whose result is not "ok" or that names no Supervisor version leaves the
+// gate closed with warningSupervisorUnknown.
 func TestSupervisorGateBadAnswers(t *testing.T) {
 	for name, body := range map[string]string{
 		"undecodable":   `<html>starting</html>`,

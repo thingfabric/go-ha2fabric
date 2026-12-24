@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package nodes_test
 
@@ -317,9 +317,9 @@ func TestWriteFails(t *testing.T) {
 	}
 }
 
-// TestLabelText (HR-P2-data-31): a registry node's label with a control
-// or a bidirectional control character is refused on create and rename
-// (it becomes the node's NodeLabel), as the invalid argument it is.
+// TestLabelText: a registry node's label with a control or a bidirectional
+// control character is refused on create and rename (it becomes the node's
+// NodeLabel), as the invalid argument it is.
 func TestLabelText(t *testing.T) {
 	r := open(t, t.TempDir())
 	r.SetSources(nil, func(string, string) bool { return true }, time.Now)
@@ -344,10 +344,10 @@ func TestLabelText(t *testing.T) {
 	}
 }
 
-// TestLabelCheckedAtLoad (HR-P2-data-94): a label in nodes.json that is
-// not text.Safe — written by an older version — is refused at load: the
-// node keeps running with the label cleaned, and the refusal is logged
-// (nodes.label_refused), not fatal.
+// TestLabelCheckedAtLoad: a label in nodes.json that is not text.Safe —
+// written by an older version — is refused at load: the node keeps running
+// with the label cleaned, and the refusal is logged (nodes.label_refused),
+// not fatal.
 func TestLabelCheckedAtLoad(t *testing.T) {
 	dir := t.TempDir()
 	body := `{"nodes":[{"key":"a","label":"Alexa\u202e\u0007 Küche","listen":":5541","passcode":34567890},{"key":"b","label":"Google","listen":":5542","passcode":34567890}]}`

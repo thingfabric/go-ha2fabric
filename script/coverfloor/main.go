@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 // Command coverfloor checks the statement coverage of each package
 // against its floor. It reads a profile of
@@ -15,6 +15,9 @@
 // size), and a package with statements and no floor fails. Raise a floor
 // in the commit that raises the coverage, to the whole percent below the
 // lowest of two runs; never lower one without a reason in that commit.
+//
+// The tool began in go-fabric-server (script/coverfloor at f1b2be0) and has
+// changed here since.
 package main
 
 import (
@@ -33,9 +36,9 @@ const module = "thingfabric.dev/go-ha2fabric/"
 
 // staleFloorSlack is how far a measurement may sit above its floor, as
 // go-fabric's script/coverfloor/main.go:73-80 at v0.46.0
-// (staleFloorSlack; review HR-P3-test-01): beyond it a regression of that many
+// (staleFloorSlack): beyond it a regression of that many
 // points passes. Three points hold the run-to-run spread (0.3-0.6 points
-// measured here, internal/ha's 1.8: HR-P4-test-62) of a floor at the
+// measured here, internal/ha's 1.8) of a floor at the
 // whole percent below the lowest run. A
 // zero floor has no slack: a package at 0 that measures anything has
 // gained tested code and needs a real floor.

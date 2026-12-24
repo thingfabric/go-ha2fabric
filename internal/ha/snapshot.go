@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package ha
 
@@ -51,9 +51,9 @@ type Skipped struct {
 func ReadSnapshot(ctx context.Context, src Source, assist bool) (*Snapshot, error) {
 	var s Snapshot
 	var err error
-	// The states first: an entity registered between the reads then has
-	// no state yet and stays out until its state_changed re-syncs, instead
-	// of being planned once without its registry entry (HR-P1-data-67).
+	// The states first: an entity registered between the reads then has no
+	// state yet and stays out until its state_changed re-syncs, instead of
+	// being planned once without its registry entry.
 	if s.States, err = src.GetStates(ctx); err != nil {
 		return nil, fmt.Errorf("get_states: %w", err)
 	}
@@ -98,13 +98,13 @@ func skippedIDs(err error) ([]string, error) {
 var _ Source = (*Client)(nil)
 
 // Snapshots is one connection's snapshot reader, shared by the bridges of
-// its nodes (HR-P2-bound-62): an event reaches every node, and each one's
-// sync would otherwise read everything on its own. A read is single-
-// flight: a caller gets the read in flight, or the last one that
-// finished, when that read began after the caller's trigger — it then
-// saw everything the trigger stands for — and starts one otherwise. What
-// each node makes of the snapshot (internal/plan) stays its own; the
-// snapshot is shared, so no caller changes it.
+// its nodes: an event reaches every node, and each one's sync would
+// otherwise read everything on its own. A read is single- flight: a caller
+// gets the read in flight, or the last one that finished, when that read
+// began after the caller's trigger — it then saw everything the trigger
+// stands for — and starts one otherwise. What each node makes of the
+// snapshot (internal/plan) stays its own; the snapshot is shared, so no
+// caller changes it.
 type Snapshots struct {
 	src Source
 	mu  sync.Mutex
@@ -132,12 +132,10 @@ func (s *Snapshots) Read(ctx context.Context, since time.Time, assist bool) (*Sn
 	s.mu.Lock()
 	var f *flight
 	for _, c := range s.last[b2i(assist):] {
-		// At or after: a read that began in the trigger's clock tick is
-		// shared. On a coarse clock (Windows) every read of one trigger
-		// begins in its tick, so "after" alone would make each node read
-		// on its own (HR-P2-bound-62). The read may have left just before
-		// the event in that tick; the next trigger corrects it
-		// (HR-P4-conc-69, accepted: decision 79).
+		// At or after: a read that began in the trigger's clock tick is shared. On
+		// a coarse clock (Windows) every read of one trigger begins in its tick,
+		// so "after" alone would make each node read on its own. The read may have
+		// left just before the event in that tick; the next trigger corrects it.
 		if c != nil && !c.began.Before(since) {
 			f = c
 			break

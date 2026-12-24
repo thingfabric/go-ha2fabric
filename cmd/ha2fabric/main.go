@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 // Command ha2fabric is the daemon: Home Assistant's entities, read over
 // its WebSocket API, served as the bridged endpoints of go-fabric nodes to
@@ -128,8 +128,7 @@ func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.W
 		return 1
 	}
 	if cfg.Passcode == 0 {
-		// No PASSCODE: the random one beside the store, as a registry
-		// node's (decision 14 of the 2026-11-23 review).
+		// No PASSCODE: the random one beside the store, as a registry node's.
 		p, created, err := reg.ConfiguredPasscode()
 		switch {
 		case errors.Is(err, nodes.ErrPasscodeNotKept):
@@ -154,18 +153,16 @@ func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.W
 		}
 	}
 
-	// The order of go-fabric's cookbook "Embed in a daemon", §4 and §6
-	// at commit c07b56ac2 (go-fabric PR #756, in no tag yet): the backend
-	// runs first, and each node starts after its bridge applied the first
-	// batch, so the subscriptions Start re-establishes prime from the
-	// bridged endpoints (#99); every node stops after the backend. The
-	// one Home Assistant connection fans out to every node's bridge
-	// (concept U6, C.3): the configured node's and the registry's. Nothing
-	// here waits for Home Assistant: every node is built and pending, its
-	// bridge's worker starts it after its first batch (served.primed) and
-	// never without one, and the web UI comes up at once and shows why a
-	// node is pending. A configured node whose Start then fails ends the
-	// daemon through startFailed, exit 1.
+	// The order of go-fabric's cookbook "Embed in a daemon", §4 and §6 at v0.46.0
+	// (go-fabric PR #756): the backend runs first, and each node starts after its
+	// bridge applied the first batch, so the subscriptions Start re-establishes
+	// prime from the bridged endpoints (#99); every node stops after the backend.
+	// The one Home Assistant connection fans out to every node's bridge: the
+	// configured node's and the registry's. Nothing here waits for Home Assistant:
+	// every node is built and pending, its bridge's worker starts it after its
+	// first batch (served.primed) and never without one, and the web UI comes up
+	// at once and shows why a node is pending. A configured node whose Start then
+	// fails ends the daemon through startFailed, exit 1.
 	rctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	fan := &ha.Fanout{}
@@ -247,10 +244,9 @@ func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.W
 			code = 1
 		}
 	}
-	// One deadline for the whole stop, below the add-on's stop timeout
-	// (decision 29 of the 2026-11-23 review): the web server and the Home
-	// Assistant connection first, as the cookbook orders, then every node
-	// at once.
+	// One deadline for the whole stop, below the add-on's stop timeout: the
+	// web server and the Home Assistant connection first, as the cookbook
+	// orders, then every node at once.
 	logger.Info("ha2fabric.stopping")
 	sctx, scancel := context.WithTimeout(context.WithoutCancel(ctx), stopBudget)
 	defer scancel()
@@ -392,13 +388,13 @@ func admin(cfg *config.Config, gate *supervisorGate) func(*http.Request) bool {
 	}
 }
 
-// allowHost is the web UI's Host check beyond loopback names, IP
-// addresses and WEB_ALLOWED_HOSTS: in the add-on every request the Ingress
-// proxy forwards, whose Host is the browser's — Home Assistant's own name,
-// which the add-on cannot know (core homeassistant/components/hassio/
-// ingress.py:263-267 at 2026.12.2, Supervisor supervisor/api/ingress.py:
-// 400-427 at fe91b8db; notes/reads/read-2026-11-23-ingress-host-facts.md);
-// stand-alone none.
+// allowHost is the web UI's Host check beyond loopback names, IP addresses
+// and WEB_ALLOWED_HOSTS: in the add-on every request the Ingress proxy
+// forwards, whose Host is the browser's — Home Assistant's own name, which
+// the add-on cannot know (core homeassistant/components/hassio/
+// ingress.py:263-267 at 2026.12.2, Supervisor
+// supervisor/api/ingress.py:400-427 at fe91b8db: both copy the request's
+// Host along); stand-alone none.
 func allowHost(cfg *config.Config) func(*http.Request) bool {
 	if cfg.Addon {
 		return web.From(config.IngressProxy)
@@ -472,8 +468,7 @@ func dumpPlan(ctx context.Context, client *ha.Client, input func() plan.Input, o
 // writePlan prints the verdicts as --dump-plan's table. Its cells carry
 // Home Assistant's text (a device's name, a label's, a refusal naming
 // either), so a cell that is not text.Safe is printed quoted (%q): an
-// escape sequence does not run in the operator's terminal
-// (HR-P2-data-31).
+// escape sequence does not run in the operator's terminal.
 func writePlan(w io.Writer, verdicts []plan.Verdict) {
 	tw := tabwriter.NewWriter(w, 2, 4, 2, ' ', 0)
 	_, _ = fmt.Fprintln(tw, "ENTITY\tDEVICE\tLABELS\tEXPOSED\tSOURCE\tWHY\tROW\tVERDICT\tREASON")

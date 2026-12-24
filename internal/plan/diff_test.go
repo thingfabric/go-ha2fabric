@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package plan_test
 
@@ -119,10 +119,9 @@ func TestDiff(t *testing.T) {
 			replaced: []string{"dev-kitchen"},
 		},
 		{
-			// An entity moved to another device: its key changes (the
-			// device's UID is part of it), the old key is removed and keeps
-			// its stored number (HR-P1-bound-39, accepted), the new one is
-			// added.
+			// An entity moved to another device: its key changes (the device's UID is
+			// part of it), the old key is removed and keeps its stored number, the new
+			// one is added.
 			name: "an entity moved to another device",
 			old:  served(kitchen, hall),
 			next: []*plan.Built[string]{

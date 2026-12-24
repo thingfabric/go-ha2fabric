@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
+
+// Structure: parallel to script/cite/main.go (go-hamapping) — both check that a citation names the version of go.mod and that its file and lines exist there.
+
+// The tool began here; go-hamapping took it over (script/cite at f7aa052), of
+// the same owner, and has changed it since.
 
 // Command cite checks the repository's citations of go-fabric,
-// go-fabric-ui and go-hamapping (decision 61 of the 2026-11-23 review,
-// HR-P3-cite-60..62): each names go.mod's version of its module, and the
+// go-fabric-ui and go-hamapping: each names go.mod's version of its module, and the
 // file and lines it cites exist there, in the module cache. A bump of
 // go.mod therefore fails here until every citation is read again and
 // re-pinned.
 //
 // Usage: go run ./script/cite [-list] [PATH...]
 //
-// PATH is a file or a directory (walked, notes/, held/, .git and the
-// history files left out: changelog.md, addon/CHANGELOG.md, docs/reports/);
+// PATH is a file or a directory (walked, held/, .git and the
+// history files left out: changelog.md, addon/CHANGELOG.md);
 // the default is the working directory. -list prints every citation the
 // check recognised, checked or not.
 //
@@ -84,7 +88,7 @@ var pathRe = regexp.MustCompile(`(?:\b(?:gf|ui|hm):)?((?:[A-Za-z0-9_.\-]+/)*[A-Z
 var contRe = regexp.MustCompile(`(?:^|[\s,(;])(:\s?\d+(?:-\d+)?)`)
 
 // versionRe finds a module version; versionReach is how far after a path
-// it is looked for (a sentence, as unit C's probe read it).
+// it is looked for: a sentence or two.
 var versionRe = regexp.MustCompile(`\bv\d+\.\d+\.\d+\b`)
 
 const versionReach = 300
@@ -117,8 +121,7 @@ type citation struct {
 	path    string // as written
 	spans   []span
 	version string // the pin, "" when none
-	// missing is a path the module named before it does not have
-	// (HR-P4-test-63).
+	// missing is a path the module named before it does not have.
 	missing bool
 }
 
@@ -275,7 +278,7 @@ func localFiles(root string) ([]string, error) {
 
 // history are the files and directories whose citations record a past
 // state and keep the version they name.
-var history = []string{"notes", "held", "changelog.md", "addon/CHANGELOG.md", "docs/reports"}
+var history = []string{"held", "changelog.md", "addon/CHANGELOG.md"}
 
 // walk lists the checked files under root.
 func walk(root string) ([]string, error) {
@@ -428,7 +431,7 @@ func cites(file string, b []line, mods map[string]*module, local []string) []cit
 // directory and this repository has no such file. missing is a path with
 // a directory and a vX.Y.Z pin after the module the block names last,
 // which neither that module nor any other nor this repository has: a
-// file a bump renamed, moved or deleted, or a typo (HR-P4-test-63); the
+// file a bump renamed, moved or deleted, or a typo; the
 // caller counts it only when it cites lines.
 func attribute(before, prefix, p, version string, mods map[string]*module, local []string) (key string, missing bool) {
 	if prefix != "" {

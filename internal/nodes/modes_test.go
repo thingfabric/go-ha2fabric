@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-ha2fabric Authors.
 
 package nodes_test
 
@@ -21,10 +21,10 @@ func mode(t *testing.T, path string) os.FileMode {
 	return fi.Mode().Perm()
 }
 
-// TestSecretFileModesTightened (HR-P1-cfg-10): nodes.json and
-// passcode.json hold passcodes; one that is there with a wider mode — a
-// restored backup, a copy — is set to 0600 when read, and so is a file
-// moved aside as corrupt.
+// TestSecretFileModesTightened: nodes.json and passcode.json hold
+// passcodes; one that is there with a wider mode — a restored backup, a
+// copy — is set to 0600 when read, and so is a file moved aside as
+// corrupt.
 func TestSecretFileModesTightened(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("no POSIX modes on Windows")
