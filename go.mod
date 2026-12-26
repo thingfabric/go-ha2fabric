@@ -7,8 +7,8 @@ require (
 	sukramj.dev/go-ha-catalog v0.6.1
 	sukramj.dev/go-hamapping v0.19.0
 	sukramj.dev/go-hamqtt v0.44.0
-	thingfabric.dev/go-fabric v0.47.0
-	thingfabric.dev/go-fabric-ui v0.32.0
+	thingfabric.dev/go-fabric v0.48.0
+	thingfabric.dev/go-fabric-ui v0.33.0
 )
 
 require (

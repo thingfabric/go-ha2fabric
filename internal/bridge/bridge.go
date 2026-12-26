@@ -12,7 +12,7 @@
 // (internal/exposure).
 //
 // It follows go-fabric's cookbook "Embed in a daemon"
-// (docs/guides/embed-in-a-daemon.md at v0.47.0): one aggregator batch for
+// (docs/guides/embed-in-a-daemon.md at v0.48.0): one aggregator batch for
 // the whole exposed set at start and on every registry change (§4),
 // states to attributes through the plan's typed Sets (§5), reachability
 // from each entity's availability and from the Home Assistant connection
@@ -78,9 +78,9 @@ type Options struct {
 	// once, by the first sync from then on whose batch returned nil. A host
 	// that rebuilds on its own publishes endpoints_changed after its
 	// rebuild returned nil (go-fabric-ui docs/embedding.md:223-225 at
-	// v0.32.0), and the web UI clears its "not in effect" notice on that
+	// v0.33.0), and the web UI clears its "not in effect" notice on that
 	// event only (go-fabric-ui ui/src/lib/store.svelte.ts:482-491 at
-	// v0.32.0). ctx is the sync's that made the change.
+	// v0.33.0). ctx is the sync's that made the change.
 	OnChange func(ctx context.Context, exposure []string, endpoints bool)
 	// Retry is the first wait before a sync that failed while Home Assistant
 	// stays connected is tried again; it doubles with each failure up to
@@ -780,10 +780,10 @@ func (b *Bridge) syncConnected(ctx context.Context, since time.Time) error {
 	// endpoint serves at the call) answers nil and is judged after fn.
 	// Batch returns nil, fn's error as it is, node.ErrStopped, or a
 	// *node.BatchError (go-fabric node/aggregator.go:657-660,
-	// node/batch_error.go:57-83 at v0.47.0) whose Calls name each call
+	// node/batch_error.go:57-83 at v0.48.0) whose Calls name each call
 	// that failed after fn by its kind and own key, in call order, one
 	// entry per call and no call index (node/batch_error.go:60-64,
-	// :113-136 at v0.47.0); a call refused at the call returns its error there and is
+	// :113-136 at v0.48.0); a call refused at the call returns its error there and is
 	// not among them (:113-114). So the calls' errors are kept by index,
 	// the entries of Calls are joined in by kind and key
 	// (batchCallErrors), and what applied is read from the node's set after
@@ -805,7 +805,7 @@ func (b *Bridge) syncConnected(ctx context.Context, since time.Time) error {
 				// fn answers nil here and erases nothing for the key; it
 				// is its call's entry of Calls, applied, and "the Forget
 				// can be made again" (go-fabric node/reserve.go:769-773,
-				// :788-794 at v0.47.0). batchCallErrors puts the entry at
+				// :788-794 at v0.48.0). batchCallErrors puts the entry at
 				// this operation, so settle records the Forget again.
 				e = bt.Forget(op.Key)
 			case plan.Replace:
@@ -936,7 +936,7 @@ func (b *Bridge) syncConnected(ctx context.Context, since time.Time) error {
 // batchCallErrors joins each entry of err's *node.BatchError Calls into
 // errs at every operation of ops of the entry's kind and key. Calls
 // carries no call index (go-fabric node/batch_error.go:60-64, :113-136 at
-// v0.47.0), and that no two operations of a diff share kind and key is
+// v0.48.0), and that no two operations of a diff share kind and key is
 // not established, so an entry marks each such operation, never the n-th.
 // An entry no operation matches, and an err that is no *node.BatchError,
 // change nothing.
@@ -973,7 +973,7 @@ var batchKinds = map[node.BatchOp]plan.OpKind{
 // after a failed reassembly the set holds the batch's changes while the
 // node still serves the topology before; the next batch, an empty one
 // too, reassembles (go-fabric node/batch_error.go:71-82,
-// node/aggregator.go:680-687 at v0.47.0). So a healing sync with an empty
+// node/aggregator.go:680-687 at v0.48.0). So a healing sync with an empty
 // diff hands on what an earlier one owed. A batch that keeps returning an
 // error — an Add go-fabric refuses at every sync, an erasure skipped each
 // time — keeps the change owed and the notice up, also when its

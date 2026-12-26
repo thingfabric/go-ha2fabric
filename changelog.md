@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-26
+
+go-fabric v0.48.0 and go-fabric-ui v0.33.0. The store keeps its schema.
+
+### Changed
+
+- go-fabric v0.48.0 (was v0.47.0). A controller's write of an access control
+  entry whose fabric index is no number is refused; the index was replaced
+  before. Which entities are exposed and what reaches Home Assistant is
+  unchanged.
+- go-fabric-ui v0.33.0 (was v0.32.0), built with newer versions of its libraries.
+
 ## [0.17.0] - 2026-12-24
 
 go-fabric v0.47.0, go-fabric-ui v0.32.0 and go-hamapping v0.19.0. Which
