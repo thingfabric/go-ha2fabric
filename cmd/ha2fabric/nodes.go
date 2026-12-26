@@ -39,7 +39,7 @@ import (
 // so the web UI's handler, which keeps the values it was given, follows
 // the new node through the switch: one value, pending until the run's
 // node started, running, and pending again after an erase (go-fabric-ui
-// fabricui/nodeswitch.go:20-42 at v0.32.0).
+// fabricui/nodeswitch.go:20-42 at v0.33.0).
 type served struct {
 	base   context.Context
 	client *ha.Client
@@ -358,7 +358,7 @@ func (s *served) primed(ctx context.Context, r *nodeRun) {
 // is listed not enabled (node_start_failed). The switch leaves pending
 // for the stopped node, as after a come-back whose node was not built:
 // the pages read what a stopped node answers (go-fabric-ui
-// fabricui/nodeswitch.go:22-29 at v0.32.0), and the configured node's
+// fabricui/nodeswitch.go:22-29 at v0.33.0), and the configured node's
 // Erase, the way back, is not refused as a pending node's.
 func (s *served) startFailed(ctx context.Context, r *nodeRun, err error) {
 	s.fan.Remove(r.br)
@@ -763,7 +763,7 @@ func logMDNSInterfaces(n *node.Node, names []string, logger *slog.Logger) {
 // could not be read (fabrics < 0), logs only where the codes are: the
 // administrator's pairing page. The log is also the ring behind
 // go-fabric-ui's Operations port, which states that nothing it returns
-// carries a passcode (fabricui/ operations.go:26-27 at v0.32.0): the codes
+// carries a passcode (fabricui/ operations.go:26-27 at v0.33.0): the codes
 // reach it only before the first pairing.
 func logPairing(n *node.Node, fabrics int, logger *slog.Logger) {
 	if fabrics != 0 {
@@ -962,7 +962,7 @@ func (f *fleet) entry(m *member) fabricui.NodeEntry {
 		// The switch, the provider and the events are the owner's, the
 		// same values across pending, running and an erase, so the node
 		// keeps its handler (go-fabric-ui fabricui/registry.go:172-200 at
-		// v0.32.0). After a failed Start or come-back, and after close,
+		// v0.33.0). After a failed Start or come-back, and after close,
 		// Source is nil: listed not enabled, its routes answer as without
 		// a node.
 		if s.listed() {
@@ -1154,7 +1154,7 @@ func (f *fleet) Erase(ctx context.Context, key string) error {
 
 // Warnings are every registry node's findings, each message under its
 // key: a registry node's handler reports the default's Warnings
-// (go-fabric-ui fabricui/handler.go:663-674 at v0.32.0), so every status page
+// (go-fabric-ui fabricui/handler.go:663-674 at v0.33.0), so every status page
 // shows them.
 func (f *fleet) Warnings(ctx context.Context) []fabricui.Warning {
 	f.mu.RLock()
