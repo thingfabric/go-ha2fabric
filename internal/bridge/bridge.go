@@ -78,9 +78,9 @@ type Options struct {
 	// once, by the first sync from then on whose batch returned nil. A host
 	// that rebuilds on its own publishes endpoints_changed after its
 	// rebuild returned nil (go-fabric-ui docs/embedding.md:223-225 at
-	// v0.32.0), and the web UI clears its "not in effect" notice on that
+	// v0.33.0), and the web UI clears its "not in effect" notice on that
 	// event only (go-fabric-ui ui/src/lib/store.svelte.ts:482-491 at
-	// v0.32.0). ctx is the sync's that made the change.
+	// v0.33.0). ctx is the sync's that made the change.
 	OnChange func(ctx context.Context, exposure []string, endpoints bool)
 	// Retry is the first wait before a sync that failed while Home Assistant
 	// stays connected is tried again; it doubles with each failure up to

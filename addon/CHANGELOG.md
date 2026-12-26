@@ -5,6 +5,12 @@ tracks the project release; the project's
 [changelog.md](https://github.com/thingfabric/go-ha2fabric/blob/main/changelog.md)
 has the details.
 
+## 0.18.0
+
+- A paired controller's change to the access list is refused when its fabric
+  index is no number; the index was replaced before.
+- Updated libraries (go-fabric 0.48.0, go-fabric-ui 0.33.0).
+
 ## 0.17.0
 
 **Take a backup before the update.** The store is converted at the first start,

@@ -51,7 +51,7 @@ The web interface: the `fabricui` handlers and the built bundle embedded in
 the module (Svelte 5 pages compiled at go-fabric-ui's release; no Node.js
 in this build).
 
-- Source: <https://github.com/thingfabric/go-fabric-ui>, module `thingfabric.dev/go-fabric-ui`, pinned `v0.32.0`.
+- Source: <https://github.com/thingfabric/go-fabric-ui>, module `thingfabric.dev/go-fabric-ui`, pinned `v0.33.0`.
 - Copyright (C) 2026 The go-fabric-ui Authors. Apache License 2.0; the bundle's npm
   licences and its `THIRD-PARTY-NOTICES.md` are in
   [`licenses/modules/thingfabric.dev/go-fabric-ui/`](licenses/modules/thingfabric.dev/go-fabric-ui/).
