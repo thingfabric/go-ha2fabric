@@ -35,7 +35,7 @@ import (
 const module = "thingfabric.dev/go-ha2fabric/"
 
 // staleFloorSlack is how far a measurement may sit above its floor, as
-// go-fabric's script/coverfloor/main.go:73-80 at v0.47.0
+// go-fabric's script/coverfloor/main.go:73-80 at v0.48.0
 // (staleFloorSlack): beyond it a regression of that many
 // points passes. Three points hold the run-to-run spread (0.3-0.6 points
 // measured here, internal/ha's 1.8) of a floor at the

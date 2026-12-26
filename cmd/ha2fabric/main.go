@@ -153,7 +153,7 @@ func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.W
 		}
 	}
 
-	// The order of go-fabric's cookbook "Embed in a daemon", §4 and §6 at v0.47.0
+	// The order of go-fabric's cookbook "Embed in a daemon", §4 and §6 at v0.48.0
 	// (go-fabric PR #756): the backend runs first, and each node starts after its
 	// bridge applied the first batch, so the subscriptions Start re-establishes
 	// prime from the bridged endpoints (#99); every node stops after the backend.
