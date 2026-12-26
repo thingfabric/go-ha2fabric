@@ -8,7 +8,7 @@
 # Fails when the section is missing, so a release never has an empty body.
 # The script began in go-fabric-server (script/extract-release-notes.sh at
 # f1b2be0); the awk program that cuts the section is also that of go-fabric's
-# script/release-notes.sh:32-38 at v0.47.0. All are of the same owner.
+# script/release-notes.sh:32-38 at v0.48.0. All are of the same owner.
 #
 # Usage: script/extract-release-notes.sh <version>
 set -euo pipefail

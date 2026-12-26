@@ -4,7 +4,7 @@
 package headercheck
 
 // This file's measure follows go-fabric's script/headercheck/spectext.go at
-// v0.47.0, of the same owner: a run of eight words, the four documents by their
+// v0.48.0, of the same owner: a run of eight words, the four documents by their
 // title pages, the section by its heading.
 
 import (

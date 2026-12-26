@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- go-fabric v0.48.0 (was v0.47.0). A controller's write of an access control
+  entry whose fabric index is no number is refused; the index was replaced
+  before. Which entities are exposed and what reaches Home Assistant is
+  unchanged.
+
 ## [0.17.0] - 2026-12-24
 
 go-fabric v0.47.0, go-fabric-ui v0.32.0 and go-hamapping v0.19.0. Which

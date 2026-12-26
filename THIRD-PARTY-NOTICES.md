@@ -28,7 +28,7 @@ sections of its diagnostic reports) and the generated
 `<cluster>def` packages; in tests its
 in-process controller (`fabrictest`).
 
-- Source: <https://github.com/thingfabric/go-fabric>, module `thingfabric.dev/go-fabric`, pinned `v0.47.0`.
+- Source: <https://github.com/thingfabric/go-fabric>, module `thingfabric.dev/go-fabric`, pinned `v0.48.0`.
 - Copyright (C) 2026 The go-fabric Authors. Apache License 2.0. Its `NOTICE`
   (portions derived from matter.js, connectedhomeip, matterjs-server and the
   smaller works it names) and those projects' notices, with its own

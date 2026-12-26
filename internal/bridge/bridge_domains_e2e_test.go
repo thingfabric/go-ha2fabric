@@ -103,7 +103,7 @@ func TestNewDomainsEndToEnd(t *testing.T) {
 		t.Fatalf("valve %+v", st)
 	}
 	// volume_level 0.5 is CurrentLevel 127 (go-fabric
-	// cluster/spec/levelcontrol/values.go:36-41 at v0.47.0, LevelFromUnit).
+	// cluster/spec/levelcontrol/values.go:36-41 at v0.48.0, LevelFromUnit).
 	values, err = fabrictest.ReadCluster(e.ctx, e.pair, speaker, levelcontroldef.ClusterID)
 	if err != nil {
 		t.Fatal(err)

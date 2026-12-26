@@ -512,7 +512,7 @@ func (r *Registry) Remove(key string) error {
 
 // RemoveFiles deletes the store of n — with SQLite's -journal, -wal and
 // -shm beside it, go-fabric's instance lock and pid files (.lock, .pid:
-// go-fabric store/lock.go:37-41 at v0.47.0; the lock file stays after the
+// go-fabric store/lock.go:37-41 at v0.48.0; the lock file stays after the
 // store closes), and its hot-backup snapshot (SnapshotName), a copy of
 // its keys outside go-fabric's erase — its selection, the selection's last-good copy (.bak,
 // selection.BackupSuffix) and any selection moved aside as corrupt. A
