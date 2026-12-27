@@ -3,7 +3,7 @@ module thingfabric.dev/go-ha2fabric
 go 1.27.5
 
 require (
-	github.com/coder/websocket v1.8.16
+	github.com/coder/websocket v1.8.17
 	sukramj.dev/go-ha-catalog v0.6.1
 	sukramj.dev/go-hamapping v0.19.0
 	sukramj.dev/go-hamqtt v0.44.0
