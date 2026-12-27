@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-27
+
+go-fabric v0.49.0 and go-fabric-ui v0.34.0. The store keeps its schema.
+
 ### Changed
 
 - go-fabric v0.49.0 (was v0.48.0) and go-fabric-ui v0.34.0 (was v0.33.0).
