@@ -5,6 +5,16 @@ tracks the project release; the project's
 [changelog.md](https://github.com/thingfabric/go-ha2fabric/blob/main/changelog.md)
 has the details.
 
+## 0.19.0
+
+- Pairing with an iPhone: the add-on answers a question that asks for a direct
+  answer; an iPhone was seen failing to pair without it.
+- The country code a controller sends while pairing is kept until the last
+  controller is removed.
+- After a restart, only the subscriptions that were still active are taken up
+  again.
+- Updated libraries (go-fabric 0.49.0, go-fabric-ui 0.34.0).
+
 ## 0.18.0
 
 - A paired controller's change to the access list is refused when its fabric
