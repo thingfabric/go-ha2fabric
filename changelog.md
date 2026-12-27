@@ -8,13 +8,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
-- go-fabric v0.49.0 (was v0.48.0). Pairing: an iPhone's mDNS question that asks
-  for a direct answer gets one; an iPhone was seen failing to pair without it.
-  The country code a controller sends at commissioning is stored as the node's
-  Location, until its last fabric is gone. After a restart the node takes up
-  only the subscriptions it held when it stopped, no longer those a controller
-  had ended. Which entities are exposed and what reaches Home
-  Assistant is unchanged.
+- go-fabric v0.49.0 (was v0.48.0) and go-fabric-ui v0.34.0 (was v0.33.0).
+  Pairing: an iPhone's mDNS question that asks for a direct answer gets one; an
+  iPhone was seen failing to pair without it. The country code a controller
+  sends at commissioning is stored as the node's Location, until its last
+  fabric is gone. After a restart the node takes up only the subscriptions it
+  held when it stopped, no longer those a controller had ended. Which entities
+  are exposed and what reaches Home Assistant is unchanged.
 
 ## [0.18.0] - 2026-12-26
 
