@@ -4,7 +4,7 @@
 # under go/ (go.mod: go 1.27.5).
 filippo.io/nistec v0.0.4
 github.com/apapsch/go-jsonmerge/v2 v2.0.0
-github.com/coder/websocket v1.8.16
+github.com/coder/websocket v1.8.17
 github.com/dustin/go-humanize v1.1.0
 github.com/google/uuid v1.6.0
 github.com/miekg/dns v1.1.74
@@ -16,8 +16,8 @@ modernc.org/libc v1.83.2
 modernc.org/mathutil v1.7.1
 modernc.org/memory v1.13.2
 modernc.org/sqlite v1.64.0
-sukramj.dev/go-ha-catalog v0.6.1
+sukramj.dev/go-ha-catalog v0.6.2
 sukramj.dev/go-hamapping v0.19.0
-sukramj.dev/go-hamqtt v0.44.0
-thingfabric.dev/go-fabric v0.49.0
+sukramj.dev/go-hamqtt v0.45.1
+thingfabric.dev/go-fabric v0.50.0
 thingfabric.dev/go-fabric-ui v0.34.0

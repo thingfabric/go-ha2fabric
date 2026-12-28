@@ -28,7 +28,7 @@ sections of its diagnostic reports) and the generated
 `<cluster>def` packages; in tests its
 in-process controller (`fabrictest`).
 
-- Source: <https://github.com/thingfabric/go-fabric>, module `thingfabric.dev/go-fabric`, pinned `v0.49.0`.
+- Source: <https://github.com/thingfabric/go-fabric>, module `thingfabric.dev/go-fabric`, pinned `v0.50.0`.
 - Copyright (C) 2026 The go-fabric Authors. Apache License 2.0. Its `NOTICE`
   (portions derived from matter.js, connectedhomeip, matterjs-server and the
   smaller works it names) and those projects' notices, with its own
@@ -62,23 +62,27 @@ in this build).
 The vocabulary go-hamapping reads: `model.Device`, `model.Entity`,
 `model.State`, `model.Command`.
 
-- Source: <https://github.com/SukramJ/go-hamqtt>, module `sukramj.dev/go-hamqtt`, pinned `v0.44.0`.
-- Copyright (c) 2026 SukramJ. MIT License.
+- Source: <https://github.com/SukramJ/go-hamqtt>, module `sukramj.dev/go-hamqtt`, pinned `v0.45.1`.
+- Copyright (c) 2026 SukramJ. MIT License. The portions of other projects in it
+  and their licences are in
+  [`licenses/modules/sukramj.dev/go-hamqtt/`](licenses/modules/sukramj.dev/go-hamqtt/).
 
 ### go-ha-catalog — MIT
 
 Home Assistant's tables; the daemon reads the MQTT schema's payload
 defaults the table's commands render.
 
-- Source: <https://github.com/SukramJ/go-ha-catalog>, module `sukramj.dev/go-ha-catalog`, pinned `v0.6.1`.
-- Copyright (c) 2026 SukramJ. MIT License.
+- Source: <https://github.com/SukramJ/go-ha-catalog>, module `sukramj.dev/go-ha-catalog`, pinned `v0.6.2`.
+- Copyright (c) 2026 SukramJ. MIT License; the tables derived from Home
+  Assistant Core are under the Apache License 2.0, see
+  [`licenses/modules/sukramj.dev/go-ha-catalog/`](licenses/modules/sukramj.dev/go-ha-catalog/).
 
 ### github.com/coder/websocket — ISC
 
 The WebSocket transport of the Home Assistant client: pure Go,
 context-aware, concurrent writes; the server family's choice.
 
-- Source: <https://github.com/coder/websocket>, module `github.com/coder/websocket`, pinned `v1.8.16`.
+- Source: <https://github.com/coder/websocket>, module `github.com/coder/websocket`, pinned `v1.8.17`.
 - Copyright (c) 2025 Coder. ISC License, see
   [`licenses/modules/github.com/coder/websocket/LICENSE.txt`](licenses/modules/github.com/coder/websocket/LICENSE.txt).
 
