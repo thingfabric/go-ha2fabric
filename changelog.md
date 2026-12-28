@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-28
+
+go-fabric v0.50.0 and go-fabric-ui v0.35.0. A node opens its pairing window on
+request. The store keeps its schema.
+
 ### Changed
 
 - **A node opens its pairing window on request.** An administrator opens it on
@@ -15,8 +20,8 @@ All notable changes to this project are documented here. The format follows
   `window_while_unpaired`) brings that back, for a setup that pairs with the
   configured `PASSCODE`. A daemon whose web UI cannot open a window (no
   `WEB_ADMIN`, or no web UI) opens it by itself as before.
-- go-fabric v0.50.0 (was v0.49.0). The debug log's lines of a request and its
-  answer share a `message_id`.
+- go-fabric v0.50.0 (was v0.49.0) and go-fabric-ui v0.35.0 (was v0.34.0). The
+  debug log's lines of a request and its answer share a `message_id`.
 - `github.com/coder/websocket` v1.8.17 (was v1.8.16), go-hamqtt v0.45.1 (was
   v0.44.0) and go-ha-catalog v0.6.2 (was v0.6.1).
 

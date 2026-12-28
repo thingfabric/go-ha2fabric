@@ -5,6 +5,14 @@ tracks the project release; the project's
 [changelog.md](https://github.com/thingfabric/go-ha2fabric/blob/main/changelog.md)
 has the details.
 
+## 0.20.0
+
+- **Changed:** to pair a node, open its pairing window on the web UI's pairing
+  page. Before, the window stayed open as long as nothing was paired. The
+  option `window_while_unpaired` brings that back. Existing pairings are not
+  affected.
+- Updated libraries (go-fabric 0.50.0, go-fabric-ui 0.35.0).
+
 ## 0.19.0
 
 - Pairing with an iPhone: the add-on answers a question that asks for a direct
