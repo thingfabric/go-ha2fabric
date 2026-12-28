@@ -33,6 +33,15 @@ var spake2Salt = []byte("go-ha2fabric-spake2p-salt")
 // internal/fabric/fabric.go:42 at 1d552bf).
 const spake2Iterations = 1000
 
+// WindowOnDemand reports whether the nodes leave their commissioning window
+// to the web UI's pairing page: unless WINDOW_WHILE_UNPAIRED, and only
+// where that page can open one — in the add-on, or stand-alone with a web
+// UI and WEB_ADMIN. Without such a page a node that waited for a request
+// could never be paired.
+func (c *Config) WindowOnDemand() bool {
+	return !c.WindowWhileUnpaired && c.WebListen != "" && (c.Addon || c.WebAdmin)
+}
+
 // Node is the node's configuration from the daemon's (go-fabric's
 // cookbook "Embed in a daemon", §2): the listen address, the
 // commissioning values, the identity with the daemon's version, the store
@@ -55,6 +64,7 @@ func (c *Config) Node(logger *slog.Logger) node.Config {
 			Discriminator:   c.Discriminator,
 			PBKDFIterations: spake2Iterations,
 			Salt:            spake2Salt,
+			WindowOnDemand:  c.WindowOnDemand(),
 		},
 		// The commissionable advertisement names the node an Aggregator: go-fabric
 		// infers DT from the first bridged device otherwise

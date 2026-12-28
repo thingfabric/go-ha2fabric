@@ -340,7 +340,7 @@ func (s *served) primed(ctx context.Context, r *nodeRun) {
 	// running has written them.
 	s.log.Info("ha2fabric.node_started", slog.Duration("waited", time.Since(r.began).Round(time.Millisecond)))
 	fabrics := logFabrics(ctx, r.n, s.log)
-	logPairing(r.n, fabrics, s.log)
+	logPairing(r.n, fabrics, s.ncfg.Commissioning.WindowOnDemand, s.log)
 	logMDNSInterfaces(r.n, mdnsInterfaces(s.ncfg), s.log)
 	s.ph.Lock()
 	defer s.ph.Unlock()
@@ -758,17 +758,23 @@ func logMDNSInterfaces(n *node.Node, names []string, logger *slog.Logger) {
 }
 
 // logPairing writes the pairing codes to the log (cookbook §7) only while
-// the node has no fabric, when its own window is open and the codes are
-// what a first controller needs; a node with a fabric, or whose fabrics
-// could not be read (fabrics < 0), logs only where the codes are: the
-// administrator's pairing page. The log is also the ring behind
+// the node has no fabric and opens its own window, when the codes are what
+// a first controller needs. A node with a fabric, or whose fabrics could
+// not be read (fabrics < 0), and one that leaves its window to the pairing
+// page (onDemand), whose window gets codes of its own, log only where the
+// codes are: that page. The log is also the ring behind
 // go-fabric-ui's Operations port, which states that nothing it returns
 // carries a passcode (fabricui/ operations.go:26-27 at v0.34.0): the codes
 // reach it only before the first pairing.
-func logPairing(n *node.Node, fabrics int, logger *slog.Logger) {
+func logPairing(n *node.Node, fabrics int, onDemand bool, logger *slog.Logger) {
 	if fabrics != 0 {
 		logger.Info("ha2fabric.pairing", slog.Int("fabrics", fabrics),
 			slog.String("hint", "the node is paired, so the pairing codes are not logged; an administrator finds them, and opens a window for another controller, on the web UI's pairing page"))
+		return
+	}
+	if onDemand {
+		logger.Info("ha2fabric.pairing", slog.Int("fabrics", 0),
+			slog.String("hint", "no controller has paired and the commissioning window is closed: an administrator opens it on the web UI's pairing page, which shows the codes; WINDOW_WHILE_UNPAIRED=true keeps it open instead"))
 		return
 	}
 	payload, err := n.SetupPayload()

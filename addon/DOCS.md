@@ -18,11 +18,11 @@ armv7 installation stays at 0.7.0.
 2. Choose what to expose. By default the add-on follows Home Assistant's
    **Settings → Voice assistants → Expose** list (exposed to Assist). Add
    entities with `include`, remove them with `exclude`.
-3. Open the add-on's **Web UI** (the side panel). It shows the pairing QR
-   code and the manual code, and every entity with the reason it is or is
-   not served.
-4. In your controller's app, add an accessory and scan the QR code (or type
-   the manual code). The code works while no controller has paired yet.
+3. Open the add-on's **Web UI** (the side panel). It shows every entity with
+   the reason it is or is not served.
+4. On its **Pair** page, open the pairing window. In your controller's app,
+   add an accessory and scan the QR code the page shows (or type the manual
+   code). The window closes when a controller has paired or its time is up.
 5. The passcode is random unless you set the `passcode` option: the add-on
    draws one on its first start and keeps it. Options saved before 0.7.0
    keep the old default 20202021, a public test value; the status page
@@ -79,6 +79,7 @@ not mapped; the selection page shows each entity's verdict and reason.
 | `label` | str | `Matter Bridge` | The bridge's name as controllers show it (at most 32 bytes). |
 | `expose_assist` | bool | `true` | Serve the entities exposed to Assist. |
 | `camera` | bool | `false` | Serve cameras with a live stream (opt-in, not yet tested with Apple Home). The bridge relays the WebRTC signalling to Home Assistant (go2rtc) and also accepts Matter over TCP on its port. |
+| `window_while_unpaired` | bool | `false` | Keep the pairing window open for as long as no controller has paired, with the `passcode` and `discriminator` above. Off, the **Pair** page opens it, with codes of its own. Applies to every node. |
 | `include` | list | `[]` | Entity ids or globs always served. |
 | `exclude` | list | `[]` | Entity ids or globs never served. |
 | `include_labels` | list | `[]` | Home Assistant labels (name or id) whose entities are served. A label whose name holds a comma is named by its id. |

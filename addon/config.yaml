@@ -107,6 +107,7 @@ options:
   label: Matter Bridge
   expose_assist: true
   camera: false
+  window_while_unpaired: false
   include: []
   exclude: []
   include_labels: []
@@ -129,6 +130,7 @@ schema:
   label: str(1,32)
   expose_assist: bool
   camera: bool
+  window_while_unpaired: bool?
   include:
     - str
   exclude:

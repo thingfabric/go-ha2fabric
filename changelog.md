@@ -8,6 +8,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **A node opens its pairing window on request.** An administrator opens it on
+  the web UI's pairing page, which shows the codes; a node nobody is pairing
+  accepts no pairing and is not announced. Before, the window was open for as
+  long as no controller had paired. `WINDOW_WHILE_UNPAIRED=true` (the add-on's
+  `window_while_unpaired`) brings that back, for a setup that pairs with the
+  configured `PASSCODE`. A daemon whose web UI cannot open a window (no
+  `WEB_ADMIN`, or no web UI) opens it by itself as before.
 - go-fabric v0.50.0 (was v0.49.0). The debug log's lines of a request and its
   answer share a `message_id`.
 - `github.com/coder/websocket` v1.8.17 (was v1.8.16), go-hamqtt v0.45.1 (was

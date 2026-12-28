@@ -174,6 +174,12 @@ type Config struct {
 	// a Home Assistant administrator, through Ingress, is the web UI's
 	// administrator (cmd/ha2fabric admin).
 	WebAdmin bool
+	// WindowWhileUnpaired opens each node's commissioning window by itself
+	// while no controller has paired it (WINDOW_WHILE_UNPAIRED, default
+	// false: an administrator opens it on the pairing page). Where no page
+	// can open one, the nodes open theirs whatever it says
+	// ([Config.WindowOnDemand]).
+	WindowWhileUnpaired bool
 
 	// Camera maps camera entities onto go-fabric's Camera device type and
 	// relays their WebRTC signalling (CAMERA, default false). It is off
@@ -322,6 +328,7 @@ func Load(args []string, env Env, out io.Writer) (*Config, error) {
 	allow := str("web-allow", "WEB_ALLOW", "", "client addresses allowed on the web UI (comma-separated); empty allows all")
 	allowedHosts := str("web-allowed-hosts", "WEB_ALLOWED_HOSTS", "", "DNS names the web UI answers under besides loopback names and IP addresses (comma-separated)")
 	webAdmin := str("web-admin", "WEB_ADMIN", "false", "stand-alone: let the web UI write and show the pairing code")
+	window := str("window-while-unpaired", "WINDOW_WHILE_UNPAIRED", "false", "keep a node's commissioning window open while no controller has paired it; by default the web UI's pairing page opens it")
 	cam := str("camera", "CAMERA", "false", "map camera entities and relay their WebRTC signalling (opt-in)")
 	limit := str("node-limit", "NODE_LIMIT", strconv.Itoa(DefaultNodeLimit), "how many nodes the web UI may create beside the configured one")
 	issue := str("issue-url", "ISSUE_URL", DefaultIssueURL, "where the web UI files an issue about a diagnostic report, {title} and {body} its placeholders; off offers none")
@@ -461,6 +468,11 @@ func Load(args []string, env Env, out io.Writer) (*Config, error) {
 		add("WEB_ADMIN must be true or false, got %q", *webAdmin)
 	} else {
 		c.WebAdmin = b
+	}
+	if b, err := strconv.ParseBool(*window); err != nil {
+		add("WINDOW_WHILE_UNPAIRED must be true or false, got %q", *window)
+	} else {
+		c.WindowWhileUnpaired = b
 	}
 	if b, err := strconv.ParseBool(*cam); err != nil {
 		add("CAMERA must be true or false, got %q", *cam)
