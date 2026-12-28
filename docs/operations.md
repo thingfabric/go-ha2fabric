@@ -134,7 +134,7 @@ holds for 0.17.0 (go-fabric v0.47.0): its first start moves the store to
 version 13, and an older daemon refuses it.
 
 A store that has lost its fabrics shows at start as `ha2fabric.fabrics
-count=0` with the commissioning window open (`commissioning.own_window.open`),
+count=0` (with its own window, `commissioning.own_window.open` too),
 although the entities are still listed. Restoring the add-on from a backup
 taken while it was paired brings the store and with it the pairing back; the
 entities keep their endpoint numbers. Pairing again instead gives the bridge
@@ -214,7 +214,7 @@ concern.
 parse or holds an invalid passcode is renamed to
 `passcode.json.corrupt-<unix seconds>`, logged (`nodes.passcode_corrupt`),
 and a new one is drawn; a paired node keeps its fabrics, since the passcode
-opens only the node's own window, which opens without a fabric. One that
+opens only the node's own window (`WINDOW_WHILE_UNPAIRED`). One that
 cannot be read, moved aside or written does not stop the daemon: the node
 runs on a random passcode for that start only, logged at error
 (`ha2fabric.passcode`) and shown as the status warning `passcode_not_kept`,
@@ -879,18 +879,28 @@ add-on.
 
 ## Pairing
 
-The pairing code is on the web UI's pairing page with its QR code (for an
-administrator), and in the log at start (`ha2fabric.pairing`) while the node
-has no fabric; a paired node does not log its codes, which then open
-nothing but the window that opens again once its last fabric goes. The node opens its commissioning window when no controller
-has paired; the first controller closes it. To pair a second ecosystem,
-open a pairing window from the first controller (its multi-admin sharing
-of the bridge), or from the web UI's pairing page, which opens one with
-fresh credentials and shows their codes. On a node without a fabric, the
-node's own window on the configured codes opens again when the page's
-window closes or expires, so closing it from the page once leaves the
-own window open; a second close closes that too (go-fabric-ui
-`Options.ConfiguredWindow`, which the daemon leaves off).
+An administrator opens the pairing window on the web UI's pairing page,
+which gives it fresh credentials and shows their codes with a QR code. The
+window closes when a controller has paired, when the page closes it, or
+when its time is up, and stays closed: a node without a fabric that nobody
+is pairing accepts no pairing and is not announced as commissionable. The
+log at start (`ha2fabric.pairing`) says where the window is opened. A second
+ecosystem is paired the same way, or from the first controller (its
+multi-admin sharing of the bridge).
+
+`WINDOW_WHILE_UNPAIRED=true` (the add-on's `window_while_unpaired`) keeps a
+node's own window open for as long as it has no fabric, on the configured
+passcode and discriminator, as before 0.20.0. Its codes are in the log at
+start until the first controller has paired. When a window the page opened
+closes on such a node, the own window opens again; a second close closes
+that too (go-fabric-ui `Options.ConfiguredWindow`, which the daemon leaves
+off).
+
+A daemon whose web UI cannot open a window does this whatever the setting
+says, since nobody could pair it otherwise: stand-alone without `WEB_ADMIN`,
+or without a web UI. In the add-on the page needs a Home
+Assistant administrator and the Supervisor version of
+[The web UI](#the-web-ui); with an older Supervisor, set the option.
 
 The configured node's passcode is `PASSCODE` (the add-on's `passcode`
 option) or, unset, a random valid one drawn on the first start and kept in
@@ -929,9 +939,9 @@ for all its fabrics, so a different scope is a different node.
 - **Its scope** is its own selection page alone: a new node serves
   nothing until its entities are picked there. `EXPOSE_ASSIST`,
   `INCLUDE`, `EXCLUDE` and the label lists are the configured node's.
-- **Pairing**: each node has its own pairing page and codes, and opens
-  its commissioning window while no controller has paired it; until then
-  its codes are in the log at its start (`ha2fabric.pairing node=<key>`).
+- **Pairing**: each node has its own pairing page, codes and window
+  ([Pairing](#pairing)); its line in the log at its start is
+  `ha2fabric.pairing node=<key>`.
 - **Rename** changes the name in the selector and the status page, and
   the running node's `NodeLabel` (cut to 32 bytes), at once: the node
   persists it and reports it to its controllers' subscriptions (go-fabric
@@ -983,8 +993,8 @@ fixtures' entities take the numbers they had before the erase). The
 controllers see a new device either way: the fabric is new. It keeps the configuration, `selection.json` (a registry node's
 `selection-<key>.json`), a registry node's record, the passcode and the
 discriminator, so the pairing codes stay the same. The node comes back
-pending and starts once its bridge applied Home Assistant's list, with its
-commissioning window open: the log says `ha2fabric.node_erased`, then
+pending and starts once its bridge applied Home Assistant's list, ready to
+be paired ([Pairing](#pairing)): the log says `ha2fabric.node_erased`, then
 `ha2fabric.node_started`, `ha2fabric.fabrics count=0` and
 `ha2fabric.pairing`. A pending node is not erased (`503 node_pending`). The controllers keep a dead bridge until it is
 removed there. A node that does not come back (`ha2fabric.node_lost`)

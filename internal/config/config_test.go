@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -242,6 +243,41 @@ func TestNodeConfig(t *testing.T) {
 	nc = c.Node(nil)
 	if err := nc.Validate(); err != nil || !nc.Network.TCP.Incoming || nc.Network.TCP.Outgoing {
 		t.Fatalf("TCP with the camera: %+v %v", nc.Network.TCP, err)
+	}
+}
+
+// TestWindowOnDemand: the nodes leave their window to the pairing page where
+// that page can open one, and only there; WINDOW_WHILE_UNPAIRED keeps it
+// open by itself.
+func TestWindowOnDemand(t *testing.T) {
+	for name, tc := range map[string]struct {
+		env  map[string]string
+		args []string
+		want bool
+	}{
+		"stand-alone, status page only": {nil, nil, false},
+		"stand-alone administrator":     {map[string]string{"WEB_ADMIN": "true"}, nil, true},
+		"administrator without a UI":    {map[string]string{"WEB_ADMIN": "true"}, []string{"--web-listen", ""}, false},
+		"administrator, while unpaired": {map[string]string{"WEB_ADMIN": "true", "WINDOW_WHILE_UNPAIRED": "true"}, nil, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := map[string]string{"HA_URL": "ws://a/api/websocket", "HA_TOKEN": "t", "PASSCODE": "34567890", "STORE_PATH": t.TempDir() + "/n.db"}
+			maps.Copy(env, tc.env)
+			c, err := Load(tc.args, MapEnv(env), io.Discard)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := c.Node(nil).Commissioning.WindowOnDemand; got != tc.want {
+				t.Fatalf("WindowOnDemand %v, want %v", got, tc.want)
+			}
+		})
+	}
+	addon := Config{Addon: true, WebListen: "0.0.0.0:8486"}
+	if !addon.WindowOnDemand() {
+		t.Error("the add-on opens its window by itself")
+	}
+	if _, err := Load(nil, MapEnv(map[string]string{"HA_URL": "ws://a/api/websocket", "HA_TOKEN": "t", "STORE_PATH": t.TempDir() + "/n.db", "WINDOW_WHILE_UNPAIRED": "perhaps"}), io.Discard); err == nil || !strings.Contains(err.Error(), "WINDOW_WHILE_UNPAIRED") {
+		t.Errorf("a value that is no boolean: %v", err)
 	}
 }
 

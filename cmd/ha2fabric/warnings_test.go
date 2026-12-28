@@ -87,11 +87,12 @@ func TestPasscode(t *testing.T) {
 
 // TestLogPairing: a node with a fabric, or whose fabrics could not be
 // read, logs no pairing code, only where to find it; the node without a
-// fabric logs its codes (TestRun).
+// fabric logs its codes (TestRun), unless its window waits for the pairing
+// page.
 func TestLogPairing(t *testing.T) {
-	for _, fabrics := range []int{1, 3, -1} {
+	for _, fabrics := range []int{1, 3, -1, 0} {
 		var logs safeBuffer
-		logPairing(nil, fabrics, slog.New(slog.NewTextHandler(&logs, nil)))
+		logPairing(nil, fabrics, fabrics == 0, slog.New(slog.NewTextHandler(&logs, nil)))
 		if out := logs.String(); !strings.Contains(out, "msg=ha2fabric.pairing") || strings.Contains(out, "manual_code") || strings.Contains(out, "qr_payload") || !strings.Contains(out, "pairing page") {
 			t.Fatalf("fabrics %d: %s", fabrics, out)
 		}

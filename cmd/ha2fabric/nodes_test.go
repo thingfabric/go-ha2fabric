@@ -414,6 +414,7 @@ type nodeStatus struct {
 	Enabled       bool   `json:"enabled"`
 	Erase         bool   `json:"erase"`
 	FabricCount   int    `json:"fabric_count"`
+	WindowOpen    bool   `json:"commissioning_window_open"`
 	Warnings      []struct {
 		Code    string `json:"code"`
 		Message string `json:"message"`
@@ -481,6 +482,40 @@ func eraseEnv(t *testing.T) (env config.Env, web string) {
 }
 
 const eraseBody = `{"confirm":"erase-node"}`
+
+// TestWindowOnRequest: where the pairing page can open a window, an unpaired
+// node has none until it does, logs no code, and has none again once the page
+// closed it. WINDOW_WHILE_UNPAIRED opens the node's own window at its start.
+func TestWindowOnRequest(t *testing.T) {
+	env, web := eraseEnv(t)
+	d := startDaemon(t, env, web)
+	if d.status("/api/v1/node/status").WindowOpen {
+		t.Error("the node opened its window by itself")
+	}
+	if logs := d.logs.String(); !strings.Contains(logs, "msg=ha2fabric.pairing ") || strings.Contains(logs, "manual_code=") {
+		t.Errorf("want a pairing line without a code\n%s", logs)
+	}
+	d.want(http.MethodPost, "/api/v1/node/pairing/window", "{}", http.StatusOK)
+	if !d.status("/api/v1/node/status").WindowOpen {
+		t.Error("the page's window is not open")
+	}
+	d.want(http.MethodPost, "/api/v1/node/pairing/window/close", "", http.StatusNoContent)
+	if d.status("/api/v1/node/status").WindowOpen {
+		t.Error("a window is open after the page closed its own")
+	}
+	d.stop()
+
+	d = startDaemon(t, func(key string) (string, bool) {
+		if key == "WINDOW_WHILE_UNPAIRED" {
+			return "true", true
+		}
+		return env(key)
+	}, web)
+	if !d.status("/api/v1/node/status").WindowOpen || !strings.Contains(d.logs.String(), "manual_code=") {
+		t.Errorf("WINDOW_WHILE_UNPAIRED: no window or no code in the log\n%s", d.logs.String())
+	}
+	d.stop()
+}
 
 // TestNodeErase erases the configured node and a registry node through the
 // web UI (go-fabric-ui contract 0.7.0): the node comes back on its erased

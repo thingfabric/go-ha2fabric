@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -320,19 +321,18 @@ func TestStopWhilePending(t *testing.T) {
 	}
 }
 
-// configuredManual is the configured node's manual pairing code, from the
-// pairing line without a node attribute.
-func configuredManual(t *testing.T, logs string) string {
+// configuredManual is the configured node's manual pairing code, from its
+// pairing page: no window is open, so the page has the configured codes.
+func configuredManual(t *testing.T, d *daemon) string {
 	t.Helper()
-	for line := range strings.Lines(logs) {
-		if strings.Contains(line, "msg=ha2fabric.pairing ") && !strings.Contains(line, " node=") {
-			if m := regexp.MustCompile(`manual_code=(\d+)`).FindStringSubmatch(line); m != nil {
-				return m[1]
-			}
-		}
+	var p struct {
+		Manual string `json:"manual_code"`
+		Open   bool   `json:"window_open"`
 	}
-	t.Fatalf("no pairing line of the configured node\n%s", logs)
-	return ""
+	if err := json.Unmarshal(d.want(http.MethodGet, "/api/v1/node/pairing", "", http.StatusOK), &p); err != nil || p.Manual == "" || p.Open {
+		t.Fatalf("GET /node/pairing: %+v %v", p, err)
+	}
+	return p.Manual
 }
 
 // TestStartFailsAfterPending: a Start that fails once the first list is
@@ -344,7 +344,7 @@ func TestStartFailsAfterPending(t *testing.T) {
 	srv := hatest.New(t)
 	env, web := registryEnv(t, srv)
 	d := startDaemon(t, env, web)
-	manual := configuredManual(t, d.logs.String())
+	manual := configuredManual(t, d)
 	d.stop()
 
 	restoreSeams(t)

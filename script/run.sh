@@ -44,6 +44,11 @@ export SNAPSHOT_ON_STOP="true"
 export EXPOSE_ASSIST="$(bashio::config 'expose_assist')"
 # Cameras are opt-in (docs/operations.md "Cameras (opt-in)").
 export CAMERA="$(bashio::config 'camera')"
+# Off, the web UI's pairing page opens the commissioning window; an
+# installation from before the option has none, which is off.
+if bashio::config.true 'window_while_unpaired'; then
+  export WINDOW_WHILE_UNPAIRED="true"
+fi
 # Lists arrive one item per line; the daemon splits on newlines and commas
 # (label names keep their spaces).
 INCLUDE=""
