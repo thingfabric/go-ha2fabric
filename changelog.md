@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- go-fabric v0.50.0 (was v0.49.0). The debug log's lines of a request and its
+  answer share a `message_id`.
+- `github.com/coder/websocket` v1.8.17 (was v1.8.16), go-hamqtt v0.45.1 (was
+  v0.44.0) and go-ha-catalog v0.6.2 (was v0.6.1).
+
 ## [0.19.0] - 2026-12-27
 
 go-fabric v0.49.0 and go-fabric-ui v0.34.0. The store keeps its schema.
