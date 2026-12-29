@@ -324,7 +324,13 @@ func Load(args []string, env Env, out io.Writer) (*Config, error) {
 	excludeLabels := str("exclude-labels", "EXCLUDE_LABELS", "", "Home Assistant labels (name or id) whose entities are never exposed (comma-separated)")
 	assist := str("expose-assist", "EXPOSE_ASSIST", "true", "follow Home Assistant's expose-to-Assist setting")
 	level := str("log-level", "LOG_LEVEL", "info", "debug, info, warn or error")
-	web := str("web-listen", "WEB_LISTEN", DefaultWebListen, "web UI address; empty disables it")
+	// Set and empty is an answer here, as it is for the flag: it turns the
+	// web UI off. Only an unset WEB_LISTEN takes the default.
+	webDefault := DefaultWebListen
+	if v, set := env("WEB_LISTEN"); set && strings.TrimSpace(v) == "" {
+		webDefault = ""
+	}
+	web := str("web-listen", "WEB_LISTEN", webDefault, "web UI address; empty disables it")
 	allow := str("web-allow", "WEB_ALLOW", "", "client addresses allowed on the web UI (comma-separated); empty allows all")
 	allowedHosts := str("web-allowed-hosts", "WEB_ALLOWED_HOSTS", "", "DNS names the web UI answers under besides loopback names and IP addresses (comma-separated)")
 	webAdmin := str("web-admin", "WEB_ADMIN", "false", "stand-alone: let the web UI write and show the pairing code")

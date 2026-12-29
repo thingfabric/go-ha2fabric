@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- go-fabric v0.51.0 (was v0.50.0). What it adds is for controllers.
+
+### Fixed
+
+- `WEB_LISTEN` set to nothing turns the web UI off, as the documentation says
+  and as `--web-listen ""` does. It opened the default address,
+  `127.0.0.1:8099`.
+
 ## [0.20.0] - 2026-12-28
 
 go-fabric v0.50.0 and go-fabric-ui v0.35.0. A node opens its pairing window on
