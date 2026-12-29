@@ -48,7 +48,7 @@ const (
 )
 
 // Defaults. The commissioning values are the public test values of
-// go-fabric's cookbook (docs/guides/embed-in-a-daemon.md §2 at v0.50.0, CSA test
+// go-fabric's cookbook (docs/guides/embed-in-a-daemon.md §2 at v0.51.0, CSA test
 // vendor 0xFFF1, product 0x8001). The passcode has no default: without
 // PASSCODE the configured node's is random, drawn on the first start and
 // kept beside the store (internal/nodes ConfiguredPasscode).
@@ -89,7 +89,7 @@ const (
 	SelectionFile = "selection.json"
 	// TestPasscode is the public test passcode of go-fabric's examples and
 	// test harness (fabrictest.DefaultPasscode, fabrictest/device.go:34 at
-	// v0.50.0) and the default before 0.7.0: valid, so it is honoured when
+	// v0.51.0) and the default before 0.7.0: valid, so it is honoured when
 	// set explicitly, with a warning. go-fabric exposes no list of such
 	// values; its validator refuses only the trivial ones.
 	TestPasscode = 20202021
@@ -185,7 +185,7 @@ type Config struct {
 	// relays their WebRTC signalling (CAMERA, default false). It is off
 	// until a live test with Apple Home has passed: go-fabric's ecosystem
 	// gate keeps camera clusters out of host devices before that
-	// (go-fabric docs/guides/camera.md:719-734 at v0.50.0).
+	// (go-fabric docs/guides/camera.md:740-755 at v0.51.0).
 	Camera bool
 
 	// NodeLimit is how many nodes the web UI may create beside the
@@ -324,7 +324,13 @@ func Load(args []string, env Env, out io.Writer) (*Config, error) {
 	excludeLabels := str("exclude-labels", "EXCLUDE_LABELS", "", "Home Assistant labels (name or id) whose entities are never exposed (comma-separated)")
 	assist := str("expose-assist", "EXPOSE_ASSIST", "true", "follow Home Assistant's expose-to-Assist setting")
 	level := str("log-level", "LOG_LEVEL", "info", "debug, info, warn or error")
-	web := str("web-listen", "WEB_LISTEN", DefaultWebListen, "web UI address; empty disables it")
+	// Set and empty is an answer here, as it is for the flag: it turns the
+	// web UI off. Only an unset WEB_LISTEN takes the default.
+	webDefault := DefaultWebListen
+	if v, set := env("WEB_LISTEN"); set && strings.TrimSpace(v) == "" {
+		webDefault = ""
+	}
+	web := str("web-listen", "WEB_LISTEN", webDefault, "web UI address; empty disables it")
 	allow := str("web-allow", "WEB_ALLOW", "", "client addresses allowed on the web UI (comma-separated); empty allows all")
 	allowedHosts := str("web-allowed-hosts", "WEB_ALLOWED_HOSTS", "", "DNS names the web UI answers under besides loopback names and IP addresses (comma-separated)")
 	webAdmin := str("web-admin", "WEB_ADMIN", "false", "stand-alone: let the web UI write and show the pairing code")
@@ -446,7 +452,7 @@ func Load(args []string, env Env, out io.Writer) (*Config, error) {
 		add("LABEL must not be empty")
 	} else if len(c.Label) > 32 {
 		// NodeLabel is at most 32 bytes (go-fabric
-		// cluster/core/basic_information.go:591-593 at v0.50.0).
+		// cluster/core/basic_information.go:591-593 at v0.51.0).
 		add("LABEL is %d bytes, at most 32", len(c.Label))
 	} else if !text.Safe(c.Label) {
 		add("LABEL must be UTF-8 text without control or bidirectional control characters, got %q", c.Label)
@@ -623,7 +629,7 @@ func allowedHost(h string) string {
 // add-on hands a list one item per line). Blank is every interface; an
 // empty name between separators or a name given twice is refused, as
 // go-fabric's node.Config.Validate refuses them (node/config.go:1322-1329
-// at v0.50.0),
+// at v0.51.0),
 // so the operator reads it here, with the variable's name, first.
 func splitInterfaces(s string, add func(string, ...any)) []string {
 	s = strings.TrimSpace(s)

@@ -159,6 +159,30 @@ func TestIssueURL(t *testing.T) {
 	}
 }
 
+// TestWebListenEmptyIsOff: WEB_LISTEN set to nothing turns the web UI off, as
+// --web-listen "" does; the flag wins over it.
+func TestWebListenEmptyIsOff(t *testing.T) {
+	for _, tc := range []struct {
+		env  map[string]string
+		args []string
+		want string
+	}{
+		{env: map[string]string{"WEB_LISTEN": ""}, want: ""},
+		{env: map[string]string{"WEB_LISTEN": " "}, want: ""},
+		{env: map[string]string{}, want: DefaultWebListen},
+		{env: map[string]string{"WEB_LISTEN": ""}, args: []string{"--web-listen", "127.0.0.1:9000"}, want: "127.0.0.1:9000"},
+	} {
+		tc.env["HA_URL"], tc.env["HA_TOKEN"] = "ws://a/api/websocket", "t"
+		c, err := Load(tc.args, MapEnv(tc.env), io.Discard)
+		if err != nil {
+			t.Fatalf("%v %v: %v", tc.env, tc.args, err)
+		}
+		if c.WebListen != tc.want {
+			t.Errorf("%v %v: listen %q, want %q", tc.env, tc.args, c.WebListen, tc.want)
+		}
+	}
+}
+
 func TestFlagsWin(t *testing.T) {
 	env := MapEnv(map[string]string{"HA_URL": "ws://a/api/websocket", "HA_TOKEN": "t", "LISTEN": ":6000", "LOG_LEVEL": "debug"})
 	c, err := Load([]string{"--listen", "[::]:5541", "--passcode", "34567890", "--discriminator", "0xABC", "--vendor-id", "65521", "--label", "Home", "--web-listen", "", "--dump-plan"}, env, io.Discard)
