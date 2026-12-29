@@ -135,7 +135,18 @@ func TestStopWithinBudget(t *testing.T) {
 	entered := make(chan struct{})
 	var once sync.Once
 	factoryReset = func(n *node.Node, ctx context.Context) error {
-		once.Do(func() { close(entered) })
+		once.Do(func() {
+			// The reset leaves the node's stop a fifth of the budget. One that
+			// runs out keeps the store open until the next Stop (go-fabric
+			// Node.Stop), and Windows does not remove an open file: this Stop
+			// is that one, before the test's directory goes.
+			t.Cleanup(func() {
+				if err := n.Stop(context.Background()); err != nil {
+					t.Errorf("the node's last stop: %v", err)
+				}
+			})
+			close(entered)
+		})
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
