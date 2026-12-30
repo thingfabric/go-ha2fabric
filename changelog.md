@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-30
+
+go-hamapping v0.20.0, go-fabric v0.51.0 and go-hamqtt v0.46.0. The store keeps
+its schema.
+
 ### Changed
 
 - go-fabric v0.51.0 (was v0.50.0). What it adds is for controllers.
