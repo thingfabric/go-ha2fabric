@@ -9,6 +9,21 @@ All notable changes to this project are documented here. The format follows
 ### Changed
 
 - go-fabric v0.51.0 (was v0.50.0). What it adds is for controllers.
+- go-hamapping v0.20.0 (was v0.19.0) and go-hamqtt v0.46.0 (was v0.45.1):
+  - A `binary_sensor` whose state is `unknown` is unreachable until its next
+    known state. It went on showing the last value, a door as closed or an
+    alarm as normal.
+  - A cover, a valve and the level of a light or a speaker read null while the
+    entity's state is `unknown`, unless the state carries a value.
+  - A valve refuses to open for a limited time, because Home Assistant's
+    `open_valve` takes no duration; the web UI shows it as partially mapped.
+  - An air conditioner refuses a fan mode the entity does not list.
+  - On and Off of a switch and a light reach Home Assistant also when an older
+    state arrives at the same moment, or while the entity's state is not known.
+  - A climate that names a mode it does not list keeps its temperatures.
+- After a command that failed, the device takes Home Assistant's state twice, at
+  once and half a second later, so an On or Off that failed at once does not
+  stay on the device.
 
 ### Fixed
 

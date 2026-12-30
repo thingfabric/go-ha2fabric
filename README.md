@@ -63,9 +63,10 @@ Matter compliant or certified. See go-fabric's README, section "Not certified".
   subscribed controller; a controller's command becomes a `call_service`.
 - **Live topology.** A renamed, disabled, hidden or newly exposed entity
   moves the bridge at run time; the other endpoints keep their numbers.
-- **Reachability.** An `unavailable` entity is unreachable; an `unknown`
-  one stays reachable: its nullable attributes read null, an event forgets
-  its last value, other attributes keep their last value. While Home
+- **Reachability.** An `unavailable` entity is unreachable, and so is a
+  `binary_sensor` whose state is `unknown`. Any other `unknown` entity stays
+  reachable: its nullable attributes read null, an event forgets its last
+  value, other attributes keep their last value. While Home
   Assistant is away, every endpoint is unreachable.
 - **The family's web UI** ([go-fabric-ui](https://github.com/thingfabric/go-fabric-ui)
   `v0.14.1`, through Ingress in the add-on): health, the pairing code and the

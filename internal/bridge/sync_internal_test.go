@@ -211,6 +211,14 @@ func TestDroppedCommandRestoresTheState(t *testing.T) {
 			t.Fatal("a dropped command leaves the device at the controller's value: no re-apply and no sync owed")
 		}
 	})
+	// go-hamapping hands an On or Off out before the device stores its value
+	// (docs/by_design.md, "On and Off reach a switch and a light also where
+	// nothing changes"), so the state applied at once can be stored over.
+	t.Run("applied again", func(t *testing.T) {
+		b, _ := rangeBridge(t)
+		b.restore("climate.a")
+		waitFor(t, "a second apply", func() bool { return len(b.work) == 2 })
+	})
 	t.Run("unmapped", func(t *testing.T) {
 		b, _ := rangeBridge(t)
 		b.command(context.Background(), rangeCmd("no_such_method", "1"))

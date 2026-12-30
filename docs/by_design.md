@@ -61,16 +61,21 @@ matter-hub keeps an entity reachable while its state is `unknown`
 available (`isAvailable`,
 `matter/behaviors/home-assistant-entity-behavior.ts:44-49`), which each
 cluster reads its own way. go-ha2fabric's reachability is the same since the
-go-hamapping v0.11 lift: only `unavailable` makes an entity unreachable
-(`internal/adapt` `State`, `homeassistant/const.py:303,313`), and the value
-`unknown` reaches go-hamapping, which decides what each attribute makes of
-it: a nullable attribute reads null (a lock's LockState, a measurement), an
-event forgets its last value, and every other attribute keeps its last value
-(most rows apply nothing on `unknown`: a switch, a light, a cover or a
-climate keeps what it served). This accepts a last value rather than an
-unreachable device: reachability follows matter-hub's (Home Assistant still
-reports the entity), and what a value means is go-hamapping's to decide per
-row, which an unreachable `unknown` would hide.
+go-hamapping v0.11 lift, with one exception since v0.20: `unavailable` makes
+an entity unreachable (`internal/adapt` `State`,
+`homeassistant/const.py:303,313`), and the value `unknown` reaches
+go-hamapping, which decides what each attribute makes of it: a nullable
+attribute reads null (a lock's LockState, a cover's position, a valve's
+CurrentState, a measurement), an event forgets its last value, and every other
+attribute keeps its last value (a switch, a light or a climate keeps what it
+served). This accepts a last value rather than an unreachable device:
+reachability follows matter-hub's (Home Assistant still reports the entity),
+and what a value means is go-hamapping's to decide per row, which an
+unreachable `unknown` would hide.
+
+The exception is a `binary_sensor`: its state is all it has, in an attribute
+that cannot be null, so the last value would go on reading a door closed or an
+alarm normal. go-hamapping makes it unreachable until the next known state.
 
 ## Removal grace
 
@@ -200,7 +205,7 @@ answer and candidates go back through go-fabric's `camera.Provider`
 signals, and the controller's peer connection is with Home Assistant's
 provider itself (`camera/webrtc.py:264-273`). The stream declaration is
 therefore nominal — one video, audio and snapshot stream, the values of
-go-hamapping's camera row and its caveat (`rows/camera.yaml` at v0.19.0) —
+go-hamapping's camera row and its caveat (`rows/camera.yaml` at v0.20.0) —
 since Home Assistant names no codec, resolution or frame rate
 (`camera/entity.py:513-536`). A relay without a media stack needs no
 codec of its own and adds no hop to the stream.
