@@ -5,6 +5,20 @@ tracks the project release; the project's
 [changelog.md](https://github.com/thingfabric/go-ha2fabric/blob/main/changelog.md)
 has the details.
 
+## 0.21.0
+
+- **Changed:** a binary sensor whose state is `unknown` shows as unreachable
+  until its next known state. It went on showing the last value, a door as
+  closed or an alarm as normal.
+- A cover, a valve and the level of a light or a speaker show no value while
+  Home Assistant does not know their state.
+- A valve refuses to open for a limited time, because Home Assistant's
+  `open_valve` takes no duration.
+- An air conditioner refuses a fan mode the entity does not list.
+- An On or Off that failed at once no longer stays on the device in the
+  controller.
+- Updated libraries (go-fabric 0.51.0, go-hamapping 0.20.0).
+
 ## 0.20.0
 
 - **Changed:** to pair a node, open its pairing window on the web UI's pairing
