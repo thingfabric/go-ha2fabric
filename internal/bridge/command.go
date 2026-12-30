@@ -43,10 +43,20 @@ func (b *Bridge) onCommand(ctx context.Context, c model.Command) {
 	}
 }
 
+// restoreAgain is how long after a failed command its device takes Home
+// Assistant's state a second time ([Bridge.restore]): long enough for the
+// controller's request to have ended.
+const restoreAgain = 500 * time.Millisecond
+
 // restore carries Home Assistant's state of id onto its device again: a
 // command that did not reach Home Assistant, or failed there, left the
-// controller's value on the device (go-hamapping's OnChange runs after the
-// change). A full queue leaves a sync owed instead, which applies every
+// controller's value on the device. It does so twice. go-hamapping's OnChange
+// runs after the change for a level or a setpoint, but before it for an On or
+// an Off of a switch or a light and for a fan's write: the device stores the
+// controller's value when OnChange has returned, over a state applied until
+// then, so a command that fails at once needs the second time. A newer command
+// that succeeded in between can be shown undone until Home Assistant reports
+// its state. A full queue leaves a sync owed instead, which applies every
 // state. While Home Assistant is away (the command failed for want of a
 // connection), or back but not read again (Bridge.outage), the held state
 // is the one before the outage: applied, it would make the device
@@ -54,6 +64,11 @@ func (b *Bridge) onCommand(ctx context.Context, c model.Command) {
 // baseline, so a timestamp moved during the outage would fire a late
 // press. The unavailable state is applied instead, as unreachable does.
 func (b *Bridge) restore(id string) {
+	b.enqueueRestore(id)
+	time.AfterFunc(restoreAgain, func() { b.enqueueRestore(id) })
+}
+
+func (b *Bridge) enqueueRestore(id string) {
 	b.enqueue(func(ctx context.Context) {
 		g := b.owner[id]
 		switch {

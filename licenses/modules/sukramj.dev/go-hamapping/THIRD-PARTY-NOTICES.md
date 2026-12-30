@@ -30,7 +30,7 @@ packages the rows are typed by; in tests its in-process controller
 The Home Assistant vocabulary the table reads: `model.Device`,
 `model.Entity`, `model.State`, `model.Command`.
 
-- Source: <https://github.com/SukramJ/go-hamqtt>, module `sukramj.dev/go-hamqtt`, pinned `v0.44.0`.
+- Source: <https://github.com/SukramJ/go-hamqtt>, module `sukramj.dev/go-hamqtt`, pinned `v0.46.0`.
 - Copyright (c) 2026 SukramJ. MIT License.
 - Reason: the input is go-hamqtt's vocabulary.
 
@@ -40,7 +40,7 @@ Home Assistant's tables: platforms, device classes, units, feature flags,
 the MQTT schema with its defaults.
 
 - Source: <https://github.com/SukramJ/go-ha-catalog>, module
-  `sukramj.dev/go-ha-catalog`, pinned `v0.6.1` (snapshot 2026.12.2).
+  `sukramj.dev/go-ha-catalog`, pinned `v0.6.2` (snapshot 2026.12.3).
 - Copyright (c) 2026 SukramJ. MIT License.
 - Reason: Home Assistant facts come from the catalog's tables.
 

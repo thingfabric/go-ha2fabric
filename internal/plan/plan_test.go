@@ -76,7 +76,7 @@ func TestDryPlan(t *testing.T) {
 		"select.hall_scene":            {true, "exposed to Assist", "select/mode_select", "mappable"},
 		"climate.bedroom_ac":           {true, "exposed to Assist", "climate/air_conditioner", "partially_mappable"},
 		"vacuum.robo":                  {true, "exposed to Assist", "vacuum/robotic_vacuum_cleaner", "partially_mappable"},
-		"valve.garden":                 {true, "exposed to Assist", "valve/water_valve", "mappable"},
+		"valve.garden":                 {true, "exposed to Assist", "valve/water_valve", "partially_mappable"},
 		"water_heater.boiler":          {true, "exposed to Assist", "water_heater/thermostat", "partially_mappable"},
 		"media_player.kitchen_speaker": {true, "exposed to Assist", "media_player/speaker", "mappable"},
 		"media_player.living_tv":       {true, "exposed to Assist", "media_player/video_player", "partially_mappable"},

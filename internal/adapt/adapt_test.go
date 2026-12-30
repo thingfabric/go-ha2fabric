@@ -95,7 +95,7 @@ func TestEntitiesMeetTheirRows(t *testing.T) {
 		}), "climate/air_conditioner", contract.EligibilityPartial},
 		{"vacuum", state("vacuum.v", "docked", map[string]any{"supported_features": 12316.0}), "vacuum/robotic_vacuum_cleaner", contract.EligibilityPartial},
 		{"vacuum without start", state("vacuum.w", "docked", map[string]any{"supported_features": 4096.0}), "vacuum/unmapped", contract.EligibilityUnmappable},
-		{"valve", state("valve.v", "closed", map[string]any{"is_closed": true, "device_class": "water", "supported_features": 3.0}), "valve/water_valve", contract.EligibilityMappable},
+		{"valve", state("valve.v", "closed", map[string]any{"is_closed": true, "device_class": "water", "supported_features": 3.0}), "valve/water_valve", contract.EligibilityPartial},
 		{"water heater", state("water_heater.w", "eco", map[string]any{
 			"min_temp": 40.0, "max_temp": 65.0, "operation_list": []any{"off", "eco", "performance"}, "current_temperature": 52.0, "temperature": 55.0, "operation_mode": "eco", "supported_features": 11.0,
 		}), "water_heater/thermostat", contract.EligibilityPartial},
@@ -194,7 +194,7 @@ func TestEntityDescription(t *testing.T) {
 // tilt_start_angle and tilt_end_angle reach Description.Extra unchanged,
 // so go-hamapping folds the tilt onto Matter's axis by the cover's own ends
 // (go-hamapping changelog.md [0.15.0], "What a host must do"; the values of
-// its rows_cover_test.go TestCoverTiltFolds, "50/[0,100]", at v0.19.0):
+// its rows_cover_test.go TestCoverTiltFolds, "50/[0,100]", at v0.20.0):
 // open at 50 and closed at both ends, Home Assistant's 25 and 75 are half
 // closed and 50 open. Without them the default ends hold, 100 - position.
 func TestCoverTiltEnds(t *testing.T) {
