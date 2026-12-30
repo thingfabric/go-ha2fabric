@@ -52,9 +52,11 @@ const restoreAgain = 500 * time.Millisecond
 // command that did not reach Home Assistant, or failed there, left the
 // controller's value on the device. It does so twice. go-hamapping's OnChange
 // runs after the change for a level or a setpoint, but before it for an On or
-// an Off: the device stores the controller's value when OnChange has returned,
-// over a state applied until then, so a command that fails at once needs the
-// second time. A full queue leaves a sync owed instead, which applies every
+// an Off of a switch or a light and for a fan's write: the device stores the
+// controller's value when OnChange has returned, over a state applied until
+// then, so a command that fails at once needs the second time. A newer command
+// that succeeded in between can be shown undone until Home Assistant reports
+// its state. A full queue leaves a sync owed instead, which applies every
 // state. While Home Assistant is away (the command failed for want of a
 // connection), or back but not read again (Bridge.outage), the held state
 // is the one before the outage: applied, it would make the device

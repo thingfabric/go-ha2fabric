@@ -66,9 +66,9 @@ an entity unreachable (`internal/adapt` `State`,
 `homeassistant/const.py:303,313`), and the value `unknown` reaches
 go-hamapping, which decides what each attribute makes of it: a nullable
 attribute reads null (a lock's LockState, a cover's position, a valve's
-CurrentState, a measurement), an event forgets its last value, and every other
-attribute keeps its last value (a switch, a light or a climate keeps what it
-served). This accepts a last value rather than an unreachable device:
+CurrentState, a light's level, a measurement), an event forgets its last value, and every other
+attribute keeps its last value (a switch, a light's OnOff or a climate keeps
+what it served). This accepts a last value rather than an unreachable device:
 reachability follows matter-hub's (Home Assistant still reports the entity),
 and what a value means is go-hamapping's to decide per row, which an
 unreachable `unknown` would hide.
