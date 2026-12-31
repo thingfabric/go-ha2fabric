@@ -417,6 +417,7 @@ The lines to know:
 | `ha2fabric.token_in_clear` | warn | `HA_URL` is `ws://` to a host that is neither loopback nor the Supervisor (`host`; The token). |
 | `ha2fabric.supervisor` | info, warn | Add-on: the Supervisor's `version` and whether the web UI has an `admin` (2026.10.4 or later; a pre-release of 2026.10.4 counts as older); at warn when it is older; read again every 10 minutes (`recheck_in`), also once it passed: a Supervisor downgraded below 2026.10.4 takes the administrator away again. Logged when the version or the verdict changes. |
 | `ha2fabric.web_listen` | info, warn | Add-on: the web UI's address, the Supervisor's address of the add-on (`listen`); at warn when it was not read (`error`) and the web UI listens on every interface (Ports and addresses). |
+| `web.connections_refused` | warn | The web server closed connections because too many were open (`clients`: `admitted`, `loopback` or `refused`, those `WEB_ALLOW` does not list; the `last` address; how many since the last line, `refused`). At most one line per minute and kind (The web UI). |
 | `ha2fabric.supervisor_unreadable` | warn, then debug | Add-on: `GET /info` failed (`error`); retried every 30 s, every 10 minutes once a version was read; until a version is read the web UI is the status page only, and a gate that passed stays open. |
 | `ha2fabric.node_erased` | info | A node was erased in the web UI (`node=<key>` for a registry node): `fabrics_removed`, `elapsed`; the node comes back next, with `ha2fabric.fabrics count=0` and `ha2fabric.pairing`. At warn with `error` when the reset failed part-way. |
 | `ha2fabric.node_limit` | warn | At start: `nodes.json` holds more nodes (`nodes`) than `NODE_LIMIT` (`limit`) allows; all start, the web UI creates no more (Nodes). |
@@ -691,6 +692,17 @@ the connection comes from: in a container on a bridge network with a
 published port (rather than `--network host`), that can be the bridge
 network's gateway for every client, and a `WEB_ALLOW` naming it then admits
 everyone who reaches the published port.
+
+The web server bounds what a client can hold. An answer has to be written
+within three minutes of its request, or the connection is closed; the event
+streams are not cut, since each write of a stream sets its own deadline. At
+most 256 connections are open at once, and 128 from one address (behind
+Ingress or a reverse proxy every user has the proxy's); loopback clients are
+counted apart with the same numbers, so the health probe has room, and so are
+the clients `WEB_ALLOW` does not list, with 16 connections and 4 from one
+address: they get their 403 and the connection's end. A connection beyond
+that is closed at once and logged (`web.connections_refused`). The numbers
+are this project's judgement, not a measured capacity.
 
 Every request's `Host` is checked: loopback names (`localhost`) and IP
 addresses pass; a DNS name passes only when `WEB_ALLOWED_HOSTS` lists it

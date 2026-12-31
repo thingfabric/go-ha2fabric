@@ -31,6 +31,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"slices"
 	"strings"
 	"time"
@@ -70,6 +71,45 @@ type Server struct {
 	log   *slog.Logger
 	allow []net.IP
 	h     http.Handler
+	// limits are the defaults; the tests shorten them.
+	limits limits
+}
+
+// limits are the server's bounds on a connection's time and on the number
+// of connections.
+type limits struct {
+	// header, read and idle bound a request's headers, the whole request
+	// and a keep-alive connection's pause between two.
+	header, read, idle time.Duration
+	// write bounds a request from its headers read to its answer written.
+	write time.Duration
+	// Connections open at once, of a group and of one address in it:
+	// loopback clients, the clients the filter admits, those it refuses.
+	loopback, admitted, refused [2]int
+}
+
+// defaultLimits: no protocol sets these numbers; they are this module's
+// judgement.
+//
+// write is above the longest work an administrator's request may do —
+// go-fabric-ui gives it two minutes (fabricui/handlers_node.go:780-788 at
+// v0.35.0, detachedTimeout) — and leaves a minute to send the answer. An
+// event stream (GET /api/v1/node/stream) is not cut by it: go-fabric-ui
+// replaces the deadline before each write of a stream, the heartbeat's
+// included (fabricui/stream.go:104-108 at v0.35.0).
+//
+// One address may hold go-fabric-ui's event streams, 64 at once
+// (fabricui.DefaultMaxStreams), and as many connections besides: behind
+// Ingress or a reverse proxy every user comes from the proxy's address. A
+// group holds twice that, so one address does not fill it. Loopback has a
+// group of its own, so the health probe is answered whatever the network
+// does; and so have the clients WEB_ALLOW does not list, which get a short
+// 403 and need few.
+func defaultLimits() limits {
+	return limits{
+		header: 10 * time.Second, read: 30 * time.Second, idle: 120 * time.Second, write: 3 * time.Minute,
+		loopback: [2]int{256, 128}, admitted: [2]int{256, 128}, refused: [2]int{16, 4},
+	}
 }
 
 // New returns the server; [Server.Run] binds it. It fails on an Allow
@@ -83,7 +123,7 @@ func New(opts Options) (*Server, error) {
 	if opts.UI.Logger == nil {
 		opts.UI.Logger = log
 	}
-	s := &Server{opts: opts, log: log}
+	s := &Server{opts: opts, log: log, limits: defaultLimits()}
 	for _, a := range opts.Allow {
 		ip := net.ParseIP(a)
 		if ip == nil {
@@ -116,6 +156,8 @@ func (s *Server) filter(next http.Handler) http.Handler {
 		host, _, err := net.SplitHostPort(r.RemoteAddr)
 		ip := net.ParseIP(host)
 		if err != nil || ip == nil || !slices.ContainsFunc(s.allow, ip.Equal) {
+			// The connection has nothing more to ask.
+			w.Header().Set("Connection", "close")
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
@@ -219,15 +261,28 @@ func loopbackHost(host string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
+// pools is the connection pool of a client's address: loopback's, the
+// admitted clients' or the refused ones' (limits).
+func (s *Server) pools() func(netip.Addr) *connPool {
+	pool := func(name string, l [2]int) *connPool { return &connPool{name: name, total: l[0], perClient: l[1]} }
+	loopback, admitted, refused := pool("loopback", s.limits.loopback), pool("admitted", s.limits.admitted), pool("refused", s.limits.refused)
+	return func(client netip.Addr) *connPool {
+		switch {
+		case client.IsLoopback():
+			return loopback
+		case len(s.allow) == 0 || slices.ContainsFunc(s.allow, net.IP(client.AsSlice()).Equal):
+			return admitted
+		default:
+			return refused
+		}
+	}
+}
+
 // Run serves until ctx ends.
 func (s *Server) Run(ctx context.Context) error {
-	// No WriteTimeout: the UI's event stream (GET /api/v1/node/stream)
-	// is a response that stays open; the handler's heartbeat ends it on a
-	// dead client.
 	srv := &http.Server{
 		Addr: s.opts.Listen, Handler: s.Handler(),
-		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second,
-		IdleTimeout: 120 * time.Second,
+		ReadHeaderTimeout: s.limits.header, ReadTimeout: s.limits.read, WriteTimeout: s.limits.write, IdleTimeout: s.limits.idle,
 	}
 	var lc net.ListenConfig
 	ln, err := lc.Listen(ctx, "tcp", s.opts.Listen)
@@ -238,6 +293,10 @@ func (s *Server) Run(ctx context.Context) error {
 		_ = ln.Close()
 		return fmt.Errorf("web: %s bound %s, which is not a loopback address; with WEB_ADMIN and no WEB_ALLOW the web UI serves loopback only", s.opts.Listen, ln.Addr())
 	}
+	ln = limitConns(ln, s.pools(), func(pool string, client netip.Addr, refused int) {
+		s.log.Warn("web.connections_refused", slog.String("clients", pool), slog.String("last", client.String()), slog.Int("refused", refused),
+			slog.String("hint", "too many connections at once; more are closed until some end"))
+	})
 	s.log.Info("web.listening", slog.String("addr", ln.Addr().String()), slog.Int("allow", len(s.allow)))
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()
