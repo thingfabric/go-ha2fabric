@@ -390,6 +390,7 @@ set the variable (`-v /path/ca.pem:/ca.pem:ro -e SSL_CERT_FILE=/ca.pem`).
 | `auth` | each connection | `websocket_api/auth.py:25-46` |
 | `subscribe_events` `state_changed`, `entity_registry_updated`, `device_registry_updated`, `label_registry_updated` | each connection | `websocket_api/commands.py:192-231`; `helpers/label_registry.py:23-26` |
 | `config/entity_registry/list`, `config/device_registry/list`, `config/area_registry/list`, `config/label_registry/list`, `get_states`, `get_config`, `homeassistant/expose_entity/list` | each connection and each registry change, one read shared by every node on the connection; a sync that failed is retried after 5 s, doubling to 5 minutes | `config/entity_registry.py:43-68`, `config/device_registry.py:75-101`, `config/area_registry.py:23-37`, `config/label_registry.py:26-40`, `websocket_api/commands.py:463-479, 752-760`, `homeassistant/exposed_entities.py:585-610` |
+| `entity/source`, `subscribe_entities`, `unsubscribe_events` | in place of `get_states`, once that was too large to arrive (below) | `websocket_api/commands.py:532-625, 947-975, 325-342` |
 | `call_service` | a controller's command | `websocket_api/commands.py:345-374` |
 | `ping` | every 30 s | `websocket_api/commands.py:824-830` |
 | `camera/webrtc/offer`, `camera/webrtc/candidate`, `unsubscribe_events` | a controller's camera session, with `CAMERA` | `camera/webrtc.py:252-303, 333-348`, `websocket_api/commands.py:325-342` |
@@ -416,12 +417,29 @@ label would exclude nothing), and is left out otherwise; so is an area.
 A state over 256 KiB is read without its attributes (`ha.state_oversized`),
 and its entity is unmappable with the plan line "state over 256 KiB": its
 endpoint is removed rather than built from a state without its
-description, and a state under the cap brings it back on its number. The cap
-keeps `get_states` far below the client's
-read limit of 64 MiB a message; a message over it ends the connection, and
-the sync's error, on the status page as `sync_failed`, reads `… exceeds
-the read limit of 67108864 bytes`. Home Assistant's error text is cut to
-512 bytes in errors, the log and the status.
+description, and a state under the cap brings it back on its number.
+
+Home Assistant sends all states in one message and bounds neither their
+number nor their attributes, so large attributes of one entity must not cost
+the others their state. The daemon holds at most 64 MiB of a message. Beyond
+32 MiB each state's attributes may take less the fuller the message is (a
+128th of the room left, this daemon's own figure), so large ones are dropped
+as above and ordinary ones stay. In the add-on the Supervisor's proxy ends the
+connection at a message over 64 MiB (`homeassistant/websocket.py:43` at
+35a0ef4). The daemon then reads the states in parts for as long as it runs
+(`ha.states_in_parts`, once): `entity/source` for the entity ids and
+`subscribe_entities` for 200 of them at a time, fewer when a part is too large
+as well; each time costs one reconnect. A state set over Home Assistant's REST
+API without an entity behind it is not read then. What to do:
+`ha.state_oversized` names each entity with large attributes; make them
+smaller at their source — a JSON attributes topic, a template — or
+disable the entity. Three things are not covered: a single state of 64 MiB or
+more, and one `state_changed` with the old and the new state together that
+large, end the connection in the add-on each time; and a registry list that
+large fails every sync, with `… exceeds the read limit of 67108864 bytes` on
+the status page as `sync_failed`, while the connection stays.
+Home Assistant's error text is cut to 512 bytes in errors, the log and the
+status.
 
 ## Logs
 
@@ -463,7 +481,9 @@ The lines to know:
 | `ha.connected` / `ha.disconnected` | info / warn | The Home Assistant connection. |
 | `ha.token_refused` | warn | Home Assistant refused the access token (`auth_invalid`); retried after `retry_in` (five minutes, doubling to an hour). Also the status warning `ha_token_refused`. |
 | `ha.entry_skipped` | warn, then debug | An entry of a list (`command`) did not decode and was skipped (`skipped` of `of`, the first `error`); at warn the first time per list. What it means for the entities: What the daemon reads and writes. |
-| `ha.state_oversized` | warn, then debug | A state over 256 KiB (`entity_id`, `bytes`, `max`), in `get_states` or a `state_changed`; its attributes were dropped, and the entity is unmappable until a state under the cap (its plan line says so). At warn the first time per entity (a `state_changed` once for each node's bridge). |
+| `ha.states_in_parts` | warn | All states together did not fit one message (`error`); they are read in parts from now on (What the daemon reads and writes). |
+| `ha.message_too_large` | warn | A command's result was over 64 MiB and was read past (`max`); the command failed, the connection stays. |
+| `ha.state_oversized` | warn, then debug | A state over 256 KiB, or one with large attributes among states that are too large altogether (`entity_id`, `bytes`, `max`), in `get_states` or a `state_changed`; its attributes were dropped, and the entity is unmappable until a state under the cap (its plan line says so). At warn the first time per entity (a `state_changed` once for each node's bridge). |
 | `bridge.synced` | info | A sync: candidates, devices, endpoints added, replaced, removed. |
 | `bridge.sync_failed` | error | A sync could not read Home Assistant (`error`); the endpoints stay as the last sync left them. A batch go-fabric refused in part (`bridge.batch`) counts as a failed sync too. While Home Assistant stays connected it is tried again after 5 seconds, doubling to 5 minutes, until a sync succeeds; from the second failure in a row the status page shows `sync_failed`. |
 | `bridge.queue_full` | error | Home Assistant sent events faster than the bridge applies them; a re-sync follows once the queue is drained. One line at the first dropped event, then one every 10 seconds with the count (`dropped`) while events keep being dropped. |

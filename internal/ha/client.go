@@ -43,9 +43,11 @@ var (
 	// ErrDisconnected is a command whose connection dropped before its
 	// result arrived.
 	ErrDisconnected = errors.New("ha: connection dropped")
-	// ErrReadLimit is a message of Home Assistant over the read limit
-	// (Options.ReadLimit): the connection ends with it, and a command
-	// whose result it was fails with it beside ErrDisconnected.
+	// ErrReadLimit is a message of Home Assistant over the read limit:
+	// Options.ReadLimit, or that of a proxy between (the Supervisor's), which
+	// ends the connection. A command whose result was over Options.ReadLimit
+	// fails with it and the connection stays; any other message over it ends
+	// the connection, so what it said is read again.
 	ErrReadLimit = errors.New("ha: a message from Home Assistant exceeds the read limit")
 )
 
@@ -59,8 +61,10 @@ const (
 	// a refused token: minutes, then hourly.
 	DefaultAuthBackoff    = 5 * time.Minute
 	DefaultAuthMaxBackoff = time.Hour
-	// DefaultReadLimit bounds one frame. get_states and the registry lists
-	// of a large installation run to megabytes.
+	// DefaultReadLimit bounds what one message may take in memory.
+	// get_states and the registry lists of a large installation run to
+	// megabytes. The Supervisor's proxy passes messages of the same size at
+	// most (supervisor homeassistant/websocket.py:43 at 35a0ef4).
 	DefaultReadLimit = 64 << 20
 )
 
@@ -93,7 +97,9 @@ type Options struct {
 	// Assistant refused the token (auth_invalid), which doubles per
 	// refusal. 0 is DefaultAuthBackoff and DefaultAuthMaxBackoff.
 	AuthBackoff, AuthMaxBackoff time.Duration
-	// ReadLimit bounds one frame; 0 is DefaultReadLimit.
+	// ReadLimit bounds one message in memory; 0 is DefaultReadLimit. Large
+	// attributes of a state are left out of a message rather than counted
+	// (readFrame).
 	ReadLimit int64
 	// ImageLimit bounds a camera still ([Client.Image]); 0 is
 	// DefaultImageLimit.
@@ -142,6 +148,10 @@ type Client struct {
 	// oversized holds the entities whose state over MaxStateBytes was
 	// logged (GetStates); guarded by skippedMu.
 	oversized map[string]bool
+
+	// parts is how many entities one part of the states holds once
+	// get_states was too large to arrive, 0 before (statesInParts).
+	parts atomic.Int32
 }
 
 // New returns a client; [Client.Run] connects it.
@@ -328,6 +338,8 @@ func (c *Client) serve(ctx context.Context, h Handler) (up time.Duration, authed
 		_ = ws.Close(websocket.StatusPolicyViolation, "auth")
 		return 0, false, err
 	}
+	// From here on readFrame holds the limit.
+	ws.SetReadLimit(-1)
 	// The refusal ends with this authentication, not with the end of the
 	// connection it opens.
 	c.setRefused(false)
@@ -411,7 +423,7 @@ func (c *Client) auth(ctx context.Context, ws *websocket.Conn) (string, error) {
 	case TypeAuthOK:
 		return first.HAVersion, nil
 	default:
-		return "", fmt.Errorf("ha: expected auth_required, got %q", first.Type)
+		return "", fmt.Errorf("ha: expected auth_required, got %q", Excerpt(first.Type))
 	}
 	b, err := json.Marshal(map[string]string{"type": TypeAuth, "access_token": c.opts.Token})
 	if err != nil {
@@ -430,7 +442,7 @@ func (c *Client) auth(ctx context.Context, ws *websocket.Conn) (string, error) {
 	case TypeAuthInvalid:
 		return "", fmt.Errorf("%w: %s", ErrAuthInvalid, Excerpt(reply.Message))
 	default:
-		return "", fmt.Errorf("ha: expected auth_ok, got %q", reply.Type)
+		return "", fmt.Errorf("ha: expected auth_ok, got %q", Excerpt(reply.Type))
 	}
 }
 
@@ -450,11 +462,19 @@ func readOne(ctx context.Context, ws *websocket.Conn) (Message, error) {
 // to the handler.
 func (c *Client) read(ctx context.Context, s *session, h Handler) {
 	for {
-		_, b, err := s.ws.Read(ctx)
+		_, r, err := s.ws.Reader(ctx)
+		var b []byte
+		if err == nil {
+			b, err = readFrame(r, c.opts.ReadLimit)
+		}
+		if tl, ok := errors.AsType[*errFrameTooLarge](err); ok && s.answer(Message{ID: tl.result, err: err}) {
+			c.log.Warn("ha.message_too_large", slog.Int64("max", c.opts.ReadLimit), slog.String("hint", "a command's result was read past and the command failed"))
+			continue
+		}
 		if err != nil {
-			if errors.Is(err, websocket.ErrMessageTooBig) {
+			if websocket.CloseStatus(err) == websocket.StatusMessageTooBig {
 				// Named, so the sync's error says why.
-				err = fmt.Errorf("%w of %d bytes: %w", ErrReadLimit, c.opts.ReadLimit, err)
+				err = fmt.Errorf("%w of a proxy between Home Assistant and the daemon: %w", ErrReadLimit, err)
 			}
 			s.fail(fmt.Errorf("ha: read: %w", err))
 			return
@@ -488,16 +508,23 @@ func (c *Client) read(ctx context.Context, s *session, h Handler) {
 				}
 				h.Event(ev)
 			default:
-				s.mu.Lock()
-				ch := s.pending[m.ID]
-				delete(s.pending, m.ID)
-				s.mu.Unlock()
-				if ch != nil {
-					ch <- m
-				}
+				s.answer(m)
 			}
 		}
 	}
+}
+
+// answer hands m to the command it answers; false when none waits for it.
+func (s *session) answer(m Message) bool {
+	s.mu.Lock()
+	ch := s.pending[m.ID]
+	delete(s.pending, m.ID)
+	s.mu.Unlock()
+	if ch == nil {
+		return false
+	}
+	ch <- m
+	return true
 }
 
 // dropped is the error of a command whose connection ended with cause:
@@ -602,6 +629,9 @@ func (s *session) callWith(ctx context.Context, cmd map[string]any, sub bool, st
 			err := s.err
 			s.mu.Unlock()
 			return Message{}, dropped(err)
+		}
+		if m.err != nil {
+			return Message{}, m.err
 		}
 		// A ping's reply is a pong; every other command's a result with success
 		// (core websocket_api/messages.py:63-65 result_message, :81-104
@@ -729,14 +759,25 @@ func (c *Client) ListLabels(ctx context.Context) ([]Label, error) {
 	return listOf[Label](ctx, c, "config/label_registry/list", idOf("label_id", false))
 }
 
-// GetStates is get_states: every state the user may read
+// GetStates is every state the user may read: get_states
 // (websocket_api/commands.py:463-479 at 2026.12.2). A state that does not
 // decode is left out: its entity has no state for the sync and stays out
 // until its next state_changed. A state over MaxStateBytes comes without
 // its attributes (State.Oversized) and is logged with its entity id, at
-// Warn the first time for each entity.
+// Warn the first time for each entity. Once get_states did not arrive for
+// its size — the Supervisor's proxy ends the connection at such a message
+// — the states are read in parts instead, for the client's life
+// (statesInParts).
 func (c *Client) GetStates(ctx context.Context) ([]State, error) {
-	states, err := listOf[State](ctx, c, "get_states", nil)
+	var states []State
+	var err error
+	if c.parts.Load() > 0 {
+		states, err = c.statesInParts(ctx)
+	} else if states, err = listOf[State](ctx, c, "get_states", nil); errors.Is(err, ErrReadLimit) {
+		c.parts.Store(maxStatesPart)
+		c.log.Warn("ha.states_in_parts", slog.String("error", err.Error()),
+			slog.String("hint", "all states together are too large for one message; they are read in parts from now on; ha.state_oversized names the entities with large attributes"))
+	}
 	for i := range states {
 		st := &states[i]
 		if st.Oversized == 0 {

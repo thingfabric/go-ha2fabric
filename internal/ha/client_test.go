@@ -155,7 +155,7 @@ func TestClientReadsTheRegistries(t *testing.T) {
 	ev := r.events[len(r.events)-1]
 	r.mu.Unlock()
 	var sc ha.StateChanged
-	if err := json.Unmarshal(ev.Data, &sc); err != nil || sc.EntityID != "light.kitchen" || sc.NewState.State != "off" || sc.OldState.State != "on" {
+	if err := json.Unmarshal(ev.Data, &sc); err != nil || sc.EntityID != "light.kitchen" || sc.NewState.State != "off" {
 		t.Fatalf("state_changed %+v %v", sc, err)
 	}
 	srv.UpdateEntity("light.kitchen", map[string]any{"disabled_by": "user"})

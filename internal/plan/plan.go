@@ -280,9 +280,12 @@ func Describe(e model.Entity) string {
 }
 
 // OversizedReason is the verdict reason of an exposed entity whose state
-// of n bytes was over ha.MaxStateBytes: it came without its attributes,
-// and the entity is unmappable until a state under the cap.
+// of n bytes came without its attributes: over ha.MaxStateBytes, or among
+// states too large altogether. The entity is unmappable until a whole state.
 func OversizedReason(n int) string {
+	if n <= ha.MaxStateBytes {
+		return fmt.Sprintf("state of %d bytes among states that are too large altogether (ha.state_oversized names them): its attributes were dropped, so it is not mapped until they shrink", n)
+	}
 	return fmt.Sprintf("state over %d KiB (%d bytes): its attributes were dropped, so it is not mapped until a state under the cap", ha.MaxStateBytes>>10, n)
 }
 

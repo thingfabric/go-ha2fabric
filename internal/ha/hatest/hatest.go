@@ -5,7 +5,7 @@
 // tests: the auth handshake, the registry lists (entities, devices, areas,
 // labels), get_states, get_config, homeassistant/expose_entity/list,
 // subscribe_events with the events the test raises, ping, call_service
-// recording, the camera's WebRTC signalling (camera/webrtc/offer with
+// recording, entity/source and subscribe_entities' first event, the camera's WebRTC signalling (camera/webrtc/offer with
 // scripted events, camera/webrtc/candidate, unsubscribe_events) and the
 // camera proxy's still over HTTP. Its data is the fixtures under
 // testdata/ha/ of the repository, written for the tests, each of which
@@ -65,6 +65,9 @@ type Server struct {
 	// cuts is how many connections are still to be closed at their first
 	// read ([Server.CutReads]).
 	cuts int
+	// maxMessage is the size of a message above which a connection is
+	// closed instead ([Server.LimitMessages]), 0 for none.
+	maxMessage int
 	// OnCall, when set, runs for every call_service after it is recorded
 	// (a test's model of the entity: a turn_on that sets the state).
 	OnCall func(ha.ServiceCall)
@@ -75,6 +78,7 @@ type Server struct {
 }
 
 type conn struct {
+	s      *Server
 	ws     *websocket.Conn
 	mu     sync.Mutex
 	subs   map[string][]int64
@@ -190,6 +194,16 @@ func (s *Server) CutsLeft() int {
 	return s.cuts
 }
 
+// LimitMessages closes a connection with "message too big" instead of
+// sending a message over n bytes: the Supervisor's proxy between Home
+// Assistant and an add-on, whose limit is 64 MiB (supervisor
+// homeassistant/websocket.py:43, :160 and api/proxy.py:349-355 at 35a0ef4).
+func (s *Server) LimitMessages(n int) {
+	s.mu.Lock()
+	s.maxMessage = n
+	s.mu.Unlock()
+}
+
 // Up accepts connections again.
 func (s *Server) Up() {
 	s.mu.Lock()
@@ -211,7 +225,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	ws.SetReadLimit(1 << 20)
 	ctx := r.Context()
-	c := &conn{ws: ws, subs: map[string][]int64{}}
+	c := &conn{s: s, ws: ws, subs: map[string][]int64{}}
 	// Registered before the handshake: the client reports itself
 	// connected on auth_ok, and a Down right after must reach this
 	// connection (TestClientReconnects raced the registration).
@@ -298,6 +312,24 @@ func (s *Server) command(ctx context.Context, c *conn, id int64, cmd map[string]
 		result = clone(s.labels)
 	case "get_states":
 		result = clone(s.states)
+	case "entity/source":
+		// Every entity with a platform (websocket_api/commands.py:947-975
+		// at 2026.12.2); the fake's states are all of such entities.
+		src := map[string]any{}
+		for _, st := range s.states {
+			id, _ := st["entity_id"].(string)
+			src[id] = map[string]any{"domain": "hatest"}
+		}
+		result = src
+	case "subscribe_entities":
+		ev := s.compressedStates(cmd["entity_ids"])
+		s.mu.Unlock()
+		c.send(ctx, map[string]any{"id": id, "type": "result", "success": true, "result": nil})
+		c.mu.Lock()
+		c.subs["subscribe_entities"] = append(c.subs["subscribe_entities"], id)
+		c.mu.Unlock()
+		c.send(ctx, map[string]any{"id": id, "type": "event", "event": ev})
+		return
 	case "get_config":
 		result = clone(s.config)
 	case "homeassistant/expose_entity/list":
@@ -351,6 +383,35 @@ func (s *Server) command(ctx context.Context, c *conn, id int64, cmd map[string]
 	c.send(ctx, map[string]any{"id": id, "type": "result", "success": true, "result": result})
 }
 
+// compressedStates is subscribe_entities' first event for the entity ids
+// of the command, none being every entity (websocket_api/commands.py:540-625,
+// core.py:2120-2146 at 2026.12.2); the changes that follow it in Home
+// Assistant are left out. Called with mu held.
+func (s *Server) compressedStates(ids any) map[string]any {
+	want, _ := ids.([]any)
+	added := map[string]any{}
+	for _, st := range s.states {
+		if len(want) > 0 && !slices.Contains(want, st["entity_id"]) {
+			continue
+		}
+		changed := stamp(st["last_changed"])
+		v := map[string]any{"s": st["state"], "a": clone(st["attributes"]), "c": "01JBSTATE", "lc": changed}
+		if updated := stamp(st["last_updated"]); updated != changed {
+			v["lu"] = updated
+		}
+		id, _ := st["entity_id"].(string)
+		added[id] = v
+	}
+	return map[string]any{"a": added}
+}
+
+// stamp is an ISO time in seconds.
+func stamp(v any) float64 {
+	s, _ := v.(string)
+	t, _ := time.Parse(time.RFC3339Nano, s)
+	return float64(t.UnixMicro()) / 1e6
+}
+
 func serviceCall(cmd map[string]any) ha.ServiceCall {
 	sc := ha.ServiceCall{}
 	sc.Domain, _ = cmd["domain"].(string)
@@ -367,8 +428,15 @@ func (c *conn) send(ctx context.Context, m any) {
 	if err != nil {
 		return
 	}
+	c.s.mu.Lock()
+	limit := c.s.maxMessage
+	c.s.mu.Unlock()
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if limit > 0 && len(b) > limit {
+		_ = c.ws.Close(websocket.StatusMessageTooBig, "")
+		return
+	}
 	_ = c.ws.Write(ctx, websocket.MessageText, b)
 }
 
