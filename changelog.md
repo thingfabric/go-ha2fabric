@@ -58,6 +58,7 @@ All notable changes to this project are documented here. The format follows
 - An "off" from the web UI is kept for an entity that is disabled, hidden or without a state at that moment.
 - A re-sync asked for while the bridge ends returns instead of waiting.
 - Names, labels and areas of Home Assistant in the plan and the selection list carry no control characters.
+- `selection.json` is written durably, its directory included; it and its `.bak` are set to 0600 at a start, and what a killed write left is removed.
 
 ## [0.21.0] - 2026-12-30
 

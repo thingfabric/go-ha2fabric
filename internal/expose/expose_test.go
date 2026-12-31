@@ -192,3 +192,21 @@ func TestPatterns(t *testing.T) {
 		t.Errorf("Unmatched %q", got)
 	}
 }
+
+// A list with an empty entry — a trailing comma in an option — names nothing
+// by it: neither every entity nor one without labels.
+func TestBlankEntriesNameNothing(t *testing.T) {
+	blank := []string{"", "  "}
+	r := Rule{Assist: true, Include: blank, Exclude: blank, IncludeLabels: blank, ExcludeLabels: blank}
+	e := Entity{EntityID: "light.a", Labels: []string{""}}
+	if d := r.Decide(e, Labels{}); d.Exposed || d.Source != SourceAssist {
+		t.Errorf("not exposed to Assist: %+v", d)
+	}
+	e.ExposedToAssist = true
+	if d := r.Decide(e, Labels{}); !d.Exposed || d.Source != SourceAssist {
+		t.Errorf("exposed to Assist: %+v", d)
+	}
+	if got := r.Unmatched([]string{"light.a"}); len(got) != 0 {
+		t.Errorf("Unmatched = %q", got)
+	}
+}
