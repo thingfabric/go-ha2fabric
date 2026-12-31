@@ -1,37 +1,226 @@
 name: "Release: Create from Tag"
 # A tag vX.Y.Z builds the release matrix (linux/amd64, linux/arm64) with `make
-# release` — the same command as a local dry run — and attaches the archives
-# and SHA256SUMS to a GitHub release whose notes are the changelog.md section.
-# The tag must equal internal/version's Version and addon/config.yaml's
-# version, and changelog.md must have its section: the job refuses the tag
-# otherwise, and it refuses a tag whose commit is not on main. The archives get
-# a build provenance and an SBOM attestation:
-# `gh attestation verify <archive> -R thingfabric/go-ha2fabric`. The images are docker-build-push.yml's and
-# addon-image.yml's. The template is the sibling repositories'
-# release-on-tag.yml (go-zendure2mqtt, go-fabric-server).
+# release` — the same command as a local dry run — and attaches the archives,
+# SHA256SUMS and the SBOM to a GitHub release whose notes are the changelog.md
+# section, and pushes the images to ghcr.io: the multi-arch daemon image
+# (./Dockerfile: ghcr.io/thingfabric/go-ha2fabric) and, per architecture, the
+# add-on image (addon/Dockerfile: HA base + bashio + run.sh;
+# ghcr.io/thingfabric/go-ha2fabric-addon-{arch}, the name addon/config.yaml
+# gives the Supervisor). The daemon image runs the binary directly, without
+# run.sh to translate the add-on's options, so it is no add-on image. No armv7
+# add-on: Home Assistant publishes no armv7 base after 3.22-2025.11.1.
+#
+# What is built is built by jobs that may only read; the jobs that may write
+# run no build, no checkout and no tool of a dependency, they publish the
+# files the first ones hand over as artifacts of this run:
+#   verify    refuses the tag unless its commit is on main and passed every
+#             check of script/required-checks.txt there
+#             (script/release-provenance.sh), and the tag equals the version
+#             in internal/version, addon/config.yaml and changelog.md (make
+#             version-check).
+#   archives, build-images   build; nothing is published before all are done.
+#   release   attests the archives and creates the GitHub release.
+#   image, addon   push the images as they were built, after the release, and
+#             attest them. They run in the `ghcr` environment.
+#
+# Triggered on tag pushes only: a published image is never rebuilt, a base
+# image update ships as a patch release. `:latest` moves when the tag is the
+# newest release.
+#
+# Archives and images get a build provenance and an SBOM attestation:
+# `gh attestation verify <archive> -R thingfabric/go-ha2fabric`, or
+# `gh attestation verify oci://ghcr.io/thingfabric/go-ha2fabric:<version> -R thingfabric/go-ha2fabric`.
+# The add-on images' are in GitHub's attestation store alone and not in the
+# registry, so the Supervisor pulls a plain image.
 # yamllint disable-line rule:truthy
 on:
   push:
     tags:
       - 'v*'
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 env:
   GO_VERSION: "1.27.5"
-  # The SBOM generator, run with `go run` at this version (the Go checksum
-  # database verifies it); Dependabot does not see it — bump by hand.
-  CYCLONEDX_GOMOD_VERSION: "v1.12.0"
+  IMAGE: ghcr.io/thingfabric/go-ha2fabric
+  ADDON_IMAGE: ghcr.io/thingfabric/go-ha2fabric-addon
+  # The SBOM generator: the release's linux_amd64 archive, checked by its
+  # SHA-256. Dependabot does not see it — bump both by hand.
+  CYCLONEDX_GOMOD_VERSION: "1.12.0"
+  CYCLONEDX_GOMOD_SHA256: "004b9f5cc595b797fb5423e2ae4c97bcf0f18c712ed2faee1640b09e5efd6d15"
 
 jobs:
-  create_release:
+  verify:
     if: github.repository_owner == 'thingfabric'
-    name: Create GitHub Release (${{ github.ref_name }})
+    name: verify (${{ github.ref_name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      checks: read # the checks of the tagged commit
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      commit: ${{ steps.meta.outputs.commit }}
+      date: ${{ steps.meta.outputs.date }}
+      latest: ${{ steps.meta.outputs.latest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # main and the tags: where the tag points, which is the newest
+      - name: The tagged commit is on main and passed every required check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: script/release-provenance.sh "$GITHUB_REF_NAME"
+      - name: The tag matches internal/version, addon/config.yaml and changelog.md
+        run: |
+          if ! [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::not a release version: $GITHUB_REF_NAME"; exit 1
+          fi
+          want=$(awk -F'"' '/^[[:space:]]*Version = /{print $2; exit}' internal/version/version.go)
+          test "v$want" = "$GITHUB_REF_NAME" || { echo "::error::tag $GITHUB_REF_NAME, internal/version $want"; exit 1; }
+          make version-check
+      - name: Version, build metadata, and whether latest moves
+        id: meta
+        run: |
+          newest=$(git tag -l 'v*' --sort=-v:refname | head -1)
+          latest=false
+          if [ "$GITHUB_REF_NAME" = "$newest" ]; then latest=true; fi
+          {
+            echo "version=${GITHUB_REF_NAME#v}"
+            echo "commit=$(git rev-parse --short HEAD)"
+            echo "date=$(git show -s --format=%cI HEAD)"
+            echo "latest=$latest"
+          } | tee -a "$GITHUB_OUTPUT"
+
+  archives:
+    name: archives and SBOMs (${{ github.ref_name }})
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the SBOM names the version by the tag
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          # A release builds from a clean module download, not from a cache
+          # another ref wrote (go.sum verifies the modules either way).
+          cache: false
+      - name: Build release archives + extract notes
+        run: make release RELEASE_VERSION="$VERSION"
+      - name: Every archive carries the licence texts
+        run: |
+          for a in dist/*.tar.gz; do
+            tar -tzf "$a" | grep '/licenses/MODULES.txt$' >/dev/null || { echo "::error::$a has no licenses/"; exit 1; }
+          done
+      # The modules as linked, per architecture: amd64's goes with the
+      # archives and the daemon image, each add-on image has its own.
+      - name: SBOMs of the binary (CycloneDX)
+        run: |
+          f="cyclonedx-gomod_${CYCLONEDX_GOMOD_VERSION}_linux_amd64.tar.gz"
+          curl -fsSLo "$RUNNER_TEMP/$f" "https://github.com/CycloneDX/cyclonedx-gomod/releases/download/v${CYCLONEDX_GOMOD_VERSION}/$f"
+          echo "${CYCLONEDX_GOMOD_SHA256}  $RUNNER_TEMP/$f" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/cyclonedx"
+          tar -xzf "$RUNNER_TEMP/$f" -C "$RUNNER_TEMP/cyclonedx" cyclonedx-gomod
+          mkdir dist/sbom
+          for arch in amd64 arm64; do
+            CGO_ENABLED=0 GOOS=linux GOARCH="$arch" "$RUNNER_TEMP/cyclonedx/cyclonedx-gomod" \
+              app -json -licenses -std -main cmd/ha2fabric -output "dist/sbom/$arch.cdx.json" .
+          done
+          cp dist/sbom/amd64.cdx.json "dist/go-ha2fabric-$VERSION.cdx.json"
+      # Releases open with the one-line sponsoring note in
+      # .github/SPONSORING.md (as in homematicip_local).
+      - name: Prepend sponsoring note
+        run: |
+          cat .github/SPONSORING.md dist/RELEASE_NOTES.md >notes.tmp
+          mv notes.tmp dist/RELEASE_NOTES.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: |
+            dist/*.tar.gz
+            dist/*.cdx.json
+            dist/SHA256SUMS
+            dist/RELEASE_NOTES.md
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom
+          path: dist/sbom
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  build-images:
+    name: build ${{ matrix.image }}
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # The base image of each add-on arch is addon/Dockerfile's
+        # base-<arch> stage, pinned by digest there.
+        include:
+          - image: image
+            file: ./Dockerfile
+            platforms: linux/amd64,linux/arm64
+          - image: addon-amd64
+            file: ./addon/Dockerfile
+            platforms: linux/amd64
+            arch: amd64
+          - image: addon-aarch64
+            file: ./addon/Dockerfile
+            platforms: linux/arm64
+            arch: aarch64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ${{ matrix.file }}
+          platforms: ${{ matrix.platforms }}
+          outputs: type=oci,dest=${{ runner.temp }}/image.tar
+          # Provenance and SBOM are attested with actions/attest, the same
+          # mechanism as the release archives. The Supervisor expects a plain
+          # image, not an index with attestation manifests.
+          provenance: false
+          sbom: false
+          # The daemon image has no BUILD_ARCH and no BUILD_VERSION.
+          build-args: |
+            VERSION=${{ needs.verify.outputs.version }}
+            COMMIT=${{ needs.verify.outputs.commit }}
+            BUILD_DATE=${{ needs.verify.outputs.date }}
+            ${{ matrix.arch && format('BUILD_ARCH={0}', matrix.arch) || '' }}
+            ${{ matrix.arch && format('BUILD_VERSION={0}', needs.verify.outputs.version) || '' }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.image }}
+          path: ${{ runner.temp }}/image.tar
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  release:
+    name: GitHub release (${{ github.ref_name }})
+    needs: [verify, archives, build-images]
     runs-on: ubuntu-latest
     permissions:
       contents: write          # the release and its assets
@@ -39,43 +228,12 @@ jobs:
       attestations: write      # the attestations
       artifact-metadata: write # the storage record
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          fetch-depth: 0
-      - name: The tagged commit is on main
-        run: |
-          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
-          git merge-base --is-ancestor "$GITHUB_SHA" origin/main ||
-            { echo "::error::tag $GITHUB_REF_NAME ($GITHUB_SHA) is not on main"; exit 1; }
-      - name: Determine version from tag
-        run: |
-          TAG_NAME="${GITHUB_REF_NAME}"
-          VERSION="${TAG_NAME#v}"
-          echo "TAG_NAME=${TAG_NAME}" >> "$GITHUB_ENV"
-          echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          # A release builds from a clean module download, not from a cache
-          # another ref wrote (go.sum verifies the modules either way).
-          cache: false
-      - name: The tag matches internal/version, addon/config.yaml and changelog.md
-        run: |
-          want=$(awk -F'"' '/^[[:space:]]*Version = /{print $2; exit}' internal/version/version.go)
-          test "$want" = "$VERSION" || { echo "tag $VERSION, internal/version $want"; exit 1; }
-          make version-check
-      - name: Build release archives + extract notes
-        run: make release RELEASE_VERSION="${VERSION}"
-      - name: Every archive carries the licence texts
-        run: |
-          for a in dist/*.tar.gz; do
-            tar -tzf "$a" | grep -q '/licenses/MODULES.txt$' || { echo "::error::$a has no licenses/"; exit 1; }
-          done
-      - name: SBOM of the binary (CycloneDX, the modules as linked)
-        run: |
-          GOBIN="$RUNNER_TEMP/bin" go install "github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@${CYCLONEDX_GOMOD_VERSION}"
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 "$RUNNER_TEMP/bin/cyclonedx-gomod" \
-            app -json -licenses -std -main cmd/ha2fabric -output "dist/go-ha2fabric-${VERSION}.cdx.json" .
+          name: release
+          path: dist
+      - name: The archives are the ones SHA256SUMS lists
+        run: cd dist && sha256sum --strict -c SHA256SUMS
       - name: Attest build provenance of the archives
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
@@ -84,25 +242,126 @@ jobs:
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: dist/*.tar.gz
-          sbom-path: dist/go-ha2fabric-${{ env.VERSION }}.cdx.json
-      # Releases open with the one-line sponsoring note in
-      # .github/SPONSORING.md (as in homematicip_local).
-      - name: Prepend sponsoring note
-        run: |
-          set -euo pipefail
-          { cat .github/SPONSORING.md; cat dist/RELEASE_NOTES.md; } > notes.tmp
-          mv notes.tmp dist/RELEASE_NOTES.md
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
-        with:
-          tag_name: ${{ env.TAG_NAME }}
-          name: ${{ env.TAG_NAME }}
-          body_path: dist/RELEASE_NOTES.md
-          draft: false
-          prerelease: false
-          files: |
-            dist/*.tar.gz
-            dist/*.cdx.json
-            dist/SHA256SUMS
+          sbom-path: dist/go-ha2fabric-${{ needs.verify.outputs.version }}.cdx.json
+      # gh is preinstalled on the runner, so no third-party action holds the
+      # token that may write. --verify-tag refuses to invent a tag.
+      - name: Create the GitHub release
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" \
+            --notes-file dist/RELEASE_NOTES.md --verify-tag dist/*.tar.gz dist/*.cdx.json dist/SHA256SUMS
+
+  image:
+    name: push image (${{ github.ref_name }})
+    needs: [verify, release]
+    runs-on: ubuntu-latest
+    environment: ghcr
+    permissions:
+      contents: read
+      packages: write          # the image and its attestations
+      id-token: write          # the Sigstore certificate of the attestations
+      attestations: write      # the attestations
+      artifact-metadata: write # the storage record
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image
+          path: image
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sbom
+          path: sbom
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # skopeo is preinstalled on the runner; it pushes the archive's bytes,
+      # so the digest is the one the build gave the image.
+      - name: Push the image
+        id: push
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          LATEST: ${{ needs.verify.outputs.latest }}
+        run: |
+          skopeo copy --all --preserve-digests --digestfile digest oci-archive:image/image.tar "docker://$IMAGE:$VERSION"
+          if [ "$LATEST" = true ]; then
+            skopeo copy --all --preserve-digests oci-archive:image/image.tar "docker://$IMAGE:latest"
+          else
+            echo "$GITHUB_REF_NAME is not the newest release: :latest stays"
+          fi
+          echo "digest=$(cat digest)" >>"$GITHUB_OUTPUT"
+      - name: Attest build provenance of the image
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+      - name: Attest the SBOM of the image
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          sbom-path: sbom/amd64.cdx.json
+          push-to-registry: true
+
+  addon:
+    name: push add-on ${{ matrix.arch }} -> ghcr.io
+    needs: [verify, release]
+    runs-on: ubuntu-latest
+    environment: ghcr
+    permissions:
+      contents: read
+      packages: write          # the image and its attestations
+      id-token: write          # the Sigstore certificate of the attestations
+      attestations: write      # the attestations
+      artifact-metadata: write # the storage record
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            goarch: amd64
+          - arch: aarch64
+            goarch: arm64
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: addon-${{ matrix.arch }}
+          path: image
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sbom
+          path: sbom
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push the image
+        id: push
+        env:
+          ARCH: ${{ matrix.arch }}
+          VERSION: ${{ needs.verify.outputs.version }}
+          LATEST: ${{ needs.verify.outputs.latest }}
+        run: |
+          skopeo copy --preserve-digests --digestfile digest oci-archive:image/image.tar "docker://$ADDON_IMAGE-$ARCH:$VERSION"
+          if [ "$LATEST" = true ]; then
+            skopeo copy --preserve-digests oci-archive:image/image.tar "docker://$ADDON_IMAGE-$ARCH:latest"
+          else
+            echo "$GITHUB_REF_NAME is not the newest release: :latest stays"
+          fi
+          echo "digest=$(cat digest)" >>"$GITHUB_OUTPUT"
+      - name: Attest build provenance of the image
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.ADDON_IMAGE }}-${{ matrix.arch }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+      - name: Attest the SBOM of the image
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.ADDON_IMAGE }}-${{ matrix.arch }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          sbom-path: sbom/${{ matrix.goarch }}.cdx.json

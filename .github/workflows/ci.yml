@@ -58,6 +58,8 @@ jobs:
         run: make tidy-check
       - name: citations at go.mod's versions
         run: make cite
+      - name: the release gate against a stub gh
+        run: make test-scripts
       - name: actions by full SHA, base images by digest
         run: |
           bad=$(grep -nE '^[[:space:]]*(- )?uses:' .github/workflows/*.yml |

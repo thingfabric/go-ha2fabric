@@ -15,7 +15,7 @@ arch:
   - aarch64
 
 # Per-arch add-on image (HA base + bashio + run.sh) published by
-# .github/workflows/addon-image.yml; the Supervisor substitutes {arch} and
+# .github/workflows/release-on-tag.yml; the Supervisor substitutes {arch} and
 # pulls <image>:<version>. The distroless daemon image
 # (ghcr.io/thingfabric/go-ha2fabric) runs the binary directly and is not an
 # add-on image. Remove this key to build addon/Dockerfile on the host.

@@ -72,6 +72,10 @@ tidy-check: ## verify go.mod/go.sum are tidy and the module checksums verify
 	$(GO) mod tidy -diff
 	$(GO) mod verify
 
+test-scripts: ## script/release-provenance.sh against a stub gh: a tag off main or without its checks is refused
+	@if command -v bash >/dev/null; then bash script/release-provenance_test.sh; \
+	else echo "bash not found: test-scripts skipped"; fi
+
 cover: ## coverage profile of every package, as the floors count it
 	CGO_ENABLED=0 $(GO) test -count=1 -timeout 300s -coverpkg=./... -coverprofile=coverage.out ./...
 
@@ -150,7 +154,7 @@ spectext-check: ## compare the tracked text with the Matter specification's, who
 	@test -n "$$MATTER_SPEC_TEXT" || { echo "spectext-check: MATTER_SPEC_TEXT names no directory with the text of the specification: not compared"; exit 2; }
 	$(GO) test -count=1 -v -run TestSpecificationText ./script/headercheck
 
-ci: build vet test lint cite licenses-check ## everything the pipeline's main jobs run
+ci: build vet test lint cite licenses-check test-scripts ## everything the pipeline's main jobs run
 
 clean: ## remove build artefacts
 	rm -rf $(BIN_DIR) $(DIST_DIR) coverage.out
@@ -160,7 +164,7 @@ version: ## print the resolved build metadata
 	@echo "COMMIT     = $(COMMIT)"
 	@echo "BUILD_DATE = $(BUILD_DATE)"
 
-.PHONY: help setup build vet test race fmt fmt-check lint tidy-check cover cover-check fuzz-smoke cite licenses-check licenses-tree vuln licenses secrets docker addon-image version-check release ci clean version
+.PHONY: help setup build vet test race fmt fmt-check lint tidy-check test-scripts cover cover-check fuzz-smoke cite licenses-check licenses-tree vuln licenses secrets docker addon-image version-check release ci clean version
 
 licenses-check: ## fail when licenses/ or THIRD-PARTY-NOTICES.md is stale against go.mod (script/licenses)
 	script/licenses/generate.sh --check

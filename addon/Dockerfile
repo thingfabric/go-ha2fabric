@@ -2,7 +2,7 @@
 # Copyright (C) 2026 The go-ha2fabric Authors.
 # Home Assistant add-on Dockerfile (the local-build fallback; the preferred path
 # is the pre-built image `image:` in addon/config.yaml names, built by
-# .github/workflows/addon-image.yml).
+# .github/workflows/release-on-tag.yml).
 #
 # The Go sources are at the repository root: build with the root as context,
 #

@@ -17,7 +17,7 @@ uncertified; a controller may warn when pairing it.
 ## Images
 
 The add-on pulls the pre-built image `ghcr.io/thingfabric/go-ha2fabric-addon-{arch}`
-(`.github/workflows/addon-image.yml`): a Home Assistant base image with the
+(`.github/workflows/release-on-tag.yml`): a Home Assistant base image with the
 daemon and `script/run.sh`, which maps the options onto the daemon's
 environment. The distroless image `ghcr.io/thingfabric/go-ha2fabric` runs the
 daemon directly and is not an add-on image. The Supervisor no longer reads
