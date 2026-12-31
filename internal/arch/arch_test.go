@@ -88,6 +88,7 @@ var layers = map[string][]string{
 	"script/coverfloor":  {},
 	"script/cite":        {},
 	"script/headercheck": {},
+	"script/workflows":   {},
 	"internal/version":   {},
 	"internal/text":      {},
 	"internal/expose":    {},
