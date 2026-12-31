@@ -183,6 +183,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: the images' build context leaves out local stores
+        run: script/docker-context_test.sh
       - name: the daemon image
         run: docker build -t go-ha2fabric:ci .
       - name: the add-on image
