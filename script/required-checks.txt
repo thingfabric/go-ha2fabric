@@ -15,5 +15,6 @@ coverage
 fuzz-smoke
 build
 docker (both images, amd64)
+workflow lint
 codeql (go)
 codeql (actions)

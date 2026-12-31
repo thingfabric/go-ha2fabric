@@ -31,17 +31,25 @@ GOLANGCI_LINT_VERSION ?= v2.15.0
 GOVULNCHECK_VERSION   ?= v1.10.0
 GOLICENSES_VERSION    ?= v1.6.0
 GITLEAKS_VERSION      ?= v8.30.1
+# The workflow linters (`make workflow-lint`): actionlint is a Go tool
+# `make setup` installs; zizmor is a Python package (pip install
+# zizmor==$(ZIZMOR_VERSION)), which ci.yml installs into a venv.
+ACTIONLINT_VERSION    ?= v1.7.12
+ZIZMOR_VERSION        ?= 1.33.1
+ACTIONLINT            ?= actionlint
+ZIZMOR                ?= zizmor
 
 .DEFAULT_GOAL := help
 
 help: ## show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
 
-setup: ## install the pinned gofumpt, golangci-lint, govulncheck and go-licenses
+setup: ## install the pinned gofumpt, golangci-lint, govulncheck, go-licenses and actionlint
 	$(GO) install mvdan.cc/gofumpt@$(GOFUMPT_VERSION)
 	$(GO) install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
 	$(GO) install golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION)
 	$(GO) install github.com/google/go-licenses@$(GOLICENSES_VERSION)
+	$(GO) install github.com/rhysd/actionlint/cmd/actionlint@$(ACTIONLINT_VERSION)
 
 build: ## go build ./... and the daemon into bin/
 	CGO_ENABLED=0 $(GO) build ./...
@@ -71,6 +79,14 @@ lint: fmt-check ## gofumpt check + golangci-lint + go mod tidy -diff + go mod ve
 tidy-check: ## verify go.mod/go.sum are tidy and the module checksums verify
 	$(GO) mod tidy -diff
 	$(GO) mod verify
+
+workflow-lint: ## actionlint and zizmor over .github/workflows (pinned: ACTIONLINT_VERSION, ZIZMOR_VERSION)
+	@# shellcheck runs inside actionlint over every run script; without it on
+	@# PATH actionlint skips that check silently, so the target refuses to
+	@# run. pyflakes is off: no step's shell is python.
+	@command -v shellcheck >/dev/null || { echo "workflow-lint: shellcheck is not on PATH; actionlint would skip the run scripts"; exit 1; }
+	$(ACTIONLINT) -pyflakes=
+	$(ZIZMOR) --offline .github/workflows
 
 test-scripts: ## script/release-provenance.sh against a stub gh: a tag off main or without its checks is refused
 	@if command -v bash >/dev/null; then bash script/release-provenance_test.sh; \
@@ -164,7 +180,7 @@ version: ## print the resolved build metadata
 	@echo "COMMIT     = $(COMMIT)"
 	@echo "BUILD_DATE = $(BUILD_DATE)"
 
-.PHONY: help setup build vet test race fmt fmt-check lint tidy-check test-scripts cover cover-check fuzz-smoke cite licenses-check licenses-tree vuln licenses secrets docker addon-image version-check release ci clean version
+.PHONY: help setup build vet test race fmt fmt-check lint tidy-check workflow-lint test-scripts cover cover-check fuzz-smoke cite licenses-check licenses-tree vuln licenses secrets docker addon-image version-check release ci clean version
 
 licenses-check: ## fail when licenses/ or THIRD-PARTY-NOTICES.md is stale against go.mod (script/licenses)
 	script/licenses/generate.sh --check
