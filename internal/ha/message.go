@@ -391,6 +391,19 @@ type Exposed struct {
 	Entities map[string]map[string]bool `json:"exposed_entities"`
 }
 
+// SameToAssist reports whether e and o expose the same entities to Assist.
+func (e Exposed) SameToAssist(o Exposed) bool {
+	in := func(a, b Exposed) bool {
+		for id, to := range a.Entities {
+			if to[AssistantConversation] && !b.Entities[id][AssistantConversation] {
+				return false
+			}
+		}
+		return true
+	}
+	return in(e, o) && in(o, e)
+}
+
 // AssistantConversation is the Assist assistant's id
 // (exposed_entities.py:40 KNOWN_ASSISTANTS at 2026.12.2).
 const AssistantConversation = "conversation"

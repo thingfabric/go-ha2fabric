@@ -391,6 +391,7 @@ set the variable (`-v /path/ca.pem:/ca.pem:ro -e SSL_CERT_FILE=/ca.pem`).
 | `subscribe_events` `state_changed`, `entity_registry_updated`, `device_registry_updated`, `label_registry_updated` | each connection | `websocket_api/commands.py:192-231`; `helpers/label_registry.py:23-26` |
 | `config/entity_registry/list`, `config/device_registry/list`, `config/area_registry/list`, `config/label_registry/list`, `get_states`, `get_config`, `homeassistant/expose_entity/list` | each connection and each registry change, one read shared by every node on the connection; a sync that failed is retried after 5 s, doubling to 5 minutes | `config/entity_registry.py:43-68`, `config/device_registry.py:75-101`, `config/area_registry.py:23-37`, `config/label_registry.py:26-40`, `websocket_api/commands.py:463-479, 752-760`, `homeassistant/exposed_entities.py:585-610` |
 | `entity/source`, `subscribe_entities`, `unsubscribe_events` | in place of `get_states`, once that was too large to arrive (below) | `websocket_api/commands.py:532-625, 947-975, 325-342` |
+| `homeassistant/expose_entity/list` | every 15 s as well, with `EXPOSE_ASSIST`, one read shared by the nodes (Exposure without a registry entry) | `homeassistant/exposed_entities.py:182-247, 585-610` |
 | `call_service` | a controller's command | `websocket_api/commands.py:345-374` |
 | `ping` | every 30 s | `websocket_api/commands.py:824-830` |
 | `camera/webrtc/offer`, `camera/webrtc/candidate`, `unsubscribe_events` | a controller's camera session, with `CAMERA` | `camera/webrtc.py:252-303, 333-348`, `websocket_api/commands.py:325-342` |
@@ -544,6 +545,17 @@ one to an entity or a device (`entity_registry_updated`,
 debounce; a stream of such changes puts the re-plan off by at most five
 seconds. The order: disabled, hidden, the web UI's override, `EXCLUDE`
 and `EXCLUDE_LABELS`, `INCLUDE` and `INCLUDE_LABELS`, Assist.
+
+## Exposure without a registry entry
+
+Home Assistant announces a changed Assist exposure as a change of the
+entity's registry entry, and the bridge follows within the debounce. An
+entity without an entry — YAML without a `unique_id` — has none, and Home
+Assistant tells no client about its exposure. The daemon therefore reads
+the exposure list every 15 seconds and re-plans when it changed: such an
+entity can be read and commanded for that long after its exposure was
+withdrawn. To take one off at once, name it in `EXCLUDE` or switch it off in
+the web UI. The interval is this daemon's judgement.
 
 ## Scripts, scenes and automations
 

@@ -33,6 +33,9 @@ func HeldStates(b *Bridge) int {
 // a device again after a command that succeeded.
 func SetConfirm(o *Options, d time.Duration) { o.confirm = d }
 
+// SetExposedEvery sets how often the exposure list is read beside the syncs.
+func SetExposedEvery(o *Options, d time.Duration) { o.exposedEvery = d }
+
 // Serving reports whether the last sync serves entity id on an endpoint; a
 // queued command runs only for such an entity.
 func Serving(b *Bridge, id string) bool {

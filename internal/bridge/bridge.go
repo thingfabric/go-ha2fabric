@@ -111,6 +111,9 @@ type Options struct {
 	// confirm is the wait of [Bridge.confirm]; 0 is DefaultConfirm. A test's
 	// seam (SetConfirm), no setting.
 	confirm time.Duration
+	// exposedEvery is the interval of [Bridge.pollExposed]; 0 is
+	// DefaultExposedEvery. A test's seam (SetExposedEvery), no setting.
+	exposedEvery time.Duration
 }
 
 // Status is the bridge's state for the web UI and the health endpoint.
@@ -314,6 +317,9 @@ func New(n *node.Node, up Upstream, opts Options) *Bridge {
 	if opts.confirm <= 0 {
 		opts.confirm = DefaultConfirm
 	}
+	if opts.exposedEvery <= 0 {
+		opts.exposedEvery = DefaultExposedEvery
+	}
 	log := opts.Logger
 	if log == nil {
 		log = slog.Default()
@@ -342,6 +348,7 @@ func New(n *node.Node, up Upstream, opts Options) *Bridge {
 func (b *Bridge) Run(ctx context.Context) error {
 	var wg sync.WaitGroup
 	wg.Go(func() { b.commandLoop(ctx) })
+	wg.Go(func() { b.pollExposed(ctx) })
 	defer wg.Wait()
 	for {
 		select {
@@ -529,6 +536,48 @@ func (b *Bridge) Event(ev ha.Event) {
 		// (helpers/label_registry.py:181-223): the re-sync resolves the
 		// names again.
 		b.resyncSoon()
+	}
+}
+
+// DefaultExposedEvery is how often the exposure list is read beside the
+// syncs ([Bridge.pollExposed]): this module's judgement, one small command
+// against the time an entity stays on the bridge after its exposure went.
+const DefaultExposedEvery = 15 * time.Second
+
+// pollExposed reads the Assist exposure list from time to time and asks for
+// a sync when it is not the last sync's. The exposure of an entity with a
+// registry entry is an option of the entry, whose change is an event; that of
+// an entity without one — YAML without a unique_id — changes in a store of
+// Home Assistant's that tells no client, and only the list shows it
+// (homeassistant/components/homeassistant/exposed_entities.py:182-247,
+// 585-610 at 2026.12.2).
+func (b *Bridge) pollExposed(ctx context.Context) {
+	tick := time.NewTicker(b.opts.exposedEvery)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+		b.mu.Lock()
+		read := b.last != nil
+		b.mu.Unlock()
+		if !read || !b.up.Connected() || !b.opts.Input().Rule.Assist {
+			continue
+		}
+		// The nodes of one connection share a read of the same interval.
+		now, err := b.snaps.Exposed(ctx, time.Now().Add(-b.opts.exposedEvery/2))
+		if err != nil {
+			b.log.Debug("bridge.exposed_unread", slog.String("error", err.Error()))
+			continue
+		}
+		b.mu.Lock()
+		moved := !now.SameToAssist(b.last.Exposed)
+		b.mu.Unlock()
+		if moved {
+			b.resyncSoon()
+		}
 	}
 }
 

@@ -670,8 +670,11 @@ func (s *Server) RemoveLabel(labelID string) {
 }
 
 // SetExposed sets an entity's exposure to Assist, as
-// homeassistant/expose_entity does, and fires the registry update the
-// stored option causes.
+// homeassistant/expose_entity does. The option of an entity with a registry
+// entry is stored there and fires the registry update; for one without,
+// Home Assistant keeps it in a store of its own and fires nothing
+// (homeassistant/components/homeassistant/exposed_entities.py:182-247 at
+// 2026.12.2).
 func (s *Server) SetExposed(entityID string, exposed bool) {
 	s.mu.Lock()
 	if exposed {
@@ -679,7 +682,11 @@ func (s *Server) SetExposed(entityID string, exposed bool) {
 	} else {
 		delete(s.exposed, entityID)
 	}
+	registered := slices.ContainsFunc(s.entities, func(e map[string]any) bool { return e["entity_id"] == entityID })
 	s.mu.Unlock()
+	if !registered {
+		return
+	}
 	s.fire(ha.EventEntityRegistryUpdated, map[string]any{"action": "update", "entity_id": entityID, "changes": map[string]any{"options": map[string]any{}}})
 }
 

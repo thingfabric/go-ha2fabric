@@ -39,6 +39,28 @@ func TestStatesHeldOnce(t *testing.T) {
 	}
 }
 
+// TestExposureWithoutRegistryEntry: an entity without a registry entry
+// comes and goes with its Assist exposure, of which Home Assistant sends no
+// event.
+func TestExposureWithoutRegistryEntry(t *testing.T) {
+	const id = "sensor.legacy_yaml"
+	e := newEnv(t, expose.Rule{Assist: true}, func(s *setup) { bridge.SetExposedEvery(&s.Options, 50*time.Millisecond) })
+	exposed := func() bool { return byID(e.br.Plan())[id].Exposed }
+	if exposed() {
+		t.Fatal("exposed without the setting")
+	}
+	for _, on := range []bool{true, false} {
+		e.ha.SetExposed(id, on)
+		e.eventually("the plan with the exposure's change", func() bool { return exposed() == on })
+	}
+	// Once the last change's syncs are over, an unchanged list causes none.
+	e.eventually("no more syncs", func() bool {
+		synced := e.br.Status().LastSync
+		time.Sleep(300 * time.Millisecond) // six reads of the list
+		return e.br.Status().LastSync.Equal(synced)
+	})
+}
+
 // measured is ep's MeasuredValue, nil when null.
 func (e *env) measured(ep datatype.EndpointNumber) *int16 {
 	e.t.Helper()
