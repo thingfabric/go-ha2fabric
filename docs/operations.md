@@ -310,7 +310,9 @@ The daemon reaches Home Assistant as an administrator:
   authenticated. Without the socket the daemon takes the TCP path as before,
   authenticated with `SUPERVISOR_TOKEN`, which the Supervisor injects only while
   the add-on keeps its deprecated TCP API; with both, the socket is used and the
-  token sent along. The token is never logged or stored.
+  token sent along. The token is never logged or stored, and it goes to the
+  Supervisor's address only: with an `HA_URL` of its own the add-on needs an
+  `HA_TOKEN`, without which it does not start.
   `HOMEASSISTANT_API_SOCKET` is not used: no Core release binds it yet.
 - **Stand-alone** with `HA_TOKEN`, a long-lived access token created on a
   Home Assistant user's profile (Security tab). The user needs to be an

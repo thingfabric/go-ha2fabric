@@ -105,7 +105,8 @@ type Config struct {
 	// HAURL is the WebSocket API's URL; in an add-on (HA_URL unset) the
 	// Supervisor's proxy.
 	HAURL string
-	// HAToken is the access token (HA_TOKEN, else SUPERVISOR_TOKEN); empty
+	// HAToken is the access token: HA_TOKEN, else, when HAURL is the
+	// Supervisor's proxy (SupervisorURL), SUPERVISOR_TOKEN; empty
 	// in an add-on that reaches the proxy over SUPERVISOR_SOCKET without a
 	// token. It is never logged or persisted.
 	HAToken string
@@ -337,7 +338,10 @@ func Load(args []string, env Env, out io.Writer) (*Config, error) {
 	window := str("window-while-unpaired", "WINDOW_WHILE_UNPAIRED", "false", "keep a node's commissioning window open while no controller has paired it; by default the web UI's pairing page opens it")
 	cam := str("camera", "CAMERA", "false", "map camera entities and relay their WebRTC signalling (opt-in)")
 	limit := str("node-limit", "NODE_LIMIT", strconv.Itoa(DefaultNodeLimit), "how many nodes the web UI may create beside the configured one")
-	issue := str("issue-url", "ISSUE_URL", DefaultIssueURL, "where the web UI files an issue about a diagnostic report, {title} and {body} its placeholders; off offers none")
+	// ISSUE_URL's flag shows the built-in default, not the environment's
+	// value, which may carry a credential that Load refuses only after the
+	// usage text printed it.
+	issue := fs.String("issue-url", DefaultIssueURL, "where the web UI files an issue about a diagnostic report, {title} and {body} its placeholders; off offers none (ISSUE_URL)")
 	dump := fs.Bool("dump-plan", false, "print every candidate entity's verdict and exit")
 	ver := fs.Bool("version", false, "print the version and exit")
 	backup := fs.String("backup", "", "snapshot or remove: ask the running daemon on BACKUP_SOCKET for the hot backup's store snapshots, or to remove them, and exit (the add-on's backup hooks)")
@@ -353,6 +357,13 @@ func Load(args []string, env Env, out io.Writer) (*Config, error) {
 	if *passcode == "" {
 		*passcode = get("PASSCODE")
 	}
+	if v := get("ISSUE_URL"); v != "" {
+		given := false
+		fs.Visit(func(f *flag.Flag) { given = given || f.Name == "issue-url" })
+		if !given {
+			*issue = v
+		}
+	}
 
 	c := &Config{DumpPlan: *dump, Version: *ver, Health: *health}
 	supervisor := get(SupervisorTokenEnv)
@@ -363,10 +374,6 @@ func Load(args []string, env Env, out io.Writer) (*Config, error) {
 	}
 	c.Addon = c.SupervisorSocket != "" || supervisor != ""
 	c.SupervisorToken = supervisor
-	c.HAToken = get("HA_TOKEN")
-	if c.HAToken == "" {
-		c.HAToken = supervisor
-	}
 	c.HAURL = *haURL
 	if c.HAURL == "" {
 		c.HAURL = get("HA_URL")
@@ -374,8 +381,14 @@ func Load(args []string, env Env, out io.Writer) (*Config, error) {
 	if c.HAURL == "" && c.Addon {
 		c.HAURL = SupervisorURL
 	}
+	c.HAToken = get("HA_TOKEN")
 	if c.HAURL == SupervisorURL {
+		// The Supervisor's socket and its token belong to the Supervisor's
+		// address: another HA_URL needs an HA_TOKEN of its own.
 		c.HASocket = c.SupervisorSocket
+		if c.HAToken == "" {
+			c.HAToken = supervisor
+		}
 	}
 	c.Listen = *listen
 	c.MDNSInterfaces = splitInterfaces(*mdnsIfaces, add)
@@ -427,7 +440,7 @@ func Load(args []string, env Env, out io.Writer) (*Config, error) {
 		add("HA_URL %s", msg)
 	}
 	if c.HAToken == "" && c.HASocket == "" {
-		add("HA_TOKEN is required outside the add-on (a long-lived access token)")
+		add("HA_TOKEN is required outside the add-on, and with an HA_URL of its own in it (a long-lived access token)")
 	}
 	if err := hostPort(c.Listen); err != nil {
 		add("LISTEN %v", err)
@@ -435,9 +448,11 @@ func Load(args []string, env Env, out io.Writer) (*Config, error) {
 	if *passcode == "" {
 		// Unset: the daemon's random one (Passcode).
 	} else if p, err := strconv.ParseUint(*passcode, 10, 32); err != nil {
-		add("PASSCODE must be a number, got %q", *passcode)
-	} else if err := node.ValidateSetupPIN(uint32(p)); err != nil {
-		add("PASSCODE %d is invalid or trivially guessable (%v)", p, err)
+		// The value is not echoed, here and below: it is mostly the right
+		// passcode with a slip in it.
+		add("PASSCODE must be a number of 1 to 8 digits, without spaces or dashes")
+	} else if node.ValidateSetupPIN(uint32(p)) != nil {
+		add("PASSCODE is trivially guessable or out of range (1 to 99999998)")
 	} else {
 		c.Passcode = uint32(p)
 	}
@@ -497,13 +512,9 @@ func Load(args []string, env Env, out io.Writer) (*Config, error) {
 	case validIssueURL(v):
 		c.IssueURL = v
 	default:
-		// The value is not echoed: a URL refused for its credentials
-		// would print them; its redacted form is safe.
-		got := "a value that is not a URL"
-		if u, err := url.Parse(v); err == nil {
-			got = strconv.Quote(u.Redacted())
-		}
-		add("ISSUE_URL must be an http or https URL with a host and no credentials, or %s, got %s", IssueURLOff, got)
+		// No part of the value is echoed: a credential may stand in any of
+		// them, a user name or what reads as a scheme included.
+		add("ISSUE_URL must be an http or https URL with a host and without a user or password, or %s", IssueURLOff)
 	}
 	if err := c.LogLevel.UnmarshalText([]byte(*level)); err != nil {
 		add("LOG_LEVEL must be debug, info, warn or error, got %q", *level)
@@ -551,7 +562,7 @@ func checkHAURL(s string) string {
 	case u.User != nil:
 		return "carries a user or password; the token is HA_TOKEN's, and the URL is logged"
 	case u.Scheme != "ws" && u.Scheme != "wss":
-		return fmt.Sprintf("must be a ws:// or wss:// URL, got scheme %q", u.Scheme)
+		return "must be a ws:// or wss:// URL"
 	case u.Hostname() == "":
 		return "names no host"
 	case strings.Contains(u.Hostname(), ":") && !strings.HasPrefix(u.Host, "["):

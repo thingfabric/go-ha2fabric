@@ -151,6 +151,14 @@ func TestIssueURL(t *testing.T) {
 	if _, err := load(); err == nil || strings.Contains(err.Error(), "s3cr3t") || !strings.Contains(err.Error(), "ISSUE_URL") {
 		t.Fatalf("credentials echoed or accepted: %v", err)
 	}
+	// Whatever part of a refused value holds the credential, the refusal does
+	// not show it.
+	for _, bad := range []string{"https://s3cr3t@git.example/new", "s3cr3t@git.example/new", "s3cr3t:x@git.example/new", "ftp://git.example/s3cr3t", "https:///s3cr3t"} {
+		base["ISSUE_URL"] = bad
+		if _, err := load(); err == nil || strings.Contains(err.Error(), "s3cr3t") || !strings.Contains(err.Error(), "ISSUE_URL") {
+			t.Errorf("%q: echoed or accepted: %v", bad, err)
+		}
+	}
 	for _, bad := range []string{"javascript:alert(1)", "ftp://x/y", "https://", "https://user:pw@git.example/new", "not a url", "%zz"} {
 		base["ISSUE_URL"] = bad
 		if _, err := load(); err == nil || !strings.Contains(err.Error(), "ISSUE_URL") {
@@ -206,7 +214,7 @@ func TestValidation(t *testing.T) {
 	if !errors.As(err, &ve) {
 		t.Fatalf("%v", err)
 	}
-	for _, want := range []string{"unexpected arguments", "HA_URL must be", "HA_TOKEN is required", "LISTEN", "PASSCODE 11111111", "DISCRIMINATOR", "VENDOR_ID", "PRODUCT_ID", "LABEL is 33", "STORE_PATH", "INCLUDE/EXCLUDE", "EXPOSE_ASSIST", "LOG_LEVEL", "WEB_LISTEN", "WEB_ALLOW", "WEB_ADMIN", "CAMERA", "NODE_LIMIT"} {
+	for _, want := range []string{"unexpected arguments", "HA_URL must be", "HA_TOKEN is required", "LISTEN", "PASSCODE is trivially guessable", "DISCRIMINATOR", "VENDOR_ID", "PRODUCT_ID", "LABEL is 33", "STORE_PATH", "INCLUDE/EXCLUDE", "EXPOSE_ASSIST", "LOG_LEVEL", "WEB_LISTEN", "WEB_ALLOW", "WEB_ADMIN", "CAMERA", "NODE_LIMIT"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("no %q in %v", want, err)
 		}
@@ -353,6 +361,80 @@ func TestHelpHidesPasscode(t *testing.T) {
 	}
 }
 
+// TestHelpHidesIssueURL: -h and the usage text after a wrong flag show the
+// built-in issue template, not the environment's value, which may carry a
+// credential Load refuses only later; the environment still counts, and
+// the flag wins over it, an empty one included.
+func TestHelpHidesIssueURL(t *testing.T) {
+	env := map[string]string{"HA_URL": "ws://a", "HA_TOKEN": "t", "ISSUE_URL": "https://s3cr3t@git.example/new"}
+	for _, arg := range []string{"-h", "--no-such-flag"} {
+		var out strings.Builder
+		_, err := Load([]string{arg}, MapEnv(env), &out)
+		if err == nil {
+			t.Fatalf("%s: no error", arg)
+		}
+		if strings.Contains(out.String(), "s3cr3t") || !strings.Contains(out.String(), "-issue-url") || !strings.Contains(out.String(), DefaultIssueURL) {
+			t.Errorf("%s: usage text:\n%s", arg, out.String())
+		}
+	}
+	env["ISSUE_URL"] = "https://git.example/new"
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{nil, "https://git.example/new"},
+		{[]string{"--issue-url", "https://flag.example/new"}, "https://flag.example/new"},
+		{[]string{"--issue-url", ""}, ""},
+		{[]string{"--issue-url", DefaultIssueURL}, DefaultIssueURL},
+	} {
+		if c, err := Load(tc.args, MapEnv(env), io.Discard); err != nil || c.IssueURL != tc.want {
+			t.Errorf("%q: %+v %v, want %q", tc.args, c, err, tc.want)
+		}
+	}
+}
+
+// TestPasscodeNotInErrors: a refused PASSCODE is named by its rule, never
+// by its value, which is mostly the right one with a slip in it.
+func TestPasscodeNotInErrors(t *testing.T) {
+	for _, tc := range []struct{ value, digits, want string }{
+		{"3456 7890", "3456", "PASSCODE must be a number"},
+		{"345-67-890", "345", "PASSCODE must be a number"},
+		{"345678901", "345678901", "PASSCODE is trivially guessable or out of range"},
+		{"34567890345678", "34567890", "PASSCODE must be a number"},
+		{"22222222", "22222222", "PASSCODE is trivially guessable or out of range"},
+	} {
+		_, err := Load(nil, MapEnv(map[string]string{"HA_URL": "ws://a", "HA_TOKEN": "t", "PASSCODE": tc.value}), io.Discard)
+		if err == nil || strings.Contains(err.Error(), tc.digits) || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%q: %v, want %q without the value", tc.value, err, tc.want)
+		}
+	}
+}
+
+// TestSupervisorTokenStaysWithTheSupervisor: SUPERVISOR_TOKEN is the access
+// token of the Supervisor's own address alone; with another HA_URL the
+// daemon asks for HA_TOKEN rather than send it there.
+func TestSupervisorTokenStaysWithTheSupervisor(t *testing.T) {
+	store := []string{"--store-path", t.TempDir() + "/s.db"}
+	env := map[string]string{SupervisorTokenEnv: "sup"}
+	for _, u := range []string{"", SupervisorURL} {
+		env["HA_URL"] = u
+		if c, err := Load(store, MapEnv(env), io.Discard); err != nil || c.HAToken != "sup" {
+			t.Errorf("HA_URL %q: %+v %v", u, c, err)
+		}
+	}
+	for _, args := range [][]string{store, append([]string{"--ha-url", "wss://flag.example/x"}, store...)} {
+		env["HA_URL"] = "wss://other.example/x"
+		delete(env, "HA_TOKEN")
+		if _, err := Load(args, MapEnv(env), io.Discard); err == nil || !strings.Contains(err.Error(), "HA_TOKEN is required") || strings.Contains(err.Error(), "sup\n") {
+			t.Errorf("%q: another HA_URL without HA_TOKEN: %v", args, err)
+		}
+		env["HA_TOKEN"] = "own"
+		if c, err := Load(args, MapEnv(env), io.Discard); err != nil || c.HAToken != "own" || c.SupervisorToken != "sup" {
+			t.Errorf("%q: with HA_TOKEN: %+v %v", args, c, err)
+		}
+	}
+}
+
 // TestHAURL: HA_URL parses as a URL with a host, and one with userinfo is
 // refused without echoing it.
 func TestHAURL(t *testing.T) {
@@ -369,6 +451,11 @@ func TestHAURL(t *testing.T) {
 	_, err := Load(nil, MapEnv(map[string]string{"HA_URL": "wss://me:hunter2@ha.local/api/websocket", "HA_TOKEN": "t"}), io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "user") || strings.Contains(err.Error(), "hunter2") {
 		t.Fatalf("userinfo: %v", err)
+	}
+	// Without a scheme the user part reads as one.
+	_, err = Load(nil, MapEnv(map[string]string{"HA_URL": "hunter2:x@ha.local/api/websocket", "HA_TOKEN": "t"}), io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "HA_URL must be a ws:// or wss:// URL") || strings.Contains(err.Error(), "hunter2") {
+		t.Fatalf("user part as the scheme: %v", err)
 	}
 }
 
