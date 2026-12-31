@@ -84,11 +84,11 @@ func TestProviderApply(t *testing.T) {
 	}
 	in := func() plan.Input { return plan.Effective(expose.Rule{Assist: true}, sel, false, nil) }
 	p := New(synced(t, in(), time.Now()), Options{Input: in, Selection: sel})
-	n, err := p.Apply(ctx, []fabricui.Update{{Key: "light.kitchen", Enabled: true}, {Key: "switch.coffee", Enabled: false}})
+	n, err := p.Apply(ctx, []fabricui.Update{{Key: key(t, p, "light.kitchen"), Enabled: true}, {Key: key(t, p, "switch.coffee"), Enabled: false}})
 	if err != nil || n != 2 {
 		t.Fatalf("apply %d %v", n, err)
 	}
-	if e := sel.Enabled(); len(e) != 1 || e["switch.coffee"] {
+	if e := in().On(p.view().snap).Rule.Overrides; len(e) != 1 || e["switch.coffee"] {
 		t.Fatalf("overrides %v", e)
 	}
 	if ws := p.Warnings(ctx); len(ws) != 1 {
@@ -116,17 +116,34 @@ func TestOffOutlivesDisabled(t *testing.T) {
 			m := synced(t, in(), time.Now())
 			edit(m.v.Snapshot)
 			m.v.Verdicts, m.v.All = plan.Dry(m.v.Snapshot, in()), plan.Candidates(m.v.Snapshot, in())
-			if _, err := New(m, Options{Input: in, Selection: sel}).Apply(t.Context(), []fabricui.Update{{Key: "light.kitchen"}, {Key: "sensor.outdoor"}}); err != nil {
+			p := New(m, Options{Input: in, Selection: sel})
+			if _, err := p.Apply(t.Context(), []fabricui.Update{{Key: key(t, p, "light.kitchen")}, {Key: key(t, p, "sensor.outdoor")}}); err != nil {
 				t.Fatal(err)
 			}
-			if e := sel.Entries(); len(e) != 1 || e["light.kitchen"].Enabled {
+			if e := sel.Entries(); len(e) != 1 {
 				t.Fatalf("overrides %+v", e)
 			}
-			if on, set := in().Rule.Overrides["light.kitchen"]; on || !set {
+			if on, set := in().On(m.v.Snapshot).Rule.Overrides["light.kitchen"]; on || !set {
 				t.Fatal("the entity is exposed once it is back")
 			}
 		})
 	}
+}
+
+// key is the key of entity id's item on the page.
+func key(t *testing.T, p *Provider, id string) string {
+	t.Helper()
+	items, err := p.List(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range items {
+		if it.Fields[fieldEntityID] == id {
+			return it.Key
+		}
+	}
+	t.Fatalf("no item for %s", id)
+	return ""
 }
 
 // at is entity id's place in the snapshot's registry.
@@ -188,17 +205,18 @@ func TestItemKeepsPlanReason(t *testing.T) {
 	}
 	want := map[string]string{"camera.front_door": plan.CameraOff, "light.kitchen": plan.OversizedReason(300000)}
 	for _, it := range items {
-		if r, ok := want[it.Key]; ok {
+		id := it.Fields[fieldEntityID]
+		if r, ok := want[id]; ok {
 			if it.Verdict.State.String() != "unmappable" || it.Verdict.Reason != r {
-				t.Errorf("%s: %s %q, want unmappable %q", it.Key, it.Verdict.State, it.Verdict.Reason, r)
+				t.Errorf("%s: %s %q, want unmappable %q", id, it.Verdict.State, it.Verdict.Reason, r)
 			}
-			delete(want, it.Key)
+			delete(want, id)
 		}
 	}
 	if len(want) != 0 {
 		t.Fatalf("no items of %v", want)
 	}
-	_, err = p.Preview(context.Background(), []fabricui.Update{{Key: "camera.doorbell_still", Enabled: true}})
+	_, err = p.Preview(context.Background(), []fabricui.Update{{Key: key(t, p, "camera.doorbell_still"), Enabled: true}})
 	if err == nil || !strings.HasSuffix(err.Error(), plan.CameraOff) {
 		t.Fatalf("enabling a camera with the option off: %v", err)
 	}

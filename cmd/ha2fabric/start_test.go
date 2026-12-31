@@ -115,7 +115,7 @@ func registryEnv(t *testing.T, srv *hatest.Server) (env config.Env, web string) 
 		_, b := d.call(http.MethodGet, "/api/v1/nodes/alexa/exposure", "")
 		return strings.Contains(string(b), "light.kitchen")
 	})
-	d.want(http.MethodPut, "/api/v1/nodes/alexa/exposure", `{"items":[{"key":"light.kitchen","enabled":true}]}`, http.StatusOK)
+	d.want(http.MethodPut, "/api/v1/nodes/alexa/exposure", `{"items":[{"key":"reg-light-kitchen","enabled":true}]}`, http.StatusOK)
 	d.stop()
 	return env, web
 }

@@ -183,6 +183,7 @@ type item struct {
 	} `json:"verdict"`
 }
 
+// items is the page's list, by entity id.
 func (u *ui) items(t *testing.T) map[string]item {
 	t.Helper()
 	var list struct{ Items []item }
@@ -191,7 +192,7 @@ func (u *ui) items(t *testing.T) map[string]item {
 	}
 	out := map[string]item{}
 	for _, it := range list.Items {
-		out[it.Key] = it
+		out[it.Fields["entity_id"]] = it
 	}
 	return out
 }
@@ -293,12 +294,12 @@ func TestWebUI(t *testing.T) {
 	if !ok {
 		t.Fatal("no plug")
 	}
-	off := map[string]any{"items": []map[string]any{{"key": "switch.coffee", "enabled": false}}}
+	off := map[string]any{"items": []map[string]any{{"key": e.regID("switch.coffee"), "enabled": false}}}
 	var preview struct{ Items []item }
 	if code := u.do(t, http.MethodPost, "/exposure/preview", off, &preview); code != http.StatusOK || len(preview.Items) != 1 {
 		t.Fatalf("preview %d %+v", code, preview)
 	}
-	if p := preview.Items[0]; p.Key != "switch.coffee" || p.Enabled || p.Source != expose.SourceOverrideOff {
+	if p := preview.Items[0]; p.Key != e.regID("switch.coffee") || p.Enabled || p.Source != expose.SourceOverrideOff {
 		t.Fatalf("preview item %+v", p)
 	}
 	if _, ok := e.endpoint("switch.coffee"); !ok {
@@ -325,7 +326,7 @@ func TestWebUI(t *testing.T) {
 	// Back to what the rule says: the override goes, the endpoint
 	// returns under its number (go-fabric v0.12.1 keeps a removed key's
 	// number for its re-add).
-	on := map[string]any{"items": []map[string]any{{"key": "switch.coffee", "enabled": true}}}
+	on := map[string]any{"items": []map[string]any{{"key": e.regID("switch.coffee"), "enabled": true}}}
 	if code := u.do(t, http.MethodPut, "/exposure", on, nil); code != http.StatusOK {
 		t.Fatalf("apply on %d", code)
 	}
@@ -342,7 +343,7 @@ func TestWebUI(t *testing.T) {
 	// A rename override names the endpoint; a disabled entity cannot be
 	// turned on; an unknown one is refused.
 	name := "Espresso"
-	if code := u.do(t, http.MethodPut, "/exposure", map[string]any{"items": []map[string]any{{"key": "switch.coffee", "enabled": true, "name": name}}}, nil); code != http.StatusOK {
+	if code := u.do(t, http.MethodPut, "/exposure", map[string]any{"items": []map[string]any{{"key": e.regID("switch.coffee"), "enabled": true, "name": name}}}, nil); code != http.StatusOK {
 		t.Fatalf("rename %d", code)
 	}
 	if it := u.items(t)["switch.coffee"]; it.Name != name || it.Source != expose.SourceOverrideOn {
@@ -363,6 +364,39 @@ func TestWebUI(t *testing.T) {
 		if code := u.do(t, http.MethodPut, "/exposure", map[string]any{"items": []map[string]any{{"key": key, "enabled": true}}}, nil); code != http.StatusBadRequest {
 			t.Errorf("%s: %d, want 400", key, code)
 		}
+	}
+}
+
+// TestChoiceFollowsARename: an entity turned off in the web UI stays off
+// after its entity id was renamed in Home Assistant, and an entity turned on
+// passes its choice to no other that takes its entity id; a page loaded
+// before the rename still means the entity it showed.
+func TestChoiceFollowsARename(t *testing.T) {
+	e, u := newUI(t)
+	put := func(key string, on bool) {
+		t.Helper()
+		if code := u.do(t, http.MethodPut, "/exposure", map[string]any{"items": []map[string]any{{"key": key, "enabled": on}}}, nil); code != http.StatusOK {
+			t.Fatalf("apply %d", code)
+		}
+	}
+	rename := func(from, to string) {
+		t.Helper()
+		e.ha.RenameEntity(from, to)
+		e.eventually(from+" renamed to "+to, func() bool { _, ok := byID(e.br.Plan())[to]; return ok })
+	}
+	put(e.regID("switch.coffee"), false)
+	put(e.regID("sensor.outdoor"), true)
+	rename("switch.coffee", "switch.espresso")
+	rename("sensor.outdoor", "sensor.garden")
+	rename("sensor.living_battery", "sensor.outdoor")
+	for id, on := range map[string]bool{"switch.espresso": false, "sensor.garden": true, "sensor.outdoor": false} {
+		if v := byID(e.br.Plan())[id]; v.Exposed != on {
+			t.Errorf("%s: %+v, want exposed %v", id, v, on)
+		}
+	}
+	put(e.regID("switch.coffee"), true)
+	if v := byID(e.br.Plan())["switch.espresso"]; !v.Exposed {
+		t.Errorf("the page's earlier key: %+v", v)
 	}
 }
 

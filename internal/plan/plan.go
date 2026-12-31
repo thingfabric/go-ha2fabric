@@ -114,6 +114,7 @@ func Labels(s *ha.Snapshot) expose.Labels {
 // state or a registry entry. Without in.Cameras, an exposed camera is not
 // planned; its verdict is unmappable with [CameraOff].
 func Assess(s *ha.Snapshot, in Input) ([]Verdict, []*Group) {
+	in = in.On(s)
 	reg, devs := registries(s)
 	areas := map[string]string{}
 	for _, a := range s.Areas {
@@ -365,7 +366,7 @@ func Dry(s *ha.Snapshot, in Input) []Verdict {
 // the ports count; the rule does not.
 func Candidates(s *ha.Snapshot, in Input) map[string]*Verdict {
 	out := map[string]*Verdict{}
-	vs := Dry(s, Input{Rule: expose.Rule{Include: []string{"*"}}, Names: in.Names, Cameras: in.Cameras, Ports: in.Ports})
+	vs := Dry(s, Input{Rule: expose.Rule{Include: []string{"*"}}, Names: in.On(s).Names, Cameras: in.Cameras, Ports: in.Ports})
 	for i := range vs {
 		out[vs[i].EntityID] = &vs[i]
 	}

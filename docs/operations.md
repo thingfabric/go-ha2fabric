@@ -193,14 +193,41 @@ enabled with the status warning `node_start_failed`
 (`ha2fabric.node_start`). A stop while a node is pending is an ordinary
 stop.
 
-`selection.json` is `{"version": 1, "entities": {"<entity_id>": {"enabled":
-true, "name": "…"}}}`, written atomically (a temporary file, then a rename)
+`selection.json` is `{"version": 2, "entities": {"<entity_id>": {"enabled":
+true, "name": "…", "id": "<registry entry id>"}}}`, written atomically (a temporary file, then a rename)
 and read at start; before each write the file it replaces is kept as
-`selection.json.bak`, the last-good copy. A file of another version (a
-restored backup, a downgrade) is read leniently: its entities in this
+`selection.json.bak`, the last-good copy. Which entity a choice is for:
+
+- **It belongs to the entity's registry entry** (`id`), which Home Assistant
+  keeps when an entity id is renamed. So a choice follows a rename, and an
+  entity that takes the old entity id does not inherit an "on". The key is
+  only the entity id the entity was last seen under (its registry id once
+  another entity with a choice has that entity id); the daemon rewrites it at
+  the sync after a rename.
+- **An entity without a registry entry** (YAML without a `unique_id`) is known
+  by its entity id alone; its entry has no `id`. Its "on" holds only for an
+  entity without a registry entry: give it a `unique_id`, and it has to be
+  turned on again.
+- **An "off" whose entity is gone** also holds for the entity that has its
+  entity id now, until that one is chosen in the web UI.
+- **A file of version 1** (go-ha2fabric up to 0.21.0; also as `.bak`, or
+  restored from an older backup) knows entity ids only. The first sync after
+  the start binds each choice to the entry its entity id has then
+  (`selection.taken_over`) and keeps the old file as the last-good copy.
+  Entity ids without a registry entry are named once in the log
+  (`selection.no_registry_entry`); their choices are kept as those of entities
+  without an entry, so none of them exposes a registered entity. After an
+  entity was renamed while the daemon was stopped, or since the backup was
+  made, look through the selection page: a file of version 1 cannot tell.
+- **A downgrade to a version up to 0.21.0** reads this file leniently: it warns about
+  the version (`selection.version`) and applies every choice under the entity
+  id last seen, as it always did; it ignores a choice whose key is a registry
+  id. Its next write drops the ids, and choices no longer follow a rename.
+
+A file of a later version (a downgrade) is read leniently: its entities in this
 shape apply, the rest is ignored, and the log (`selection.version`) and
 the status page (`selection_corrupt`) say so until the next start; saving
-the selection rewrites it as version 1; when nothing in it is understood
+the selection rewrites it as version 2; when nothing in it is understood
 (`{}`, `null`), the warning says the overrides started empty. A file that
 does not parse is renamed to `selection.json.corrupt-<unix seconds>`,
 logged (`selection.corrupt`), and the last-good copy is read instead and
@@ -213,9 +240,8 @@ configured node start without overrides — and then entities turned off in
 the web UI are exposed again wherever `EXPOSE_ASSIST`, `INCLUDE` and the
 labels expose them; the status warning says so. A web UI node's rule is
 its selection alone, so without overrides it exposes nothing. Keys that are
-not entity ids are ignored and names longer than 256 bytes cut. The
-add-on's backup holds the file with the store. An override keyed by
-an entity id does not follow a rename of that id.
+neither entity ids nor their entry's `id` are ignored and names longer than 256 bytes cut. The
+add-on's backup holds the file with the store.
 
 `nodes.json` is the node registry, `{"nodes": [{"key", "label",
 "listen", "discriminator", "passcode", "created_at"}]}`: written
@@ -507,6 +533,9 @@ The lines to know:
 | `bridge.selection_applied` | info | The web UI stored overrides. |
 | `bridge.forget` | info | An entity removed from Home Assistant's registry: its endpoint number is forgotten (`entity`, `key`); created again, it gets a fresh one. |
 | `selection.corrupt` | warn | `selection.json` did not parse and was moved aside (`moved_to`); `restored` names the last-good copy read instead, empty when none could be (Files); also on the web UI's status page. |
+| `selection.taken_over` | info | The choices of a `selection.json` that knew entity ids only (`choices`) were bound to the registry entries (Files). |
+| `selection.no_registry_entry` | warn | At that takeover: choices for entity ids without a registry entry (`entities`); they are kept by entity id and expose no registered entity (Files). |
+| `selection.write_failed` | warn | `selection.json` could not be written after a takeover or a rename (`error`); the choices hold, and the next sync tries again. |
 | `selection.version` | warn | `selection.json` is of another version (`version`) and was read leniently (Files); also on the web UI's status page. |
 | `selection.missing` | warn | `selection.json` was missing beside its last-good copy; `restored` names the copy read and written back, empty when it could not be read (Files); also on the web UI's status page. |
 | `selection.restore_failed` | warn | The last-good copy read at start could not be written back as `selection.json` (`error`); the next start reads the copy again. |
@@ -946,7 +975,9 @@ ended included. `GET
 /api/v1/node/exposure` is every candidate entity with the exposure rule's
 word, its labels, the deciding layer and go-hamapping's verdict, the same
 as `--dump-plan` prints, and stays empty until Home Assistant has been read
-once. The Home Assistant connection is in the log (`ha.connected`,
+once; an item's `key`, which a change names it by, is the entity's registry
+entry id, or its entity id without one (the entity id itself is the field
+`entity_id`). The Home Assistant connection is in the log (`ha.connected`,
 `ha.disconnected`, `bridge.synced`). 0.1.0's `GET /api/health` and `GET
 /api/plan` are gone since 0.2.0; `GET /healthz`, below, is the daemon's
 own route beside go-fabric-ui's.

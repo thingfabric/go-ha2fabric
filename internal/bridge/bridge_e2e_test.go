@@ -167,16 +167,21 @@ func (e *env) endpoint(entityID string) (datatype.EndpointNumber, bool) {
 // regID is an entity's registry entry id in the fixtures.
 func (e *env) regID(entityID string) string {
 	e.t.Helper()
+	return regIDOf(e.t, entityID)
+}
+
+func regIDOf(t *testing.T, entityID string) string {
+	t.Helper()
 	var entries []ha.EntityEntry
-	if err := json.Unmarshal(hatest.Fixture(e.t, "entity_registry_list.json"), &entries); err != nil {
-		e.t.Fatal(err)
+	if err := json.Unmarshal(hatest.Fixture(t, "entity_registry_list.json"), &entries); err != nil {
+		t.Fatal(err)
 	}
 	for i := range entries {
 		if entries[i].EntityID == entityID {
 			return entries[i].ID
 		}
 	}
-	e.t.Fatalf("no registry entry %s", entityID)
+	t.Fatalf("no registry entry %s", entityID)
 	return ""
 }
 

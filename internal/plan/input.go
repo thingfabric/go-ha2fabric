@@ -18,8 +18,11 @@ import (
 // effective exposure rule, the web UI's names, the camera option and
 // the camera ports.
 type Input struct {
-	// Rule is the configured rule, its Overrides the web UI's.
+	// Rule is the configured rule.
 	Rule expose.Rule
+	// Overrides are the web UI's overrides; nil is none, or that they are
+	// in the rule and in Names already ([Input.On]).
+	Overrides Overrides
 	// Names are the web UI's name overrides by entity id; nil is none.
 	Names map[string]string
 	// Cameras is the camera option (config.Config.Camera). Off, Assess
@@ -33,30 +36,59 @@ type Input struct {
 	Ports func(model.Entity) any
 }
 
-// Overrides are the web UI's overrides as the rule reads them;
-// *selection.Store implements it.
+// Overrides are the web UI's overrides; *selection.Store implements it.
 type Overrides interface {
-	// Enabled is each overridden entity's exposure.
-	Enabled() map[string]bool
-	// Names is each named entity's name.
-	Names() map[string]string
+	// Choices are the overrides by the entity ids of registry ([Registry]):
+	// each overridden entity's exposure and each named entity's name.
+	Choices(registry map[string]string) (enabled map[string]bool, names map[string]string)
+	// Follow takes over what registry says about the overrides' entities: a
+	// renamed one's entity id.
+	Follow(registry map[string]string)
 }
 
-// Effective is the configured rule with the overrides o: their
-// exposures become the rule's Overrides and their names the input's.
-// A nil o is none, and the rule's own Overrides stay; pass a literal
-// nil, not a nil *selection.Store, which an interface does not hold as
-// nil.
+// Effective is the configured rule with the overrides o, which take the place
+// of the rule's own Overrides and of the names once a snapshot says which
+// entities they are for ([Input.On]). A nil o is none, and the rule's own
+// Overrides stay; pass a literal nil, not a nil *selection.Store, which an
+// interface does not hold as nil.
 func Effective(rule expose.Rule, o Overrides, cameras bool, ports func(model.Entity) any) Input {
-	in := Input{Rule: rule, Cameras: cameras, Ports: ports}
-	if o != nil {
-		in.Rule.Overrides = o.Enabled()
-		in.Names = o.Names()
+	return Input{Rule: rule, Overrides: o, Cameras: cameras, Ports: ports}
+}
+
+// On is in for snapshot s: its overrides by the entity ids of s, in the
+// rule's Overrides and the names. An input without Overrides is itself.
+func (in Input) On(s *ha.Snapshot) Input {
+	if in.Overrides != nil {
+		in.Rule.Overrides, in.Names = in.Overrides.Choices(Registry(s))
+		in.Overrides = nil
 	}
 	return in
 }
 
-// With is in with the proposed overrides on top: enabled into the rule's
+// Registry is the ids of the snapshot's registry entries by entity id; empty
+// for an entry that did not decode. An entity without an entry is not in it.
+func Registry(s *ha.Snapshot) map[string]string {
+	out := make(map[string]string, len(s.Entities)+len(s.Skipped.Entities))
+	for i := range s.Entities {
+		out[s.Entities[i].EntityID] = s.Entities[i].ID
+	}
+	for _, id := range s.Skipped.Entities {
+		out[id] = ""
+	}
+	return out
+}
+
+// ItemKey is the web UI's key of entity id: its registry entry's id, which a
+// rename keeps, or the entity id of one without an entry. A page loaded before
+// a rename then still means the same entity.
+func ItemKey(registry map[string]string, id string) string {
+	if reg := registry[id]; reg != "" {
+		return reg
+	}
+	return id
+}
+
+// With is in, after [Input.On], with the proposed overrides on top: enabled into the rule's
 // Overrides, names into the names. Neither of in's maps is written.
 func (in Input) With(enabled map[string]bool, names map[string]string) Input {
 	out := in.clone()

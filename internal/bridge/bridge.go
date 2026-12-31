@@ -73,7 +73,7 @@ type Options struct {
 	// Logger is the bridge's logger; nil is slog.Default().
 	Logger *slog.Logger
 	// OnChange, when set, is called on the worker after a sync that
-	// changed the exposure (the entity ids whose decision moved) or that
+	// changed the exposure (the web UI's keys, plan.ItemKey, of the entities whose decision moved) or that
 	// owes the endpoints' change (endpoints true): owed from the first
 	// sync whose diff added, replaced or removed a device, and handed on,
 	// once, by the first sync from then on whose batch returned nil. A host
@@ -827,6 +827,11 @@ func (b *Bridge) syncConnected(ctx context.Context, since time.Time) error {
 		}
 	}
 	b.unit = snap.Config.TemperatureUnit()
+	registry := plan.Registry(snap)
+	if in.Overrides != nil {
+		in.Overrides.Follow(registry)
+	}
+	in = in.On(snap)
 	verdicts, plannedGroups := plan.Assess(snap, in)
 	// The candidates map with the input's dry ports: the live hosts are
 	// made for the devices the bridge builds, not for every camera.
@@ -1033,6 +1038,9 @@ func (b *Bridge) syncConnected(ctx context.Context, since time.Time) error {
 		slog.Int("added", len(ch.Added)), slog.Int("replaced", len(ch.Replaced)), slog.Int("removed", len(ch.Removed)))
 	endpointsDone := b.endpointsDone(len(ch.Added)+len(ch.Replaced)+len(ch.Removed) > 0, err)
 	if b.opts.OnChange != nil && (len(moved) > 0 || endpointsDone) {
+		for i, id := range moved {
+			moved[i] = plan.ItemKey(registry, id)
+		}
 		b.opts.OnChange(ctx, moved, endpointsDone)
 	}
 	if first && b.opts.Primed != nil {

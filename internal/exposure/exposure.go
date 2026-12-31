@@ -129,6 +129,8 @@ type view struct {
 	names    map[string]string
 	// labelIDs are the bridge's label memory (bridge.View.LabelIDs).
 	labelIDs map[string][]string
+	// registry are the snapshot's registry entry ids ([plan.Registry]).
+	registry map[string]string
 }
 
 func (p *Provider) view() *view {
@@ -146,14 +148,17 @@ func (p *Provider) view() *view {
 			v.areas[a.AreaID] = text.Clean(a.Name)
 		}
 	}
-	v.names = p.opts.Input().Names
+	if v.snap != nil {
+		v.registry = plan.Registry(v.snap)
+		v.names = p.opts.Input().On(v.snap).Names
+	}
 	return v
 }
 
 // item is one candidate as the page shows it.
 func (v *view) item(c *plan.Verdict) fabricui.Item {
 	id := c.EntityID
-	it := fabricui.Item{Key: id, Name: c.Name, Group: c.Device, Enabled: c.Exposed, Source: c.Source}
+	it := fabricui.Item{Key: plan.ItemKey(v.registry, id), Name: c.Name, Group: c.Device, Enabled: c.Exposed, Source: c.Source}
 	if n := v.names[id]; n != "" {
 		it.Name = n
 	}
@@ -211,45 +216,60 @@ func (p *Provider) List(context.Context) ([]fabricui.Item, error) {
 	return out, nil
 }
 
-// check refuses an update the provider cannot apply: an unknown entity,
-// or enabling one go-hamapping cannot map (disabled, hidden or without a
-// state included).
-func (v *view) check(updates []fabricui.Update) (map[string]fabricui.Item, error) {
+// change is an update of the entity its key names.
+type change struct {
+	fabricui.Update
+	entity string
+}
+
+// check finds the updates' entities and refuses an update the provider cannot
+// apply: of an unknown item or of one whose registry entry could not be read,
+// or enabling one go-hamapping cannot map (disabled, hidden or without a state
+// included). items are the current ones by entity id.
+func (v *view) check(updates []fabricui.Update) (changes []change, items map[string]fabricui.Item, err error) {
 	if v.snap == nil {
-		return nil, errors.New("bridge: Home Assistant is not read yet")
+		return nil, nil, errors.New("bridge: Home Assistant is not read yet")
 	}
-	items := map[string]fabricui.Item{}
+	items = map[string]fabricui.Item{}
+	entities := map[string]string{}
 	for i := range v.verdicts {
-		items[v.verdicts[i].EntityID] = v.item(&v.verdicts[i])
+		id := v.verdicts[i].EntityID
+		items[id] = v.item(&v.verdicts[i])
+		entities[items[id].Key] = id
 	}
 	for _, u := range updates {
-		it, ok := items[u.Key]
+		id, ok := entities[u.Key]
 		if !ok {
-			return nil, fmt.Errorf("%w: %q", fabricui.ErrUnknownItem, u.Key)
+			return nil, nil, fmt.Errorf("%w: %q", fabricui.ErrUnknownItem, u.Key)
 		}
-		if u.Enabled && it.Verdict.State == contract.EligibilityUnmappable {
-			return nil, fmt.Errorf("%w: %q cannot be exposed: %s", fabricui.ErrInvalidUpdate, u.Key, it.Verdict.Reason)
+		if reg, registered := v.registry[id]; registered && reg == "" {
+			return nil, nil, fmt.Errorf("%w: %q cannot be changed: %s", fabricui.ErrInvalidUpdate, id, plan.UnreadEntity)
 		}
+		if it := items[id]; u.Enabled && it.Verdict.State == contract.EligibilityUnmappable {
+			return nil, nil, fmt.Errorf("%w: %q cannot be exposed: %s", fabricui.ErrInvalidUpdate, id, it.Verdict.Reason)
+		}
+		changes = append(changes, change{u, id})
 	}
-	return items, nil
+	return changes, items, nil
 }
 
 // input is the node's plan input as the bridge's last sync read it: with
-// the label ids its label values resolved to before (a renamed label).
+// the overrides on the entities of its snapshot, and the label ids its label
+// values resolved to before (a renamed label).
 func (p *Provider) input(v *view) plan.Input {
-	in := p.opts.Input()
+	in := p.opts.Input().On(v.snap)
 	in.Rule.LabelIDs = v.labelIDs
 	return in
 }
 
 // proposed is the current input with the updates applied: each one's
 // exposure as an override, and its name when it carries one.
-func (p *Provider) proposed(v *view, updates []fabricui.Update) plan.Input {
+func (p *Provider) proposed(v *view, updates []change) plan.Input {
 	enabled, names := map[string]bool{}, map[string]string{}
 	for _, u := range updates {
-		enabled[u.Key] = u.Enabled
+		enabled[u.entity] = u.Enabled
 		if u.Name != nil {
-			names[u.Key] = strings.TrimSpace(*u.Name)
+			names[u.entity] = strings.TrimSpace(*u.Name)
 		}
 	}
 	return p.input(v).With(enabled, names)
@@ -261,15 +281,15 @@ func (p *Provider) proposed(v *view, updates []fabricui.Update) plan.Input {
 // another entity's endpoint).
 func (p *Provider) Preview(_ context.Context, updates []fabricui.Update) ([]fabricui.Item, error) {
 	v := p.view()
-	before, err := v.check(updates)
+	changes, before, err := v.check(updates)
 	if err != nil {
 		return nil, err
 	}
-	in := p.proposed(v, updates)
-	after := &view{snap: v.snap, verdicts: plan.Dry(v.snap, in), all: v.all, reg: v.reg, devs: v.devs, areas: v.areas, names: in.Names}
+	in := p.proposed(v, changes)
+	after := &view{snap: v.snap, verdicts: plan.Dry(v.snap, in), all: v.all, reg: v.reg, devs: v.devs, areas: v.areas, names: in.Names, registry: v.registry}
 	touched := map[string]bool{}
-	for _, u := range updates {
-		touched[u.Key] = true
+	for _, u := range changes {
+		touched[u.entity] = true
 	}
 	var out []fabricui.Item
 	for i := range after.verdicts {
@@ -294,31 +314,32 @@ func (p *Provider) Apply(_ context.Context, updates []fabricui.Update) (int, err
 		return 0, errors.New("bridge: no selection store")
 	}
 	v := p.view()
-	if _, err := v.check(updates); err != nil {
+	changes, _, err := v.check(updates)
+	if err != nil {
 		return 0, err
 	}
-	keys := make([]string, 0, len(updates))
-	for _, u := range updates {
-		keys = append(keys, u.Key)
+	ids := make([]string, 0, len(changes))
+	for _, u := range changes {
+		ids = append(ids, u.entity)
 	}
-	plain := plan.OwnRule(v.snap, p.input(v), keys...)
-	current := p.opts.Selection.Entries()
+	in := p.input(v)
+	plain := plan.OwnRule(v.snap, in, ids...)
 	set := map[string]selection.Entry{}
 	var remove []string
-	for _, u := range updates {
-		name := current[u.Key].Name
+	for _, u := range changes {
+		name := in.Names[u.entity]
 		if u.Name != nil {
 			name = strings.TrimSpace(*u.Name)
 		}
-		if u.Enabled == plain[u.Key] && name == "" {
-			remove = append(remove, u.Key)
-			delete(set, u.Key)
+		if u.Enabled == plain[u.entity] && name == "" {
+			remove = append(remove, u.entity)
+			delete(set, u.entity)
 			continue
 		}
-		set[u.Key] = selection.Entry{Enabled: u.Enabled, Name: name}
-		remove = slices.DeleteFunc(remove, func(id string) bool { return id == u.Key })
+		set[u.entity] = selection.Entry{Enabled: u.Enabled, Name: name}
+		remove = slices.DeleteFunc(remove, func(id string) bool { return id == u.entity })
 	}
-	if err := p.opts.Selection.Set(set, remove); err != nil {
+	if err := p.opts.Selection.Set(v.registry, set, remove); err != nil {
 		return 0, err
 	}
 	p.log.Info("bridge.selection_applied", "set", len(set), "removed", len(remove))

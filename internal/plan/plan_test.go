@@ -129,11 +129,13 @@ type overrides struct {
 	names   map[string]string
 }
 
-func (o overrides) Enabled() map[string]bool { return o.enabled }
-func (o overrides) Names() map[string]string { return o.names }
+func (o overrides) Choices(map[string]string) (enabled map[string]bool, names map[string]string) {
+	return o.enabled, o.names
+}
+func (overrides) Follow(map[string]string) {}
 
-// TestEffective: the overrides become the rule's Overrides and the names;
-// without them the rule's own Overrides stay; the ports are handed to
+// TestEffective: on a snapshot the overrides become the rule's Overrides and
+// the names; without them the rule's own Overrides stay; the ports are handed to
 // go-hamapping as they are.
 func TestEffective(t *testing.T) {
 	rule := expose.Rule{Assist: true, Overrides: map[string]bool{"light.attic": true}}
@@ -142,7 +144,7 @@ func TestEffective(t *testing.T) {
 	}
 	asked := 0
 	ports := func(model.Entity) any { asked++; return nil }
-	in := plan.Effective(rule, overrides{enabled: map[string]bool{"light.cellar": true}, names: map[string]string{"light.cellar": "Cellar"}}, true, ports)
+	in := plan.Effective(rule, overrides{enabled: map[string]bool{"light.cellar": true}, names: map[string]string{"light.cellar": "Cellar"}}, true, ports).On(snapshot(t))
 	if in.Rule.Overrides["light.attic"] || !in.Rule.Overrides["light.cellar"] || in.Names["light.cellar"] != "Cellar" || !in.Cameras || !in.Rule.Assist {
 		t.Fatalf("with overrides %+v", in)
 	}

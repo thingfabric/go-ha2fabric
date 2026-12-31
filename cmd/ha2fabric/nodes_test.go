@@ -319,7 +319,7 @@ func TestNodeRegistry(t *testing.T) {
 		_, b := d.call(http.MethodGet, "/api/v1/nodes/alexa/exposure", "")
 		return bytes.Contains(b, []byte("light.kitchen"))
 	})
-	d.want(http.MethodPut, "/api/v1/nodes/alexa/exposure", `{"items":[{"key":"light.kitchen","enabled":true}]}`, http.StatusOK)
+	d.want(http.MethodPut, "/api/v1/nodes/alexa/exposure", `{"items":[{"key":"reg-light-kitchen","enabled":true}]}`, http.StatusOK)
 	if _, err := os.Stat(filepath.Join(dir, "selection-alexa.json")); err != nil {
 		t.Fatalf("the node's selection: %v", err)
 	}
@@ -702,7 +702,7 @@ func TestLaunchAppliesTheFirstBatchBeforeStart(t *testing.T) {
 		_, b := d.call(http.MethodGet, "/api/v1/nodes/alexa/exposure", "")
 		return bytes.Contains(b, []byte("light.kitchen"))
 	})
-	d.want(http.MethodPut, "/api/v1/nodes/alexa/exposure", `{"items":[{"key":"light.kitchen","enabled":true}]}`, http.StatusOK)
+	d.want(http.MethodPut, "/api/v1/nodes/alexa/exposure", `{"items":[{"key":"reg-light-kitchen","enabled":true}]}`, http.StatusOK)
 	d.stop()
 
 	var mu sync.Mutex
