@@ -87,7 +87,7 @@ func press(id, key string) model.Command {
 func results(b *Bridge, id string) []string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	var out []string
+	out := make([]string, 0, len(b.outcomes[id]))
 	for _, o := range b.outcomes[id] {
 		out = append(out, o.service+" "+o.result)
 	}
@@ -186,6 +186,7 @@ func TestCallCarriesItsLatestTime(t *testing.T) {
 func TestCommandGoesToItsEntity(t *testing.T) {
 	const id = "lock.front"
 	run := func(t *testing.T, change func(b *Bridge)) []string {
+		t.Helper()
 		var sent []string
 		synctest.Test(t, func(t *testing.T) {
 			b, up, regs := commandBridge(t, map[string]time.Duration{id: time.Second}, id)

@@ -160,7 +160,7 @@ func (b *Bridge) commandLoop(ctx context.Context) {
 	l.mu.Lock()
 	l.ctx = ctx
 	for id := range l.waiting {
-		l.start(id, b.command)
+		l.start(id, b.command) //nolint:contextcheck // l.ctx is ctx, set above
 	}
 	l.mu.Unlock()
 	<-ctx.Done()
@@ -178,7 +178,7 @@ func (b *Bridge) commandLoop(ctx context.Context) {
 func (b *Bridge) onCommand(regs map[string]*ha.EntityEntry) func(context.Context, model.Command) {
 	return func(ctx context.Context, c model.Command) {
 		id := c.Entity.Key()
-		oldest, full := b.cmds.add(id, queuedCommand{ctx: ctx, c: c, reg: registryID(regs, id), at: time.Now()}, b.command)
+		oldest, full := b.cmds.add(id, queuedCommand{ctx: ctx, c: c, reg: registryID(regs, id), at: time.Now()}, b.command) //nolint:contextcheck // the command runs under the run's context with the request's values (requestValues)
 		if full {
 			b.drops.cmds.drop(slog.String("entity", id))
 			b.setStatus(func(s *Status) { s.CommandErrs++; s.LastCommand = "queue full" })

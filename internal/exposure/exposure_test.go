@@ -137,8 +137,8 @@ func key(t *testing.T, p *Provider, id string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, it := range items {
-		if it.Fields[fieldEntityID] == id {
+	for i := range items {
+		if it := &items[i]; it.Fields[fieldEntityID] == id {
 			return it.Key
 		}
 	}

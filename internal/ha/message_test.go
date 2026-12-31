@@ -86,7 +86,8 @@ func FuzzDecode(f *testing.F) {
 		if len(msgs) == 0 {
 			t.Fatal("accepted a frame without a message")
 		}
-		for _, m := range msgs {
+		for i := range msgs {
+			m := &msgs[i]
 			if m.Type == "" || m.ID < 0 {
 				t.Fatalf("accepted %+v", m)
 			}

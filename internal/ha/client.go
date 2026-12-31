@@ -486,7 +486,8 @@ func (c *Client) read(ctx context.Context, s *session, h Handler) {
 			c.log.Warn("ha.frame_refused", slog.String("error", err.Error()), slog.Int("bytes", len(b)))
 			continue
 		}
-		for _, m := range msgs {
+		for i := range msgs {
+			m := &msgs[i]
 			switch m.Type {
 			case TypeEvent:
 				s.mu.Lock()
@@ -510,7 +511,7 @@ func (c *Client) read(ctx context.Context, s *session, h Handler) {
 				}
 				h.Event(ev)
 			default:
-				s.answer(m)
+				s.answer(*m)
 			}
 		}
 	}

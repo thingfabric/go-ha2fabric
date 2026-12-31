@@ -147,7 +147,7 @@ func TestEndpointsChangedAfterAppliedBatch(t *testing.T) {
 	if n := endpointsCalls(failed); n != 0 {
 		t.Fatalf("%d endpoints changes after a batch refused in part: %+v", n, failed)
 	}
-	if !slices.ContainsFunc(failed, func(c change) bool { return slices.Contains(c.exposure, "light.kitchen") }) {
+	if !slices.ContainsFunc(failed, func(c change) bool { return slices.Contains(c.exposure, e.regID("light.kitchen")) }) {
 		t.Fatalf("the light's moved decision not reported: %+v", failed)
 	}
 

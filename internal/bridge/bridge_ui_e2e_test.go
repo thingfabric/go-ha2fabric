@@ -33,14 +33,14 @@ import (
 func TestLabels(t *testing.T) {
 	e := newEnv(t, expose.Rule{IncludeLabels: []string{"MATTER", "Later"}})
 	e.commission()
-	plan := byID(e.br.Plan())
+	verdicts := byID(e.br.Plan())
 	for _, id := range []string{"sensor.living_temperature", "sensor.living_battery", "sensor.outdoor"} {
-		v := plan[id]
+		v := verdicts[id]
 		if !v.Exposed || v.ExposeReason != "included by label 'Matter'" || v.Source != expose.SourceLabel || len(v.Labels) != 1 || v.Labels[0] != "Matter" {
 			t.Errorf("%s: %+v", id, v)
 		}
 	}
-	if v := plan["light.kitchen"]; v.Exposed {
+	if v := verdicts["light.kitchen"]; v.Exposed {
 		t.Errorf("light.kitchen exposed without the label: %+v", v)
 	}
 	temp, ok := e.endpoint("sensor.living_temperature")
@@ -95,12 +95,12 @@ func TestRenameKeepsTheEndpoint(t *testing.T) {
 // why.
 func TestDisabledAndHiddenNeverAppear(t *testing.T) {
 	e := newEnv(t, expose.Rule{Include: []string{"light.*"}, Overrides: map[string]bool{"light.cellar": true}})
-	plan := byID(e.br.Plan())
+	verdicts := byID(e.br.Plan())
 	for id, want := range map[string][2]string{
 		"light.cellar": {"disabled in Home Assistant (by user)", expose.SourceDisabled},
 		"light.attic":  {"hidden in Home Assistant (by user)", expose.SourceHidden},
 	} {
-		if v := plan[id]; v.Exposed || v.ExposeReason != want[0] || v.Source != want[1] || v.Endpoint != 0 {
+		if v := verdicts[id]; v.Exposed || v.ExposeReason != want[0] || v.Source != want[1] || v.Endpoint != 0 {
 			t.Errorf("%s: %+v", id, v)
 		}
 	}

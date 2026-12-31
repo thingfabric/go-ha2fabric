@@ -1353,8 +1353,7 @@ func (b *Bridge) View() View {
 // change. The second result is the same warnings, each with the time it
 // was first seen in an unbroken run of syncs.
 func (b *Bridge) warn(found []plan.Warning) ([]string, []Warning) {
-	var out []string
-	var ui []Warning
+	out, ui := make([]string, 0, len(found)), make([]Warning, 0, len(found))
 	since := map[string]time.Time{}
 	now := time.Now()
 	for _, w := range found {
@@ -1367,6 +1366,9 @@ func (b *Bridge) warn(found []plan.Warning) ([]string, []Warning) {
 		ui = append(ui, Warning{Code: w.Code, Message: w.Message, Since: at})
 	}
 	b.since = since
+	if len(out) == 0 {
+		out, ui = nil, nil
+	}
 	if key := fmt.Sprint(out); key != b.warned {
 		b.warned = key
 		for _, w := range found {

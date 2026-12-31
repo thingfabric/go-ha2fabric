@@ -290,12 +290,12 @@ func deviceName(d *ha.DeviceEntry) string {
 }
 
 // registries are the snapshot's entity and device entries by id.
-func registries(s *ha.Snapshot) (map[string]*ha.EntityEntry, map[string]*ha.DeviceEntry) {
-	reg := make(map[string]*ha.EntityEntry, len(s.Entities))
+func registries(s *ha.Snapshot) (reg map[string]*ha.EntityEntry, devs map[string]*ha.DeviceEntry) {
+	reg = make(map[string]*ha.EntityEntry, len(s.Entities))
 	for i := range s.Entities {
 		reg[s.Entities[i].EntityID] = &s.Entities[i]
 	}
-	devs := make(map[string]*ha.DeviceEntry, len(s.Devices))
+	devs = make(map[string]*ha.DeviceEntry, len(s.Devices))
 	for i := range s.Devices {
 		devs[s.Devices[i].ID] = &s.Devices[i]
 	}
