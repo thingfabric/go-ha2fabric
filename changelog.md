@@ -28,6 +28,12 @@ All notable changes to this project are documented here. The format follows
   refused, and so is a socket another daemon answers on. The daemon then runs without the hot backup. The add-on is
   not affected.
 - `ha2fabric.backup.adopted` is logged at warn.
+- **Breaking (API of the web UI):** an exposure item's `key` is the entity's registry entry id, or its entity id without an entry; the entity id is the field `entity_id`. A page loaded before a rename still means the same entity.
+- The web UI's choices belong to the entity's registry entry and follow a rename of its entity id; an entity that takes the old entity id does not inherit an "on". `selection.json` is version 2; a file of version 1, its `.bak` and a restored backup are taken over at the first sync (`selection.taken_over`, `selection.no_registry_entry`). A daemon up to 0.21.0 reads the new file by the entity ids last seen.
+- The commands of one entity run in order, those of different entities side by side: a service that hangs delays its own entity only. At most 16 commands per entity wait.
+- An exclude label that can name several Home Assistant labels excludes by each of them (`bridge.label_ambiguous`); an `EXCLUDE` entry that matches no entity is a warning (`bridge.exclude_unmatched`). `INCLUDE` and `EXCLUDE` are read in either case. **Breaking:** a class negated with `!` (`[!a]`) is refused at start; write `[^a]`.
+- A controller's write of a camera's `MicrophoneMuted` true is refused with CONSTRAINT_ERROR: the daemon cannot mute the camera.
+- The reason a node is pending no longer carries the error's text; the log has it (`bridge.sync_failed`).
 
 ### Fixed
 
@@ -43,6 +49,15 @@ All notable changes to this project are documented here. The format follows
   are removed at the start.
 - A refused `PASSCODE` or `ISSUE_URL` is no longer repeated in the error, and `-h` does not print `ISSUE_URL` from the
   environment.
+- A command that waited too long is not sent any more (`bridge.command_expired`): 10 seconds for locks, covers, valves, buttons, scripts, scenes and automations, 30 seconds for the rest; locking, closing a valve and stopping a cover are always sent.
+- A command reaches only the entity it was meant for: not one that took its entity id meanwhile, and none before Home Assistant was read again after an outage.
+- Ten seconds after a call that succeeded the device takes Home Assistant's state once more, so a call without effect does not leave the controller's value standing.
+- States that are too large altogether no longer keep every node offline: large attributes are left out, and in the add-on the states are read in parts (`ha.states_in_parts`, `ha.message_too_large`).
+- A changed Assist exposure of an entity without a registry entry takes effect within 15 seconds.
+- A state in another unit is never shown as a number of the earlier unit; an entity whose state is gone is unreachable at once; after a short outage with a failed read every endpoint is unreachable.
+- An "off" from the web UI is kept for an entity that is disabled, hidden or without a state at that moment.
+- A re-sync asked for while the bridge ends returns instead of waiting.
+- Names, labels and areas of Home Assistant in the plan and the selection list carry no control characters.
 
 ## [0.21.0] - 2026-12-30
 
