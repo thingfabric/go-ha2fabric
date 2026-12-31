@@ -159,14 +159,14 @@ I secrets, J concurrency, K supply chain, L MQTT (not used here), M Matter.
 
 | # | Slice | Files | Topics | Last audit |
 | --- | --- | --- | --- | --- |
-| 1 | Web access, ingress and configuration | `internal/web/`, `internal/config/`, `main.go`, `supervisor.go`, `health.go` and `warnings.go` in `cmd/ha2fabric/` | A, B, C, D, H, I | |
-| 2 | Home Assistant connection and token | `internal/ha/` without `hatest/`, `camera.go` and `subscription.go` | E, H, I, J | |
-| 3 | Controller commands | `internal/adapt/command.go`, `internal/bridge/command.go`, `internal/bridge/drops.go` | B, F, J | |
-| 4 | What is exposed | `internal/expose/`, `internal/plan/`, `internal/selection/`, `internal/exposure/`, `internal/adapt/` without `command.go`, `internal/text/` | B, E, F, G | |
-| 5 | Nodes, pairing, files and backup | `internal/nodes/`, `nodes.go`, `backup.go` and `syncdir_*.go` in `cmd/ha2fabric/` | A, G, I, J, M | |
-| 6 | Reconciler and reports | `internal/bridge/bridge.go`, `internal/bridge/diagnostics.go` | E, I, J, M | |
-| 7 | Cameras | `internal/camera/`, `internal/bridge/camera.go`, `internal/ha/camera.go`, `internal/ha/subscription.go` | B, E, H, I, J | |
-| 8 | Delivery | `.github/`, `Dockerfile`, `addon/`, `script/`, `Makefile`, `repository.yaml`, `internal/version/` | D, I, K | |
+| 1 | Web access, ingress and configuration | `internal/web/`, `internal/config/`, `main.go`, `supervisor.go`, `health.go` and `warnings.go` in `cmd/ha2fabric/` | A, B, C, D, H, I | 2026-12-31, `ede4a2b` |
+| 2 | Home Assistant connection and token | `internal/ha/` without `hatest/`, `camera.go` and `subscription.go` | E, H, I, J | 2026-12-31, `ede4a2b` |
+| 3 | Controller commands | `internal/adapt/command.go`, `internal/bridge/command.go`, `internal/bridge/drops.go` | B, F, J | 2026-12-31, `ede4a2b` |
+| 4 | What is exposed | `internal/expose/`, `internal/plan/`, `internal/selection/`, `internal/exposure/`, `internal/adapt/` without `command.go`, `internal/text/` | B, E, F, G | 2026-12-31, `ede4a2b` |
+| 5 | Nodes, pairing, files and backup | `internal/nodes/`, `nodes.go`, `backup.go` and `syncdir_*.go` in `cmd/ha2fabric/` | A, G, I, J, M | 2026-12-31, `ede4a2b` |
+| 6 | Reconciler and reports | `internal/bridge/bridge.go`, `internal/bridge/diagnostics.go` | E, I, J, M | 2026-12-31, `ede4a2b` |
+| 7 | Cameras | `internal/camera/`, `internal/bridge/camera.go`, `internal/ha/camera.go`, `internal/ha/subscription.go` | B, E, H, I, J | 2026-12-31, `ede4a2b` |
+| 8 | Delivery | `.github/`, `Dockerfile`, `addon/`, `script/`, `Makefile`, `repository.yaml`, `internal/version/` | D, I, K | 2026-12-31, `ede4a2b` |
 
 `internal/ha/hatest/` is test support; slice 2 checks only that nothing shipped
 imports it. Matter itself, the web UI's handlers and the mapping are audited in

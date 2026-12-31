@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `make workflow-lint` and the CI job "workflow lint": actionlint and zizmor over the workflows. `make test-scripts`: the release gate against a stub.
+
+### Changed
+
+- A release is built only from a commit on `main` that passed every required check, and the images are pushed only after the GitHub release exists. Archives, SBOMs and images are built without write rights, then published as built.
+- The add-on's daemon runs under an AppArmor profile of its own: it starts no other program, holds no capability and writes only under `/data`, its folder in `/run` and `/tmp`.
+- Dependabot's updates of GitHub Actions and base images wait for a person; only patch updates of Go modules outside the family merge on their own.
+- The images' build context leaves out local stores and environment files in every folder.
+
 ## [0.21.0] - 2026-12-30
 
 go-hamapping v0.20.0, go-fabric v0.51.0 and go-hamqtt v0.46.0. The store keeps
