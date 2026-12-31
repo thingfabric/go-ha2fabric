@@ -38,6 +38,8 @@ type stream struct {
 	err   error
 	unsub int
 	done  bool
+	// unsubErr is what Unsubscribe answers.
+	unsubErr error
 }
 
 func newStream() *stream { return &stream{ch: make(chan json.RawMessage, 16)} }
@@ -58,7 +60,7 @@ func (s *stream) Unsubscribe(context.Context) error {
 		s.done = true
 		close(s.ch)
 	}
-	return nil
+	return s.unsubErr
 }
 
 func (s *stream) unsubscribed() int {
@@ -91,6 +93,7 @@ type upstream struct {
 	streams    []*stream
 	candidates []string
 	offerErr   error
+	candErr    error
 	img        []byte
 	ct         string
 	imgErr     error
@@ -123,7 +126,7 @@ func (u *upstream) Candidate(_ context.Context, entityID, sessionID string, c ha
 		idx = fmt.Sprint(*c.SdpMLineIndex)
 	}
 	u.candidates = append(u.candidates, fmt.Sprintf("%s %s %s %s %s", entityID, sessionID, c.Candidate, mid, idx))
-	return nil
+	return u.candErr
 }
 
 func (u *upstream) Image(context.Context, string, int, int) (data []byte, contentType string, err error) {
@@ -306,6 +309,42 @@ func TestCandidateBeforeSession(t *testing.T) {
 	}
 	if err := h.ProvideIceCandidates(ctx, 9, []wpdef.ICECandidateStruct{c1}); !errors.Is(err, gfcamera.ErrUnknownSession) {
 		t.Fatalf("an unknown session: %v", err)
+	}
+}
+
+// TestHomeAssistantRefusesACandidate: a candidate Home Assistant refuses fails
+// the controller's command; one from the queue, whose command is answered,
+// leaves the session open. A refused unsubscribe does not fail EndSession.
+func TestHomeAssistantRefusesACandidate(t *testing.T) {
+	refused := errors.New("refused")
+	up := &upstream{candErr: refused}
+	h, _ := newHost(t, up)
+	h.Attach(&signaller{})
+	ctx := context.Background()
+	if _, err := h.ProvideOffer(ctx, offer(1)); err != nil {
+		t.Fatal(err)
+	}
+	c := []wpdef.ICECandidateStruct{{Candidate: "candidate:a"}}
+	if err := h.ProvideIceCandidates(ctx, 1, c); err != nil {
+		t.Fatalf("a queued candidate: %v", err)
+	}
+	st := up.stream(0)
+	st.push(session("01HA"))
+	eventually(t, "the queued candidate", func() bool { return len(up.cands()) == 1 })
+	if err := h.ProvideIceCandidates(ctx, 1, c); !errors.Is(err, refused) {
+		t.Fatalf("a candidate Home Assistant refuses: %v", err)
+	}
+	if st.unsubscribed() != 0 {
+		t.Fatal("the session ended with a refused candidate")
+	}
+	st.mu.Lock()
+	st.unsubErr = refused
+	st.mu.Unlock()
+	if err := h.EndSession(ctx, 1, wpdef.WebRTCEndReasonUserHangup); err != nil {
+		t.Fatal(err)
+	}
+	if st.unsubscribed() != 1 {
+		t.Fatal("not unsubscribed")
 	}
 }
 
