@@ -24,7 +24,7 @@ func writeFile(t *testing.T, path, body string) {
 // warning, and stays where it is.
 func TestOtherVersionReadLeniently(t *testing.T) {
 	for name, body := range map[string]string{
-		"later":      `{"version": 2, "entities": {"lock.front_door": {"enabled": false, "colour": "red"}}, "more": [1]}`,
+		"later":      `{"version": 3, "entities": {"lock.front_door": {"enabled": false, "colour": "red"}}, "more": [1]}`,
 		"no version": `{"entities": {"lock.front_door": {"enabled": false}}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -61,10 +61,10 @@ func TestCorruptFallsBackToLastGood(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Set(map[string]Entry{"lock.front_door": {Enabled: false}}, nil); err != nil {
+	if err := s.Set(nil, map[string]Entry{"lock.front_door": {Enabled: false}}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Set(map[string]Entry{"light.kitchen": {Enabled: true}}, nil); err != nil {
+	if err := s.Set(nil, map[string]Entry{"light.kitchen": {Enabled: true}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, path, `{"version": 1, "entit`)
@@ -95,10 +95,10 @@ func TestRestoreLastsPastOneStart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Set(map[string]Entry{"light.a": {Enabled: false}}, nil); err != nil {
+	if err := s.Set(nil, map[string]Entry{"light.a": {Enabled: false}}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Set(map[string]Entry{"light.b": {Enabled: false}}, nil); err != nil {
+	if err := s.Set(nil, map[string]Entry{"light.b": {Enabled: false}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, path, `{trunc`)
@@ -136,7 +136,7 @@ func TestRestoreLastsPastOneStart(t *testing.T) {
 // version understands ({} or null) says that the overrides started empty,
 // not that they apply.
 func TestNothingUnderstoodWarns(t *testing.T) {
-	for _, body := range []string{`{}`, `null`, `{"version": 2}`} {
+	for _, body := range []string{`{}`, `null`, `{"version": 3}`} {
 		path := filepath.Join(t.TempDir(), fileName)
 		writeFile(t, path, body)
 		s, err := Open(path, quietLog)
@@ -158,14 +158,14 @@ func TestCorruptBackupIsNotKept(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Set(map[string]Entry{"lock.front_door": {Enabled: false}}, nil); err != nil {
+	if err := s.Set(nil, map[string]Entry{"lock.front_door": {Enabled: false}}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Set(map[string]Entry{"light.kitchen": {Enabled: true}}, nil); err != nil {
+	if err := s.Set(nil, map[string]Entry{"light.kitchen": {Enabled: true}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, path, `{`)
-	if err := s.Set(map[string]Entry{"light.hall": {Enabled: true}}, nil); err != nil {
+	if err := s.Set(nil, map[string]Entry{"light.hall": {Enabled: true}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	b, err := os.ReadFile(path + BackupSuffix)
@@ -206,13 +206,13 @@ func TestEntityKeys(t *testing.T) {
 	if len(got) != 1 || len(got["light.a"].Name) > MaxName || got["light.a"].Name == "" {
 		t.Fatalf("entries %v", got)
 	}
-	if err := s.Set(map[string]Entry{"not an id": {Enabled: true}}, nil); err == nil {
+	if err := s.Set(nil, map[string]Entry{"not an id": {Enabled: true}}, nil); err == nil {
 		t.Fatal("Set took a key that is not an entity id")
 	}
-	if err := s.Set(map[string]Entry{"light.b": {Enabled: true, Name: long}}, nil); err == nil {
+	if err := s.Set(nil, map[string]Entry{"light.b": {Enabled: true, Name: long}}, nil); err == nil {
 		t.Fatal("Set took an over-long name")
 	}
-	if err := s.Set(map[string]Entry{"light.b": {Enabled: true, Name: "Lamp"}}, nil); err != nil {
+	if err := s.Set(nil, map[string]Entry{"light.b": {Enabled: true, Name: "Lamp"}}, nil); err != nil {
 		t.Fatal(err)
 	}
 }

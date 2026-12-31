@@ -5,6 +5,7 @@ package expose
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -128,7 +129,7 @@ func TestLabelIDsFollowARename(t *testing.T) {
 	if got := r.Followed(renamed); len(got) != 2 || got["No Matter"] != "nm" {
 		t.Errorf("Followed %v", got)
 	}
-	if got := r.Resolutions(renamed); got["No Matter"] != "nm" || got["On bridge"] != "on" {
+	if got := r.Resolutions(renamed); !slices.Equal(got["No Matter"], []string{"nm"}) || !slices.Equal(got["On bridge"], []string{"on"}) {
 		t.Errorf("Resolutions %v", got)
 	}
 	gone := Labels{"on": "Bridged"}
@@ -137,5 +138,75 @@ func TestLabelIDsFollowARename(t *testing.T) {
 	}
 	if got := r.Unresolved(gone); !slices.Equal(got, []string{"No Matter"}) || !r.Excludes("No Matter") || r.Excludes("On bridge") {
 		t.Errorf("Unresolved %q", got)
+	}
+}
+
+// TestExcludeByEveryLabelItCanName: an exclude value that is one label's
+// name and another's id excludes by both, and one whose label was renamed
+// before another took its name excludes by both; an include value takes the
+// first alone.
+func TestExcludeByEveryLabelItCanName(t *testing.T) {
+	excluded := func(r Rule, l Labels, id string) bool {
+		return r.Decide(Entity{EntityID: "lock.a", ExposedToAssist: true, Labels: []string{id}}, l).Source == SourceExclude
+	}
+	both := Labels{"private": "Attic", "private_2": "Private"}
+	r := Rule{Assist: true, IncludeLabels: []string{"Private"}, ExcludeLabels: []string{"private"}}
+	if !excluded(r, both, "private") || !excluded(r, both, "private_2") {
+		t.Error("a label the value can name does not exclude")
+	}
+	if got := r.Ambiguous(both); len(got) != 1 || !slices.Equal(got["private"], []string{"private_2", "private"}) {
+		t.Errorf("Ambiguous %v", got)
+	}
+	inc := Rule{IncludeLabels: []string{"private"}}
+	if d := inc.Decide(Entity{EntityID: "light.a", Labels: []string{"private"}}, both); d.Exposed {
+		t.Errorf("an include value takes both: %+v", d)
+	}
+
+	r = Rule{Assist: true, ExcludeLabels: []string{"No Matter"}}
+	r.LabelIDs = r.Resolutions(Labels{"nm": "No Matter"})
+	taken := Labels{"nm": "Off bridge", "nm_2": "No Matter"}
+	for range 2 { // the memory of the second sync still holds the first label
+		if !excluded(r, taken, "nm") || !excluded(r, taken, "nm_2") {
+			t.Fatalf("an exclusion lapsed with LabelIDs %v", r.LabelIDs)
+		}
+		r.LabelIDs = r.Resolutions(taken)
+	}
+}
+
+// TestPatterns: a pattern is read in either case, and a class negated the
+// shell's way is refused instead of matching the opposite.
+func TestPatterns(t *testing.T) {
+	r := Rule{Assist: true, Exclude: []string{"Lock.Front", "LIGHT.*", "sensor.[^a]*"}}
+	for id, want := range map[string]bool{"lock.front": true, "light.a": true, "lock.back": false, "sensor.b": true, "sensor.a": false} {
+		if d := r.Decide(Entity{EntityID: id, ExposedToAssist: true}, nil); d.Exposed == want {
+			t.Errorf("%s excluded %v, want %v", id, !d.Exposed, want)
+		}
+	}
+	if err := (Rule{Exclude: []string{"lock.[!f]*"}}).Validate(); err == nil || !strings.Contains(err.Error(), "[^a]") {
+		t.Errorf("Validate: %v", err)
+	}
+	if err := r.Validate(); err != nil {
+		t.Error(err)
+	}
+	if got := r.Unmatched([]string{"light.a", "sensor.a"}); !slices.Equal(got, []string{"Lock.Front", "sensor.[^a]*"}) {
+		t.Errorf("Unmatched %q", got)
+	}
+}
+
+// A list with an empty entry — a trailing comma in an option — names nothing
+// by it: neither every entity nor one without labels.
+func TestBlankEntriesNameNothing(t *testing.T) {
+	blank := []string{"", "  "}
+	r := Rule{Assist: true, Include: blank, Exclude: blank, IncludeLabels: blank, ExcludeLabels: blank}
+	e := Entity{EntityID: "light.a", Labels: []string{""}}
+	if d := r.Decide(e, Labels{}); d.Exposed || d.Source != SourceAssist {
+		t.Errorf("not exposed to Assist: %+v", d)
+	}
+	e.ExposedToAssist = true
+	if d := r.Decide(e, Labels{}); !d.Exposed || d.Source != SourceAssist {
+		t.Errorf("exposed to Assist: %+v", d)
+	}
+	if got := r.Unmatched([]string{"light.a"}); len(got) != 0 {
+		t.Errorf("Unmatched = %q", got)
 	}
 }

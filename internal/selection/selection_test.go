@@ -24,17 +24,17 @@ func TestRoundTrip(t *testing.T) {
 	if len(s.Entries()) != 0 || s.Path() != path {
 		t.Fatalf("a missing file: %v %q", s.Entries(), s.Path())
 	}
-	if err := s.Set(map[string]Entry{"light.a": {Enabled: true, Name: "Desk"}, "switch.b": {}}, nil); err != nil {
+	if err := s.Set(nil, map[string]Entry{"light.a": {Enabled: true, Name: "Desk"}, "switch.b": {}}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Set(map[string]Entry{"light.c": {Enabled: true}}, []string{"switch.b"}); err != nil {
+	if err := s.Set(nil, map[string]Entry{"light.c": {Enabled: true}}, []string{"switch.b"}); err != nil {
 		t.Fatal(err)
 	}
 	b, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Contains(b, []byte(`"version": 1`)) || !bytes.Contains(b, []byte(`"name": "Desk"`)) || bytes.Contains(b, []byte("switch.b")) {
+	if !bytes.Contains(b, []byte(`"version": 2`)) || !bytes.Contains(b, []byte(`"name": "Desk"`)) || bytes.Contains(b, []byte("switch.b")) {
 		t.Fatalf("file %s", b)
 	}
 	matches, _ := filepath.Glob(path + ".tmp-*")
@@ -48,11 +48,12 @@ func TestRoundTrip(t *testing.T) {
 	if e := again.Entries(); len(e) != 2 || e["light.a"].Name != "Desk" || !e["light.c"].Enabled {
 		t.Fatalf("read back %v", e)
 	}
-	if en := again.Enabled(); !en["light.a"] || len(en) != 2 {
-		t.Fatalf("Enabled %v", en)
+	en, n := again.Choices(nil)
+	if !en["light.a"] || len(en) != 2 {
+		t.Fatalf("enabled %v", en)
 	}
-	if n := again.Names(); len(n) != 1 || n["light.a"] != "Desk" {
-		t.Fatalf("Names %v", n)
+	if len(n) != 1 || n["light.a"] != "Desk" {
+		t.Fatalf("names %v", n)
 	}
 }
 
@@ -92,15 +93,15 @@ func TestWriteFailureChangesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Set(map[string]Entry{"light.a": {Enabled: true}}, nil); err == nil {
+	if err := s.Set(nil, map[string]Entry{"light.a": {Enabled: true}}, nil); err == nil {
 		t.Fatal("a write into a missing directory succeeded")
 	}
 	if len(s.Entries()) != 0 {
 		t.Fatalf("entries after a failed write %v", s.Entries())
 	}
 	mem, _ := Open("", nil)
-	if err := mem.Set(map[string]Entry{"light.a": {Enabled: true}}, nil); err != nil || !mem.Enabled()["light.a"] {
-		t.Fatalf("in-memory store: %v %v", err, mem.Enabled())
+	if err := mem.Set(nil, map[string]Entry{"light.a": {Enabled: true}}, nil); err != nil || !mem.Entries()["light.a"].Enabled {
+		t.Fatalf("in-memory store: %v %v", err, mem.Entries())
 	}
 }
 
@@ -121,11 +122,11 @@ func TestNameText(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"Desk\x1b[2J", "a\nb", "\u202eevil", "x\u2066y", "\xff"} {
-		if err := s.Set(map[string]Entry{"light.a": {Enabled: true, Name: name}}, nil); err == nil {
+		if err := s.Set(nil, map[string]Entry{"light.a": {Enabled: true, Name: name}}, nil); err == nil {
 			t.Errorf("the name %q was taken", name)
 		}
 	}
-	if err := s.Set(map[string]Entry{"light.a": {Enabled: true, Name: "Café \U0001F469\u200d\U0001F4BB"}}, nil); err != nil {
+	if err := s.Set(nil, map[string]Entry{"light.a": {Enabled: true, Name: "Café \U0001F469\u200d\U0001F4BB"}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(path, []byte(`{"version":1,"entities":{"light.b":{"enabled":true,"name":"Lamp\u001b[31m\u202e"}}}`), 0o600); err != nil {
@@ -135,7 +136,7 @@ func TestNameText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := s.Names()["light.b"]; got != "Lamp[31m" {
+	if got := s.Entries()["light.b"].Name; got != "Lamp[31m" {
 		t.Fatalf("a name read from the file: %q", got)
 	}
 }
@@ -150,7 +151,7 @@ func TestClosedStoreWritesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Close()
-	if err := s.Set(map[string]Entry{"light.a": {Enabled: true}}, nil); !errors.Is(err, ErrClosed) {
+	if err := s.Set(nil, map[string]Entry{"light.a": {Enabled: true}}, nil); !errors.Is(err, ErrClosed) {
 		t.Fatalf("Set after Close: %v", err)
 	}
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {

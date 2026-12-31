@@ -23,6 +23,7 @@ import (
 
 	"thingfabric.dev/go-ha2fabric/internal/expose"
 	"thingfabric.dev/go-ha2fabric/internal/exposure"
+	"thingfabric.dev/go-ha2fabric/internal/plan"
 	"thingfabric.dev/go-ha2fabric/internal/selection"
 )
 
@@ -32,14 +33,14 @@ import (
 func TestLabels(t *testing.T) {
 	e := newEnv(t, expose.Rule{IncludeLabels: []string{"MATTER", "Later"}})
 	e.commission()
-	plan := byID(e.br.Plan())
+	verdicts := byID(e.br.Plan())
 	for _, id := range []string{"sensor.living_temperature", "sensor.living_battery", "sensor.outdoor"} {
-		v := plan[id]
+		v := verdicts[id]
 		if !v.Exposed || v.ExposeReason != "included by label 'Matter'" || v.Source != expose.SourceLabel || len(v.Labels) != 1 || v.Labels[0] != "Matter" {
 			t.Errorf("%s: %+v", id, v)
 		}
 	}
-	if v := plan["light.kitchen"]; v.Exposed {
+	if v := verdicts["light.kitchen"]; v.Exposed {
 		t.Errorf("light.kitchen exposed without the label: %+v", v)
 	}
 	temp, ok := e.endpoint("sensor.living_temperature")
@@ -94,12 +95,12 @@ func TestRenameKeepsTheEndpoint(t *testing.T) {
 // why.
 func TestDisabledAndHiddenNeverAppear(t *testing.T) {
 	e := newEnv(t, expose.Rule{Include: []string{"light.*"}, Overrides: map[string]bool{"light.cellar": true}})
-	plan := byID(e.br.Plan())
+	verdicts := byID(e.br.Plan())
 	for id, want := range map[string][2]string{
 		"light.cellar": {"disabled in Home Assistant (by user)", expose.SourceDisabled},
 		"light.attic":  {"hidden in Home Assistant (by user)", expose.SourceHidden},
 	} {
-		if v := plan[id]; v.Exposed || v.ExposeReason != want[0] || v.Source != want[1] || v.Endpoint != 0 {
+		if v := verdicts[id]; v.Exposed || v.ExposeReason != want[0] || v.Source != want[1] || v.Endpoint != 0 {
 			t.Errorf("%s: %+v", id, v)
 		}
 	}
@@ -182,6 +183,7 @@ type item struct {
 	} `json:"verdict"`
 }
 
+// items is the page's list, by entity id.
 func (u *ui) items(t *testing.T) map[string]item {
 	t.Helper()
 	var list struct{ Items []item }
@@ -190,7 +192,7 @@ func (u *ui) items(t *testing.T) map[string]item {
 	}
 	out := map[string]item{}
 	for _, it := range list.Items {
-		out[it.Key] = it
+		out[it.Fields["entity_id"]] = it
 	}
 	return out
 }
@@ -292,12 +294,12 @@ func TestWebUI(t *testing.T) {
 	if !ok {
 		t.Fatal("no plug")
 	}
-	off := map[string]any{"items": []map[string]any{{"key": "switch.coffee", "enabled": false}}}
+	off := map[string]any{"items": []map[string]any{{"key": e.regID("switch.coffee"), "enabled": false}}}
 	var preview struct{ Items []item }
 	if code := u.do(t, http.MethodPost, "/exposure/preview", off, &preview); code != http.StatusOK || len(preview.Items) != 1 {
 		t.Fatalf("preview %d %+v", code, preview)
 	}
-	if p := preview.Items[0]; p.Key != "switch.coffee" || p.Enabled || p.Source != expose.SourceOverrideOff {
+	if p := preview.Items[0]; p.Key != e.regID("switch.coffee") || p.Enabled || p.Source != expose.SourceOverrideOff {
 		t.Fatalf("preview item %+v", p)
 	}
 	if _, ok := e.endpoint("switch.coffee"); !ok {
@@ -324,7 +326,7 @@ func TestWebUI(t *testing.T) {
 	// Back to what the rule says: the override goes, the endpoint
 	// returns under its number (go-fabric v0.12.1 keeps a removed key's
 	// number for its re-add).
-	on := map[string]any{"items": []map[string]any{{"key": "switch.coffee", "enabled": true}}}
+	on := map[string]any{"items": []map[string]any{{"key": e.regID("switch.coffee"), "enabled": true}}}
 	if code := u.do(t, http.MethodPut, "/exposure", on, nil); code != http.StatusOK {
 		t.Fatalf("apply on %d", code)
 	}
@@ -341,7 +343,7 @@ func TestWebUI(t *testing.T) {
 	// A rename override names the endpoint; a disabled entity cannot be
 	// turned on; an unknown one is refused.
 	name := "Espresso"
-	if code := u.do(t, http.MethodPut, "/exposure", map[string]any{"items": []map[string]any{{"key": "switch.coffee", "enabled": true, "name": name}}}, nil); code != http.StatusOK {
+	if code := u.do(t, http.MethodPut, "/exposure", map[string]any{"items": []map[string]any{{"key": e.regID("switch.coffee"), "enabled": true, "name": name}}}, nil); code != http.StatusOK {
 		t.Fatalf("rename %d", code)
 	}
 	if it := u.items(t)["switch.coffee"]; it.Name != name || it.Source != expose.SourceOverrideOn {
@@ -362,6 +364,39 @@ func TestWebUI(t *testing.T) {
 		if code := u.do(t, http.MethodPut, "/exposure", map[string]any{"items": []map[string]any{{"key": key, "enabled": true}}}, nil); code != http.StatusBadRequest {
 			t.Errorf("%s: %d, want 400", key, code)
 		}
+	}
+}
+
+// TestChoiceFollowsARename: an entity turned off in the web UI stays off
+// after its entity id was renamed in Home Assistant, and an entity turned on
+// passes its choice to no other that takes its entity id; a page loaded
+// before the rename still means the entity it showed.
+func TestChoiceFollowsARename(t *testing.T) {
+	e, u := newUI(t)
+	put := func(key string, on bool) {
+		t.Helper()
+		if code := u.do(t, http.MethodPut, "/exposure", map[string]any{"items": []map[string]any{{"key": key, "enabled": on}}}, nil); code != http.StatusOK {
+			t.Fatalf("apply %d", code)
+		}
+	}
+	rename := func(from, to string) {
+		t.Helper()
+		e.ha.RenameEntity(from, to)
+		e.eventually(from+" renamed to "+to, func() bool { _, ok := byID(e.br.Plan())[to]; return ok })
+	}
+	put(e.regID("switch.coffee"), false)
+	put(e.regID("sensor.outdoor"), true)
+	rename("switch.coffee", "switch.espresso")
+	rename("sensor.outdoor", "sensor.garden")
+	rename("sensor.living_battery", "sensor.outdoor")
+	for id, on := range map[string]bool{"switch.espresso": false, "sensor.garden": true, "sensor.outdoor": false} {
+		if v := byID(e.br.Plan())[id]; v.Exposed != on {
+			t.Errorf("%s: %+v, want exposed %v", id, v, on)
+		}
+	}
+	put(e.regID("switch.coffee"), true)
+	if v := byID(e.br.Plan())["switch.espresso"]; !v.Exposed {
+		t.Errorf("the page's earlier key: %+v", v)
 	}
 }
 
@@ -402,19 +437,19 @@ func TestUIWarnings(t *testing.T) {
 	for _, w := range st.Warnings {
 		codes[w.Code] = w
 	}
-	if w, ok := codes[exposure.WarningLabelUnresolved]; len(st.Warnings) != 2 || !ok || !strings.Contains(w.Message, `"Later"`) || w.Since.IsZero() {
+	if w, ok := codes[plan.WarnLabelUnresolved]; len(st.Warnings) != 2 || !ok || !strings.Contains(w.Message, `"Later"`) || w.Since.IsZero() {
 		t.Fatalf("warnings %+v", st.Warnings)
 	}
 	if w, ok := codes[exposure.WarningSelectionCorrupt]; !ok || !strings.Contains(w.Message, ".corrupt-") || w.Since.IsZero() {
 		t.Fatalf("warnings %+v", st.Warnings)
 	}
 	// The label's first sighting stays across syncs.
-	first := codes[exposure.WarningLabelUnresolved].Since
+	first := codes[plan.WarnLabelUnresolved].Since
 	if err := e.br.Resync(e.ctx); err != nil {
 		t.Fatal(err)
 	}
 	for _, w := range e.prov.Warnings(e.ctx) {
-		if w.Code == exposure.WarningLabelUnresolved && !w.Since.Equal(first) {
+		if w.Code == plan.WarnLabelUnresolved && !w.Since.Equal(first) {
 			t.Fatalf("since moved from %v to %v", first, w.Since)
 		}
 	}

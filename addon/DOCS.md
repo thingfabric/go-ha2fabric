@@ -131,7 +131,8 @@ the copy, the add-on writes a consistent snapshot of each store
 (`<store>.snapshot`) and the backup holds those instead of the live
 files; right after it, the snapshots are deleted. Restoring the backup
 brings the stores back as of that moment — the paired controllers, keys
-and endpoint numbers, so the controllers do not pair again. A stopped
+and endpoint numbers, so the controllers do not pair again; a controller
+you removed after the backup has its access again. A stopped
 add-on wrote its snapshots at its stop. If a backup reports that the
 add-on's pre-backup command failed, the add-on's part of that backup is
 missing: look at its log (`ha2fabric.backup`). If it reports that the
@@ -168,7 +169,8 @@ add-ons you trust as an administrator, and remove a fabric on the Fabrics
 page that nobody paired ([operations page, "Co-installed add-ons"](https://github.com/thingfabric/go-ha2fabric/blob/main/docs/operations.md#the-web-ui)).
 
 The add-on runs under its own AppArmor profile (`apparmor.txt`), which
-lets it write under `/data` only. Inside the container the daemon runs as
+lets it write under `/data` only and lets the daemon itself start no other
+program and hold no capability. Inside the container the daemon runs as
 root, by decision: the Supervisor creates its API socket
 (`/run/supervisor/api/supervisor.sock`) owned by root with mode `0600` and
 leaves access to whoever has the socket's directory mounted (Supervisor

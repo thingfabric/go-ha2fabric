@@ -1,6 +1,6 @@
 # The build context of both images (Dockerfile, addon/Dockerfile): the
 # sources only. Nothing here reaches a final image, but the build stage and
-# its cache would hold it.
+# its cache would hold it. script/docker-context_test.sh holds the list.
 .git
 .github
 .claude
@@ -8,9 +8,15 @@ notes
 held
 dist
 bin
-.env
-*.env
-*.db
-*.db-*
-*.out
+# Local storage of a development run, in a folder or beside a store in the root
+data
+passcode.json
+nodes.json
+selection.json
+**/.env
+**/*.env
+**/*.db
+**/*.db-*
+**/*.db.*
+**/*.out
 coverage.*

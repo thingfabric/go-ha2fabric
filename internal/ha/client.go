@@ -43,9 +43,13 @@ var (
 	// ErrDisconnected is a command whose connection dropped before its
 	// result arrived.
 	ErrDisconnected = errors.New("ha: connection dropped")
-	// ErrReadLimit is a message of Home Assistant over the read limit
-	// (Options.ReadLimit): the connection ends with it, and a command
-	// whose result it was fails with it beside ErrDisconnected.
+	// ErrExpired is a service call that was not sent before its NotAfter.
+	ErrExpired = errors.New("ha: the call came too late to be sent")
+	// ErrReadLimit is a message of Home Assistant over the read limit:
+	// Options.ReadLimit, or that of a proxy between (the Supervisor's), which
+	// ends the connection. A command whose result was over Options.ReadLimit
+	// fails with it and the connection stays; any other message over it ends
+	// the connection, so what it said is read again.
 	ErrReadLimit = errors.New("ha: a message from Home Assistant exceeds the read limit")
 )
 
@@ -59,8 +63,10 @@ const (
 	// a refused token: minutes, then hourly.
 	DefaultAuthBackoff    = 5 * time.Minute
 	DefaultAuthMaxBackoff = time.Hour
-	// DefaultReadLimit bounds one frame. get_states and the registry lists
-	// of a large installation run to megabytes.
+	// DefaultReadLimit bounds what one message may take in memory.
+	// get_states and the registry lists of a large installation run to
+	// megabytes. The Supervisor's proxy passes messages of the same size at
+	// most (supervisor homeassistant/websocket.py:43 at 35a0ef4).
 	DefaultReadLimit = 64 << 20
 )
 
@@ -93,7 +99,9 @@ type Options struct {
 	// Assistant refused the token (auth_invalid), which doubles per
 	// refusal. 0 is DefaultAuthBackoff and DefaultAuthMaxBackoff.
 	AuthBackoff, AuthMaxBackoff time.Duration
-	// ReadLimit bounds one frame; 0 is DefaultReadLimit.
+	// ReadLimit bounds one message in memory; 0 is DefaultReadLimit. Large
+	// attributes of a state are left out of a message rather than counted
+	// (readFrame).
 	ReadLimit int64
 	// ImageLimit bounds a camera still ([Client.Image]); 0 is
 	// DefaultImageLimit.
@@ -142,6 +150,10 @@ type Client struct {
 	// oversized holds the entities whose state over MaxStateBytes was
 	// logged (GetStates); guarded by skippedMu.
 	oversized map[string]bool
+
+	// parts is how many entities one part of the states holds once
+	// get_states was too large to arrive, 0 before (statesInParts).
+	parts atomic.Int32
 }
 
 // New returns a client; [Client.Run] connects it.
@@ -328,6 +340,8 @@ func (c *Client) serve(ctx context.Context, h Handler) (up time.Duration, authed
 		_ = ws.Close(websocket.StatusPolicyViolation, "auth")
 		return 0, false, err
 	}
+	// From here on readFrame holds the limit.
+	ws.SetReadLimit(-1)
 	// The refusal ends with this authentication, not with the end of the
 	// connection it opens.
 	c.setRefused(false)
@@ -411,7 +425,7 @@ func (c *Client) auth(ctx context.Context, ws *websocket.Conn) (string, error) {
 	case TypeAuthOK:
 		return first.HAVersion, nil
 	default:
-		return "", fmt.Errorf("ha: expected auth_required, got %q", first.Type)
+		return "", fmt.Errorf("ha: expected auth_required, got %q", Excerpt(first.Type))
 	}
 	b, err := json.Marshal(map[string]string{"type": TypeAuth, "access_token": c.opts.Token})
 	if err != nil {
@@ -430,7 +444,7 @@ func (c *Client) auth(ctx context.Context, ws *websocket.Conn) (string, error) {
 	case TypeAuthInvalid:
 		return "", fmt.Errorf("%w: %s", ErrAuthInvalid, Excerpt(reply.Message))
 	default:
-		return "", fmt.Errorf("ha: expected auth_ok, got %q", reply.Type)
+		return "", fmt.Errorf("ha: expected auth_ok, got %q", Excerpt(reply.Type))
 	}
 }
 
@@ -450,11 +464,19 @@ func readOne(ctx context.Context, ws *websocket.Conn) (Message, error) {
 // to the handler.
 func (c *Client) read(ctx context.Context, s *session, h Handler) {
 	for {
-		_, b, err := s.ws.Read(ctx)
+		_, r, err := s.ws.Reader(ctx)
+		var b []byte
+		if err == nil {
+			b, err = readFrame(r, c.opts.ReadLimit)
+		}
+		if tl, ok := errors.AsType[*errFrameTooLarge](err); ok && s.answer(Message{ID: tl.result, err: err}) {
+			c.log.Warn("ha.message_too_large", slog.Int64("max", c.opts.ReadLimit), slog.String("hint", "a command's result was read past and the command failed"))
+			continue
+		}
 		if err != nil {
-			if errors.Is(err, websocket.ErrMessageTooBig) {
+			if websocket.CloseStatus(err) == websocket.StatusMessageTooBig {
 				// Named, so the sync's error says why.
-				err = fmt.Errorf("%w of %d bytes: %w", ErrReadLimit, c.opts.ReadLimit, err)
+				err = fmt.Errorf("%w of a proxy between Home Assistant and the daemon: %w", ErrReadLimit, err)
 			}
 			s.fail(fmt.Errorf("ha: read: %w", err))
 			return
@@ -464,7 +486,8 @@ func (c *Client) read(ctx context.Context, s *session, h Handler) {
 			c.log.Warn("ha.frame_refused", slog.String("error", err.Error()), slog.Int("bytes", len(b)))
 			continue
 		}
-		for _, m := range msgs {
+		for i := range msgs {
+			m := &msgs[i]
 			switch m.Type {
 			case TypeEvent:
 				s.mu.Lock()
@@ -488,16 +511,23 @@ func (c *Client) read(ctx context.Context, s *session, h Handler) {
 				}
 				h.Event(ev)
 			default:
-				s.mu.Lock()
-				ch := s.pending[m.ID]
-				delete(s.pending, m.ID)
-				s.mu.Unlock()
-				if ch != nil {
-					ch <- m
-				}
+				s.answer(*m)
 			}
 		}
 	}
+}
+
+// answer hands m to the command it answers; false when none waits for it.
+func (s *session) answer(m Message) bool {
+	s.mu.Lock()
+	ch := s.pending[m.ID]
+	delete(s.pending, m.ID)
+	s.mu.Unlock()
+	if ch == nil {
+		return false
+	}
+	ch <- m
+	return true
 }
 
 // dropped is the error of a command whose connection ended with cause:
@@ -538,7 +568,7 @@ func (s *session) fail(err error) {
 // before the command is sent, so no event that follows its result is
 // dropped.
 func (s *session) call(ctx context.Context, cmd map[string]any, sub bool) (Message, error) {
-	return s.callWith(ctx, cmd, sub, nil)
+	return s.callWith(ctx, cmd, sub, nil, time.Time{})
 }
 
 // callWith is call that registers stream, when not nil, as the receiver
@@ -547,7 +577,8 @@ func (s *session) call(ctx context.Context, cmd map[string]any, sub bool) (Messa
 // ctx bounds the wait for the result, not the write: coder/websocket
 // closes the connection when a write's context ends mid-frame, and the
 // connection is every node's. The write runs on ctx's values bounded by
-// the session's timeout; a ctx that has ended sends nothing.
+// the session's timeout; a ctx that has ended sends nothing, nor does a
+// notAfter that has passed (ErrExpired; zero is none).
 //
 // A stream whose ctx ends after the command was written may still be
 // taken by Home Assistant, which registers the subscription's teardown
@@ -555,12 +586,21 @@ func (s *session) call(ctx context.Context, cmd map[string]any, sub bool) (Messa
 // runs it only on unsubscribe_events or when the connection closes
 // (websocket_api/connection.py:332-352): the late result is awaited and
 // a successful one unsubscribed (unsubscribeLate).
-func (s *session) callWith(ctx context.Context, cmd map[string]any, sub bool, stream *Subscription) (Message, error) {
+func (s *session) callWith(ctx context.Context, cmd map[string]any, sub bool, stream *Subscription, notAfter time.Time) (Message, error) {
 	if err := ctx.Err(); err != nil {
 		return Message{}, err
 	}
 	ch := make(chan Message, 1)
 	s.writeMu.Lock()
+	// The wait for the lock is as long as the write before took.
+	err := ctx.Err()
+	if err == nil && !notAfter.IsZero() && time.Now().After(notAfter) {
+		err = ErrExpired
+	}
+	if err != nil {
+		s.writeMu.Unlock()
+		return Message{}, err
+	}
 	s.nextID++
 	id := s.nextID
 	cmd["id"] = id
@@ -602,6 +642,9 @@ func (s *session) callWith(ctx context.Context, cmd map[string]any, sub bool, st
 			err := s.err
 			s.mu.Unlock()
 			return Message{}, dropped(err)
+		}
+		if m.err != nil {
+			return Message{}, m.err
 		}
 		// A ping's reply is a pong; every other command's a result with success
 		// (core websocket_api/messages.py:63-65 result_message, :81-104
@@ -670,6 +713,11 @@ func (c *Client) subscribe(ctx context.Context, s *session, eventType string) er
 // on the current connection and decodes its result into out (nil
 // discards it).
 func (c *Client) Call(ctx context.Context, cmd map[string]any, out any) error {
+	return c.callBefore(ctx, cmd, out, time.Time{})
+}
+
+// callBefore is Call that sends the command by notAfter or not at all.
+func (c *Client) callBefore(ctx context.Context, cmd map[string]any, out any, notAfter time.Time) error {
 	c.mu.Lock()
 	s := c.cur
 	c.mu.Unlock()
@@ -681,7 +729,7 @@ func (c *Client) Call(ctx context.Context, cmd map[string]any, out any) error {
 		ctx, cancel = context.WithTimeout(ctx, c.opts.CallTimeout)
 		defer cancel()
 	}
-	m, err := s.call(ctx, cmd, false)
+	m, err := s.callWith(ctx, cmd, false, nil, notAfter)
 	if err != nil {
 		return err
 	}
@@ -729,14 +777,25 @@ func (c *Client) ListLabels(ctx context.Context) ([]Label, error) {
 	return listOf[Label](ctx, c, "config/label_registry/list", idOf("label_id", false))
 }
 
-// GetStates is get_states: every state the user may read
+// GetStates is every state the user may read: get_states
 // (websocket_api/commands.py:463-479 at 2026.12.2). A state that does not
 // decode is left out: its entity has no state for the sync and stays out
 // until its next state_changed. A state over MaxStateBytes comes without
 // its attributes (State.Oversized) and is logged with its entity id, at
-// Warn the first time for each entity.
+// Warn the first time for each entity. Once get_states did not arrive for
+// its size — the Supervisor's proxy ends the connection at such a message
+// — the states are read in parts instead, for the client's life
+// (statesInParts).
 func (c *Client) GetStates(ctx context.Context) ([]State, error) {
-	states, err := listOf[State](ctx, c, "get_states", nil)
+	var states []State
+	var err error
+	if c.parts.Load() > 0 {
+		states, err = c.statesInParts(ctx)
+	} else if states, err = listOf[State](ctx, c, "get_states", nil); errors.Is(err, ErrReadLimit) {
+		c.parts.Store(maxStatesPart)
+		c.log.Warn("ha.states_in_parts", slog.String("error", err.Error()),
+			slog.String("hint", "all states together are too large for one message; they are read in parts from now on; ha.state_oversized names the entities with large attributes"))
+	}
 	for i := range states {
 		st := &states[i]
 		if st.Oversized == 0 {
@@ -778,7 +837,8 @@ func (c *Client) ListExposed(ctx context.Context) (Exposed, error) {
 
 // CallService is call_service with target.entity_id; Home Assistant runs
 // the service blocking and answers when it has run
-// (websocket_api/commands.py:345-374 at 2026.12.2).
+// (websocket_api/commands.py:345-374 at 2026.12.2). It is not sent after
+// sc.NotAfter.
 func (c *Client) CallService(ctx context.Context, sc ServiceCall) error {
 	cmd := map[string]any{"type": "call_service", "domain": sc.Domain, "service": sc.Service}
 	if sc.EntityID != "" {
@@ -787,7 +847,7 @@ func (c *Client) CallService(ctx context.Context, sc ServiceCall) error {
 	if len(sc.Data) > 0 {
 		cmd["service_data"] = sc.Data
 	}
-	return c.Call(ctx, cmd, nil)
+	return c.callBefore(ctx, cmd, nil, sc.NotAfter)
 }
 
 // SkippedError is a registry list some of whose entries did not decode;

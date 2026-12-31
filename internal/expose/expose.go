@@ -14,7 +14,8 @@
 //
 // A label value matches a Home Assistant label by its name,
 // case-insensitively, else as its label_id; an entity's labels are its own
-// and its device's.
+// and its device's. An exclude value that can name several labels excludes
+// by each of them.
 package expose
 
 import (
@@ -30,7 +31,8 @@ type Rule struct {
 	// Assist follows Home Assistant's "expose to Assist" setting.
 	Assist bool
 	// Include and Exclude are entity ids or globs (path.Match syntax,
-	// "light.*", "sensor.*_temperature").
+	// "light.*", "sensor.*_temperature"), in either case: Home Assistant's
+	// entity ids are lower-case (homeassistant/core.py:186-204 at 2026.12.2).
 	Include, Exclude []string
 	// IncludeLabels and ExcludeLabels are Home Assistant labels, by name
 	// or label_id ([Labels.Resolve]).
@@ -44,7 +46,7 @@ type Rule struct {
 	// its id while a label with that id exists: Home Assistant keeps a
 	// label's label_id when it is renamed, so a rename neither lifts an
 	// exclusion nor drops an inclusion configured by the label's name.
-	LabelIDs map[string]string
+	LabelIDs map[string][]string
 }
 
 // Entity is what the rule reads about one entity.
@@ -111,29 +113,60 @@ func (l Labels) name(id string) string {
 	return id
 }
 
-// Validate refuses a malformed pattern.
+// Validate refuses a malformed pattern, and a class negated the shell's way
+// ("[!a]"): path.Match negates with "^" and reads the "!" as a character, so
+// the pattern would match the opposite.
 func (r Rule) Validate() error {
 	for _, p := range append(append([]string(nil), r.Include...), r.Exclude...) {
 		if _, err := path.Match(p, ""); err != nil {
 			return fmt.Errorf("pattern %q: %w", p, err)
 		}
+		if strings.Contains(p, "[!") {
+			return fmt.Errorf("pattern %q: a class is negated with ^, as in [^a]", p)
+		}
 	}
 	return nil
 }
 
-// resolve is the label id value names in l ([Labels.Resolve]), else the
+// resolve is the label id value names in l ([Labels.Resolve]), else an
 // id it resolved to before ([Rule.LabelIDs]) while l still has that
 // label; followed says the second.
 func (r Rule) resolve(value string, l Labels) (id string, known, followed bool) {
 	if id, known = l.Resolve(value); known {
 		return id, true, false
 	}
-	if prev, ok := r.LabelIDs[strings.TrimSpace(value)]; ok {
+	for _, prev := range r.LabelIDs[strings.TrimSpace(value)] {
 		if _, live := l[prev]; live {
 			return prev, true, true
 		}
 	}
 	return id, false, false
+}
+
+// resolveAll is every label id value can name in l: the labels whose name
+// equals it, the label whose id it is, and those it resolved to before while
+// l still has them.
+func (r Rule) resolveAll(value string, l Labels) []string {
+	value = strings.TrimSpace(value)
+	var out []string
+	add := func(id string) {
+		if _, live := l[id]; live && !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	if id, known, _ := r.resolve(value, l); known {
+		add(id)
+	}
+	for _, k := range slices.Sorted(maps.Keys(l)) {
+		if strings.EqualFold(l[k], value) {
+			add(k)
+		}
+	}
+	add(value)
+	for _, prev := range r.LabelIDs[value] {
+		add(prev)
+	}
+	return out
 }
 
 // values are the rule's non-empty label values, includes first.
@@ -172,16 +205,52 @@ func (r Rule) Followed(l Labels) map[string]string {
 	return out
 }
 
-// Resolutions are the label ids the rule's label values resolve to in l,
-// by trimmed value, followed ones included: the next [Rule.LabelIDs].
-func (r Rule) Resolutions(l Labels) map[string]string {
-	out := map[string]string{}
-	for _, v := range r.values() {
-		if id, ok, _ := r.resolve(v, l); ok {
-			out[strings.TrimSpace(v)] = id
+// Ambiguous are the rule's exclude label values that can name more than one
+// label of l, with those labels' ids: each of them excludes.
+func (r Rule) Ambiguous(l Labels) map[string][]string {
+	out := map[string][]string{}
+	for _, v := range r.ExcludeLabels {
+		if ids := r.resolveAll(v, l); strings.TrimSpace(v) != "" && len(ids) > 1 {
+			out[v] = ids
 		}
 	}
 	return out
+}
+
+// Resolutions are the label ids the rule's label values can name in l, by
+// trimmed value, the one in force first, followed ones included: the next
+// [Rule.LabelIDs].
+func (r Rule) Resolutions(l Labels) map[string][]string {
+	out := map[string][]string{}
+	for _, v := range r.values() {
+		if ids := r.resolveAll(v, l); len(ids) > 0 {
+			out[strings.TrimSpace(v)] = ids
+		}
+	}
+	return out
+}
+
+// Unmatched are the rule's exclude patterns that match none of ids: a typo,
+// or an entity that is gone.
+func (r Rule) Unmatched(ids []string) []string {
+	var out []string
+	for _, p := range r.Exclude {
+		if strings.TrimSpace(p) == "" {
+			continue
+		}
+		if !slices.ContainsFunc(ids, func(id string) bool { _, ok := match([]string{p}, id); return ok }) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// Own is what the rule itself says about e: without the overrides, and
+// whether or not Home Assistant disabled or hid the entity.
+func (r Rule) Own(e Entity, l Labels) bool {
+	r.Overrides = nil
+	e.DisabledBy, e.HiddenBy = "", ""
+	return r.Decide(e, l).Exposed
 }
 
 // Excludes says whether value is one of the rule's exclude labels.
@@ -205,7 +274,7 @@ func (r Rule) Decide(e Entity, l Labels) Decision {
 	if p, ok := match(r.Exclude, e.EntityID); ok {
 		return Decision{Reason: "excluded by " + p, Source: SourceExclude}
 	}
-	if id, ok := r.label(r.ExcludeLabels, e.Labels, l); ok {
+	if id, ok := r.excluded(e.Labels, l); ok {
 		return Decision{Reason: "excluded by label '" + l.name(id) + "'", Source: SourceExclude}
 	}
 	if p, ok := match(r.Include, e.EntityID); ok {
@@ -236,16 +305,34 @@ func (r Rule) label(values, carried []string, l Labels) (string, bool) {
 	return "", false
 }
 
+// excluded is a label the entity carries that an exclude value can name; a
+// value that names no label counts as an id.
+func (r Rule) excluded(carried []string, l Labels) (string, bool) {
+	for _, v := range r.ExcludeLabels {
+		v = strings.TrimSpace(v)
+		if v == "" {
+			continue
+		}
+		for _, id := range append(r.resolveAll(v, l), v) {
+			if slices.Contains(carried, id) {
+				return id, true
+			}
+		}
+	}
+	return "", false
+}
+
 func match(patterns []string, id string) (string, bool) {
 	for _, p := range patterns {
 		p = strings.TrimSpace(p)
 		if p == "" {
 			continue
 		}
-		if p == id {
+		low := strings.ToLower(p)
+		if low == id {
 			return p, true
 		}
-		if ok, _ := path.Match(p, id); ok {
+		if ok, _ := path.Match(low, id); ok {
 			return p, true
 		}
 	}

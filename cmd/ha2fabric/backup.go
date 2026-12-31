@@ -17,13 +17,14 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"slices"
+	"runtime"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
 
 	"thingfabric.dev/go-ha2fabric/internal/config"
+	"thingfabric.dev/go-ha2fabric/internal/datadir"
 	"thingfabric.dev/go-ha2fabric/internal/nodes"
 )
 
@@ -42,15 +43,6 @@ import (
 // internal/daemon/backup.go at dfad23d (its branch go-fabric-0-38); its socket and its hook's client
 // (84d3457) follow listenBackup, serveBackup and backupCall here.
 
-// storeSuffix is a store file's suffix: every *.db in the store's
-// directory is a store (the configured node's ha2fabric.db, a registry
-// node's ha2fabric-<key>.db, or one a lost nodes.json left).
-const storeSuffix = ".db"
-
-// storeCompanions are the files SQLite keeps beside a store: a hot
-// journal or a write-ahead log belongs to the file of the same name.
-var storeCompanions = []string{"-journal", "-wal", "-shm"}
-
 // snapshotTimeout bounds one backup's snapshots: each waits for an
 // erase or a create in progress, and the Supervisor's hook must not hang.
 const snapshotTimeout = 2 * time.Minute
@@ -59,28 +51,32 @@ const snapshotTimeout = 2 * time.Minute
 // snapshots, DELETE removes them.
 const backupPath = "/backup/snapshot"
 
-// hotBackup writes and removes the snapshots of the stores in dir; def
-// is the configured node, fl the registry's.
+// hotBackup writes and removes the snapshots of the stores in the data
+// directory; def is the configured node, fl the registry's.
 type hotBackup struct {
-	dir string
+	storeDir
 	def *served
 	fl  *fleet
-	log *slog.Logger
 	// mu serialises the backups: one snapshot per store and backup
 	// (go-fabric's guide: in the rollback-journal mode, snapshots back to
 	// back can keep a writer past the busy timeout).
 	mu sync.Mutex
+	// damaged are the damaged stores whose snapshot is from before, the copy
+	// to come back from, which remove leaves; mu guards it.
+	damaged map[string]bool
 }
 
-// snapshot writes the snapshot of every store in dir: a pending or
-// running node's through node.Node.SnapshotStore under its owner's lock
-// (no erase, no stop meanwhile; it waits for a Start under way), any
-// other — a node whose Start failed or that did not come back from an
-// erase, a store no node names — copied as the closed file it is. The fleet's lock is held throughout, so no node is created or
+// snapshot writes the snapshot of every store in the data directory: a
+// pending or running node's through node.Node.SnapshotStore under its
+// owner's lock (no erase, no stop meanwhile; it waits for a Start under
+// way), any other — a node whose Start failed or that did not come back from
+// an erase, a store no node names — through a handle of its own
+// (storeDir.copyStore). The fleet's lock is held throughout, so no node is created or
 // deleted meanwhile. It is all or nothing: on a failure the snapshots
 // written are removed again, since the Supervisor runs no post-backup
 // hook after a failed pre-backup hook (supervisor apps/app.py:1782-1796 and
-// 1915-1946 at 2026.12.1). It answers the snapshot names written.
+// 1915-1946 at 2026.12.1). It answers the names of the snapshots that are
+// there for the backup.
 func (b *hotBackup) snapshot(ctx context.Context) ([]string, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -91,39 +87,40 @@ func (b *hotBackup) snapshot(ctx context.Context) ([]string, error) {
 	if b.fl.closed {
 		return nil, errStopping
 	}
-	owners := map[string]*served{filepath.Base(b.def.store): b.def}
-	b.fl.mu.RLock()
-	for _, m := range b.fl.members {
-		owners[m.rec.StoreFile()] = m.s
-	}
-	b.fl.mu.RUnlock()
-	stores, err := storeFiles(b.dir)
+	stores, err := b.stores()
 	if err != nil {
 		return nil, err
 	}
-	if base := filepath.Base(b.def.store); !slices.Contains(stores, base) {
-		// A STORE_PATH not named *.db.
-		if _, err := os.Lstat(b.def.store); err == nil {
-			stores = append(stores, base)
-		}
-	}
-	var written []string
+	owners := b.owners()
+	var names []string
 	for _, store := range stores {
 		if err := b.snapshotOne(ctx, owners[store], store); err != nil {
-			for _, name := range written {
-				_ = os.Remove(filepath.Join(b.dir, name))
+			for _, name := range names {
+				if !b.damaged[strings.TrimSuffix(name, nodes.SnapshotSuffix)] {
+					_ = os.Remove(b.path(name))
+				}
 			}
 			return nil, fmt.Errorf("%s: %w", store, err)
 		}
-		written = append(written, nodes.SnapshotName(store))
+		names = append(names, nodes.SnapshotName(store))
 	}
-	return written, nil
+	return names, nil
+}
+
+// owners are the daemon's nodes by the file name of their store.
+func (b *hotBackup) owners() map[string]*served {
+	owners := map[string]*served{b.configured: b.def}
+	b.fl.mu.RLock()
+	defer b.fl.mu.RUnlock()
+	for _, m := range b.fl.members {
+		owners[m.rec.StoreFile()] = m.s
+	}
+	return owners
 }
 
 // snapshotOne writes the snapshot of store, whose owner is s (nil: no
-// node of the daemon's holds it).
+// node of the daemon's holds it). b.mu is held.
 func (b *hotBackup) snapshotOne(ctx context.Context, s *served, store string) error {
-	path := filepath.Join(b.dir, nodes.SnapshotName(store))
 	if s != nil {
 		if !lockBy(ctx, &s.op) {
 			return fmt.Errorf("an erase still runs: %w", ctx.Err())
@@ -137,189 +134,106 @@ func (b *hotBackup) snapshotOne(ctx context.Context, s *served, store string) er
 		case s.closed && s.unstopped, stale != nil:
 			return errors.New("a node that did not stop still holds it")
 		case n != nil && !s.closed:
-			return n.SnapshotStore(ctx, path)
+			return b.taken(store, false, n.SnapshotStore(ctx, b.path(nodes.SnapshotName(store))))
 		}
 	}
-	return copyClosedStore(b.dir, store)
+	return b.taken(store, true, b.copyStore(ctx, store))
 }
 
-// copyClosedStore copies a store no running node holds, atomically. One
-// with a journal or a write-ahead log beside it is not consistent on its
-// own and is refused: the backup fails rather than leave that store out.
-func copyClosedStore(dir, store string) error {
-	for _, c := range storeCompanions {
-		if _, err := os.Lstat(filepath.Join(dir, store+c)); err == nil {
-			return fmt.Errorf("no running node holds it and %s%s lies beside it", store, c)
-		}
-	}
-	data, err := os.ReadFile(filepath.Join(dir, store)) //nolint:gosec // a store file of the store's directory
-	if err != nil {
+// taken is what became of store's snapshot, err the attempt's: a damaged
+// store has what copyDamaged finds for it. b.mu is held.
+func (b *hotBackup) taken(store string, idle bool, err error) error {
+	switch {
+	case err == nil:
+		delete(b.damaged, store)
+		return nil
+	case !isDamage(err):
 		return err
 	}
-	return writeFileAtomic(dir, nodes.SnapshotName(store), data)
-}
-
-// writeFileAtomic replaces dir/name with data, mode 0600: a temporary
-// file beside it (<name>.tmp-*), synced, renamed, the directory synced.
-func writeFileAtomic(dir, name string, data []byte) error {
-	tmp, err := os.CreateTemp(dir, name+".tmp-*")
-	if err != nil {
+	kept, err := b.copyDamaged(store, idle, err)
+	if err != nil || !kept {
 		return err
 	}
-	tmpName := tmp.Name()
-	_, werr := tmp.Write(data)
-	if werr == nil {
-		werr = tmp.Sync()
+	if b.damaged == nil {
+		b.damaged = map[string]bool{}
 	}
-	if cerr := tmp.Close(); werr == nil {
-		werr = cerr
-	}
-	if werr == nil {
-		werr = os.Rename(tmpName, filepath.Join(dir, name))
-	}
-	if werr != nil {
-		_ = os.Remove(tmpName)
-		return werr
-	}
-	return syncDir(dir)
+	b.damaged[store] = true
+	return nil
 }
 
-// remove deletes every snapshot in dir, and the temporary files of one
-// a killed snapshot left: the post-backup hook's step, so no copy of the
-// keys stays beside the live stores. It answers the names removed.
+// remove deletes the snapshots, and the temporary files of one a killed
+// snapshot left: the post-backup hook's step, so no copy of the keys stays
+// beside the live stores — except beside a damaged one, whose snapshot is
+// the copy to come back from. It answers the names removed.
 func (b *hotBackup) remove() ([]string, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return removeSnapshots(b.dir)
-}
-
-// storeFiles are the store files (*.db) directly in dir, sorted.
-func storeFiles(dir string) ([]string, error) {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return nil, err
-	}
-	var out []string
-	for _, e := range entries {
-		if e.Type().IsRegular() && strings.HasSuffix(e.Name(), storeSuffix) && e.Name() != storeSuffix {
-			out = append(out, e.Name())
-		}
-	}
-	slices.Sort(out)
-	return out, nil
-}
-
-// isSnapshotFile reports whether name is a snapshot or a temporary file
-// of one (go-fabric's <name>.tmp-<digits>, writeFileAtomic's
-// <name>.tmp-*).
-func isSnapshotFile(name string) bool {
-	return strings.HasSuffix(name, nodes.SnapshotSuffix) || strings.Contains(name, nodes.SnapshotSuffix+".tmp-")
-}
-
-func removeSnapshots(dir string) ([]string, error) {
-	entries, err := os.ReadDir(dir)
+	names, err := b.snapshots()
 	if err != nil {
 		return nil, err
 	}
 	var removed []string
 	var errs []error
-	for _, e := range entries {
-		if !e.Type().IsRegular() || !isSnapshotFile(e.Name()) {
+	for _, name := range names {
+		if b.damaged[strings.TrimSuffix(name, nodes.SnapshotSuffix)] {
 			continue
 		}
-		if err := os.Remove(filepath.Join(dir, e.Name())); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err := os.Remove(b.path(name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			errs = append(errs, err)
 			continue
 		}
-		removed = append(removed, e.Name())
+		removed = append(removed, name)
 	}
+	errs = append(errs, datadir.RemoveTemps(b.dir, b.isSnapshot))
 	return removed, errors.Join(errs...)
 }
 
-// snapshotAtStop copies every store in dir to its snapshot once the
-// nodes stopped (SNAPSHOT_ON_STOP): the Supervisor runs no pre-backup
-// hook for a stopped add-on and its backup still leaves the live stores
-// out (supervisor apps/app.py:1787-1788 and
-// 1818-1835, 1883-1890 at 2026.12.1). A store
-// that does not copy is logged; the others are copied. The next start
-// removes them (adoptSnapshots).
-func snapshotAtStop(dir string, log *slog.Logger) {
-	stores, err := storeFiles(dir)
+// atStop copies every store to its snapshot once the nodes stopped
+// (SNAPSHOT_ON_STOP): the Supervisor runs no pre-backup hook for a stopped
+// add-on and its backup still leaves the live stores out (supervisor
+// apps/app.py:1787-1788 and 1818-1835, 1883-1890 at 2026.12.1). A store that
+// does not copy is logged; the others are copied. A node that did not stop
+// does not matter (copyStore), an operation that outlasted the stop does: a
+// store being created, erased or deleted is left out, or its snapshot could
+// outlive the delete and bring the node back. The next start removes the
+// snapshots (storeDir.settle).
+func (b *hotBackup) atStop(ctx context.Context) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	busy := ""
+	if b.fl.op.TryLock() {
+		defer b.fl.op.Unlock()
+	} else {
+		busy = b.fl.working()
+	}
+	stores, err := b.stores()
 	if err != nil {
-		log.Warn("ha2fabric.backup.stop_snapshot_failed", slog.String("error", err.Error()))
+		b.log.Warn("ha2fabric.backup.stop_snapshot_failed", slog.String("error", err.Error()))
 		return
 	}
-	var written []string
+	owners := b.owners()
+	var names []string
 	for _, store := range stores {
-		if err := copyClosedStore(dir, store); err != nil {
-			log.Warn("ha2fabric.backup.stop_snapshot_failed", slog.String("store", store), slog.String("error", err.Error()))
+		if err := b.atStopOne(ctx, owners[store], store, store == busy); err != nil {
+			b.log.Warn("ha2fabric.backup.stop_snapshot_failed", slog.String("store", store), slog.String("error", err.Error()))
 			continue
 		}
-		written = append(written, nodes.SnapshotName(store))
+		names = append(names, nodes.SnapshotName(store))
 	}
-	log.Info("ha2fabric.backup.stop_snapshot", slog.Any("files", written))
+	b.log.Info("ha2fabric.backup.stop_snapshot", slog.Any("files", names))
 }
 
-// adoptSnapshots runs at the start, before any store opens: a snapshot
-// whose store file is missing is the state a restore leaves, and becomes
-// the store (the stale companions of the missing file go first, so no
-// journal of another file is played into it); a snapshot beside its live
-// store — written at the last stop, or left by a backup whose
-// post-backup hook did not run — is deleted, as are the temporary files
-// of an interrupted snapshot.
-func adoptSnapshots(dir string, log *slog.Logger) error {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return err
+// atStopOne is atStop's step for store of owner s (nil: none). b.mu is held.
+func (b *hotBackup) atStopOne(ctx context.Context, s *served, store string, busy bool) error {
+	if busy || s != nil && !s.op.TryLock() {
+		return errors.New("a create, erase or delete of its node still runs")
 	}
-	var errs []error
-	changed := false
-	for _, e := range entries {
-		name := e.Name()
-		if !e.Type().IsRegular() || !isSnapshotFile(name) {
-			continue
-		}
-		path := filepath.Join(dir, name)
-		store := strings.TrimSuffix(name, nodes.SnapshotSuffix)
-		if !strings.HasSuffix(name, nodes.SnapshotSuffix) || store == "" {
-			if err := os.Remove(path); err != nil {
-				errs = append(errs, err)
-			}
-			continue
-		}
-		live := filepath.Join(dir, store)
-		switch _, err := os.Lstat(live); {
-		case err == nil:
-			if err := os.Remove(path); err != nil {
-				errs = append(errs, err)
-				continue
-			}
-			log.Info("ha2fabric.backup.snapshot_dropped", slog.String("file", name),
-				slog.String("reason", "the live store is there: a snapshot beside it is not adopted"))
-		case errors.Is(err, fs.ErrNotExist):
-			for _, c := range storeCompanions {
-				if err := os.Remove(live + c); err != nil && !errors.Is(err, fs.ErrNotExist) {
-					errs = append(errs, err)
-				}
-			}
-			if err := os.Rename(path, live); err != nil {
-				errs = append(errs, err)
-				continue
-			}
-			changed = true
-			log.Info("ha2fabric.backup.adopted", slog.String("file", name), slog.String("store", store),
-				slog.String("reason", "a snapshot without its live store is a restored backup: the store starts from it"))
-		default:
-			errs = append(errs, err)
-		}
+	idle := true
+	if s != nil {
+		defer s.op.Unlock()
+		idle = s.closed && !s.unstopped
 	}
-	if err := errors.Join(errs...); err != nil {
-		return fmt.Errorf("the backup's snapshots: %w", err)
-	}
-	if changed {
-		return syncDir(dir)
-	}
-	return nil
+	return b.taken(store, idle, b.copyStore(ctx, store))
 }
 
 // handler is POST and DELETE on backupPath.
@@ -365,17 +279,31 @@ type backupReply struct {
 	Files []string `json:"files"`
 }
 
-// listenBackup binds the hot backup's socket at path: its directory made
-// 0700, a socket a former run left removed (any other file there is an
-// error), the socket 0600. Only a process inside the container reaches
-// it; the add-on's host networking does not apply to a file socket.
+// listenBackup binds the hot backup's socket at path, mode 0600. Its
+// directory is made 0700 when it is not there; one that is there must be
+// private (privateDir). A socket a former run left is removed; one that
+// something answers on is another daemon's and an error, as is any other
+// file there. Only a process inside the container reaches it; the add-on's
+// host networking does not apply to a file socket.
 func listenBackup(ctx context.Context, path string) (net.Listener, error) {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	if err := privateDir(dir); err != nil {
 		return nil, err
 	}
 	if st, err := os.Lstat(path); err == nil {
 		if st.Mode()&fs.ModeSocket == 0 {
 			return nil, fmt.Errorf("%s is there and is not a socket", path)
+		}
+		var d net.Dialer
+		switch c, err := d.DialContext(ctx, "unix", path); {
+		case err == nil:
+			_ = c.Close()
+			return nil, fmt.Errorf("%s is in use: another daemon listens on it", path)
+		case !unreached(err):
+			return nil, err
 		}
 		if err := os.Remove(path); err != nil {
 			return nil, err
@@ -391,6 +319,26 @@ func listenBackup(ctx context.Context, path string) (net.Listener, error) {
 		return nil, err
 	}
 	return l, nil
+}
+
+// privateDir refuses a directory in which anyone but the daemon's user and
+// root could put a socket of their own in the place of the daemon's: the
+// backup hook would take its answer for the daemon's.
+func privateDir(dir string) error {
+	if runtime.GOOS == "windows" {
+		return nil // no POSIX modes; the directory's ACL is the service's concern
+	}
+	st, err := os.Stat(dir)
+	if err != nil {
+		return err
+	}
+	if uid, ok := fileOwner(st); ok && uid != os.Geteuid() && uid != 0 {
+		return fmt.Errorf("the socket's directory %s belongs to another user (uid %d); BACKUP_SOCKET needs one of the daemon's user", dir, uid)
+	}
+	if st.Mode().Perm()&0o022 != 0 {
+		return fmt.Errorf("the socket's directory %s is writable for group or others (%s); BACKUP_SOCKET needs one that only the daemon's user writes, such as a directory of its own", dir, st.Mode().Perm())
+	}
+	return nil
 }
 
 // serveBackup serves b on l until ctx ends, then removes the socket.

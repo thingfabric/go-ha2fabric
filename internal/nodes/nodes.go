@@ -18,8 +18,7 @@
 // configured node's port + 1; the discriminator, random in 12 bits and
 // unique among the nodes; and the passcode, random and valid
 // ([node.ValidateSetupPIN]). The file holds the passcodes, so it is
-// written 0600, atomically (a temporary file in the same directory, then a
-// rename), like the store beside it.
+// written 0600, atomically and durably ([datadir.WriteFile]).
 //
 // The registry is the file and the allocation; starting and stopping the
 // nodes is the daemon's (cmd/ha2fabric). go-fabric-server's
@@ -38,7 +37,6 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -48,6 +46,7 @@ import (
 	fabricui "thingfabric.dev/go-fabric-ui/fabricui"
 	"thingfabric.dev/go-fabric/node"
 
+	"thingfabric.dev/go-ha2fabric/internal/datadir"
 	"thingfabric.dev/go-ha2fabric/internal/text"
 )
 
@@ -85,13 +84,25 @@ type Node struct {
 }
 
 // StoreFile is the node's store file name: ha2fabric-<key>.db.
-func (n *Node) StoreFile() string { return "ha2fabric-" + n.Key + ".db" }
+func (n *Node) StoreFile() string { return storePrefix + n.Key + storeSuffix }
 
 // SnapshotSuffix is appended to a store's file name for its hot-backup
 // snapshot (cmd/ha2fabric's hot backup): ha2fabric.db.snapshot. The name
 // lies outside the backup's exclusion of the live store files (*.db and
 // SQLite's companions).
 const SnapshotSuffix = ".snapshot"
+
+// A node's store is named around its key.
+const (
+	storePrefix = "ha2fabric-"
+	storeSuffix = ".db"
+)
+
+// IsStoreFile reports whether name is [Node.StoreFile] of some key, also of
+// a node that a lost nodes.json no longer lists.
+func IsStoreFile(name string) bool {
+	return strings.HasPrefix(name, storePrefix) && strings.HasSuffix(name, storeSuffix) && len(name) > len(storePrefix)+len(storeSuffix)
+}
 
 // SnapshotName is the snapshot of the store file name or path store.
 func SnapshotName(store string) string { return store + SnapshotSuffix }
@@ -132,6 +143,10 @@ func Open(dir string, log *slog.Logger) (*Registry, error) {
 		log = slog.Default()
 	}
 	r := &Registry{dir: dir, log: log, rand: rand.Reader, free: bindable, now: time.Now}
+	// What a killed write left holds passcodes, and nothing reads it.
+	if err := datadir.RemoveTemps(dir, func(name string) bool { return name == File || name == PasscodeFile }); err != nil {
+		log.Warn("nodes.temporary_files", slog.String("error", err.Error()))
+	}
 	r.tighten(r.Path(File))
 	b, err := os.ReadFile(r.Path(File))
 	if errors.Is(err, fs.ErrNotExist) {
@@ -196,19 +211,14 @@ func (f *file) check() error {
 // 0600. A file that is not there, or a mode that cannot be changed, is
 // left as it is (the latter logged).
 func (r *Registry) tighten(path string) {
-	if runtime.GOOS == "windows" {
-		return // no POSIX modes; the data directory's ACL is the service's concern
+	was, err := datadir.Tighten(path)
+	switch {
+	case err != nil:
+		r.log.Warn("nodes.mode_wide", slog.String("file", path), slog.String("mode", was.String()), slog.String("error", err.Error()))
+	case was != 0:
+		r.log.Warn("nodes.mode_tightened", slog.String("file", path), slog.String("was", was.String()),
+			slog.String("hint", "the file holds passcodes; it was readable beyond the daemon's user and is now 0600"))
 	}
-	fi, err := os.Stat(path)
-	if err != nil || fi.Mode().Perm()&0o077 == 0 {
-		return
-	}
-	if err := os.Chmod(path, 0o600); err != nil {
-		r.log.Warn("nodes.mode_wide", slog.String("file", path), slog.String("mode", fi.Mode().Perm().String()), slog.String("error", err.Error()))
-		return
-	}
-	r.log.Warn("nodes.mode_tightened", slog.String("file", path), slog.String("was", fi.Mode().Perm().String()),
-		slog.String("hint", "the file holds passcodes; it was readable beyond the daemon's user and is now 0600"))
 }
 
 // Path is name in the registry's directory.
@@ -354,12 +364,12 @@ func (r *Registry) key(label string) (string, error) {
 	return "", fmt.Errorf("nodes: no free key for %q", label)
 }
 
-// onDisk reports whether a store or selection file of key exists: a node
-// of a lost registry file keeps its files, and a new node must not take
-// them over.
+// onDisk reports whether a store, a snapshot of one or a selection file of
+// key exists: a node of a lost registry file keeps its files, and a new
+// node must not take them over.
 func (r *Registry) onDisk(key string) bool {
 	n := Node{Key: key}
-	for _, name := range []string{n.StoreFile(), n.SelectionFile()} {
+	for _, name := range []string{n.StoreFile(), SnapshotName(n.StoreFile()), n.SelectionFile()} {
 		if _, err := os.Stat(r.Path(name)); err == nil {
 			return true
 		}
@@ -510,24 +520,61 @@ func (r *Registry) Remove(key string) error {
 	return nil
 }
 
-// RemoveFiles deletes the store of n — with SQLite's -journal, -wal and
-// -shm beside it, go-fabric's instance lock and pid files (.lock, .pid:
-// go-fabric store/lock.go:37-41 at v0.51.0; the lock file stays after the
-// store closes), and its hot-backup snapshot (SnapshotName), a copy of
-// its keys outside go-fabric's erase — its selection, the selection's last-good copy (.bak,
-// selection.BackupSuffix) and any selection moved aside as corrupt. A
-// file that is not there is no error.
+// RemoveFiles deletes the files of n, in an order that leaves no state a
+// start would take for something else, and stops at the first that stays:
+//
+//   - its hot-backup snapshot ([SnapshotName]) with the temporary files of
+//     one: a copy of its keys, and one without its store is adopted as a
+//     restored backup;
+//   - its store, SQLite's -journal, -wal and -shm beside it and go-fabric's
+//     instance lock and pid files (.lock, .pid: go-fabric store/lock.go:37-41
+//     at v0.51.0; the lock file stays after the store closes);
+//   - its selection, the selection's last-good copy (.bak,
+//     selection.BackupSuffix), the temporary files of both and any selection
+//     moved aside as corrupt.
+//
+// A file that is not there is no error. The caller removes the record
+// afterwards, so a delete cut short is still listed and can be repeated.
 func (r *Registry) RemoveFiles(n *Node) error {
-	store := r.Path(n.StoreFile())
-	paths := []string{store, store + "-journal", store + "-wal", store + "-shm", store + ".lock", store + ".pid", SnapshotName(store), r.Path(n.SelectionFile()), r.Path(n.SelectionFile()) + ".bak"}
-	aside, _ := filepath.Glob(r.Path(n.SelectionFile()) + ".corrupt-*")
-	var errs []error
-	for _, p := range append(paths, aside...) {
+	store, sel := r.Path(n.StoreFile()), r.Path(n.SelectionFile())
+	snapshot := SnapshotName(n.StoreFile())
+	if err := datadir.RemoveTemps(r.dir, func(name string) bool { return name == snapshot }); err != nil {
+		return err
+	}
+	if err := removeAll(r.Path(snapshot)); err != nil {
+		return err
+	}
+	r.sync()
+	selections := []string{n.SelectionFile(), n.SelectionFile() + ".bak"}
+	if err := datadir.RemoveTemps(r.dir, func(name string) bool { return slices.Contains(selections, name) }); err != nil {
+		return err
+	}
+	aside, _ := filepath.Glob(sel + ".corrupt-*")
+	if err := removeAll(append([]string{store, store + "-journal", store + "-wal", store + "-shm", store + ".lock", store + ".pid", sel, sel + ".bak"}, aside...)...); err != nil {
+		return err
+	}
+	r.sync()
+	return nil
+}
+
+// removeAll removes paths in their order up to the first that cannot be
+// removed; one that is not there is no error.
+func removeAll(paths ...string) error {
+	for _, p := range paths {
 		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			errs = append(errs, err)
+			return err
 		}
 	}
-	return errors.Join(errs...)
+	return nil
+}
+
+// sync makes the removals so far durable before the next step. A directory
+// that does not sync is logged and does not stop a delete: its file system
+// may not support it at all.
+func (r *Registry) sync() {
+	if err := datadir.Sync(r.dir); err != nil {
+		r.log.Warn("nodes.not_synced", slog.String("dir", r.dir), slog.String("error", err.Error()))
+	}
 }
 
 // write replaces the file with nodes; r.mu is held.
@@ -538,32 +585,19 @@ func (r *Registry) write(nodes []Node) error {
 	return r.writeJSON(File, file{Nodes: nodes})
 }
 
-// writeJSON replaces the file name in the registry's directory with v,
-// atomically and 0600 (os.CreateTemp's mode): a temporary file in the
-// same directory, synced, then a rename.
+// writeJSON replaces the file name in the registry's directory with v
+// ([datadir.WriteFile]). A directory that does not sync is logged and no
+// error: the file is in place, and the registry must agree with it.
 func (r *Registry) writeJSON(name string, v any) error {
 	b, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return fmt.Errorf("nodes: %w", err)
 	}
-	tmp, err := os.CreateTemp(r.dir, name+".tmp-*")
-	if err != nil {
-		return fmt.Errorf("nodes: %w", err)
-	}
-	tmpName := tmp.Name()
-	_, werr := tmp.Write(append(b, '\n'))
-	if werr == nil {
-		werr = tmp.Sync()
-	}
-	if cerr := tmp.Close(); werr == nil {
-		werr = cerr
-	}
-	if werr == nil {
-		werr = os.Rename(tmpName, r.Path(name))
-	}
-	if werr != nil {
-		_ = os.Remove(tmpName)
-		return fmt.Errorf("nodes: write %s: %w", r.Path(name), werr)
+	switch err := datadir.WriteFile(r.dir, name, append(b, '\n')); {
+	case errors.Is(err, datadir.ErrNotDurable):
+		r.log.Warn("nodes.not_synced", slog.String("file", r.Path(name)), slog.String("error", err.Error()))
+	case err != nil:
+		return fmt.Errorf("nodes: write %s: %w", r.Path(name), err)
 	}
 	return nil
 }

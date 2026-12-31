@@ -24,6 +24,7 @@ import (
 
 	"thingfabric.dev/go-fabric/node"
 
+	"thingfabric.dev/go-ha2fabric/internal/bridge"
 	"thingfabric.dev/go-ha2fabric/internal/config"
 	"thingfabric.dev/go-ha2fabric/internal/ha/hatest"
 )
@@ -115,7 +116,7 @@ func registryEnv(t *testing.T, srv *hatest.Server) (env config.Env, web string) 
 		_, b := d.call(http.MethodGet, "/api/v1/nodes/alexa/exposure", "")
 		return strings.Contains(string(b), "light.kitchen")
 	})
-	d.want(http.MethodPut, "/api/v1/nodes/alexa/exposure", `{"items":[{"key":"light.kitchen","enabled":true}]}`, http.StatusOK)
+	d.want(http.MethodPut, "/api/v1/nodes/alexa/exposure", `{"items":[{"key":"reg-light-kitchen","enabled":true}]}`, http.StatusOK)
 	d.stop()
 	return env, web
 }
@@ -445,5 +446,15 @@ func TestErasePendingRefusedByTheHost(t *testing.T) {
 	s.cur = &nodeRun{phase: phasePending, left: make(chan struct{})}
 	if err := s.erase(context.Background()); !errors.Is(err, errPending) || reset {
 		t.Fatalf("erase of a pending run: %v, reset %v, want errPending and no reset", err, reset)
+	}
+}
+
+// TestPendingReasonCarriesNoErrorText: the reason a node is pending states
+// that Home Assistant's list could not be read, not the error, whose text is
+// Home Assistant's.
+func TestPendingReasonCarriesNoErrorText(t *testing.T) {
+	got := pendingText(false, true, bridge.View{SyncFailure: &bridge.Warning{Message: "get_states: boom at /config"}})
+	if strings.Contains(got, "boom") || !strings.Contains(got, "could not be read") || !strings.Contains(got, "bridge.sync_failed") {
+		t.Fatalf("reason %q", got)
 	}
 }

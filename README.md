@@ -87,7 +87,8 @@ default) **or** named in `INCLUDE` **or** carries a label of
 `INCLUDE_LABELS`, **and** not named in `EXCLUDE` and carries no label of
 `EXCLUDE_LABELS`, **and** neither disabled nor hidden in Home Assistant.
 `INCLUDE` and `EXCLUDE` take entity ids or globs (`light.*`,
-`sensor.*_temperature`), comma- or newline-separated. A label value is a
+`sensor.*_temperature`, `lock.[^a]*`; upper case is read as lower case), comma- or
+newline-separated; an `EXCLUDE` entry that matches no entity is a warning. A label value is a
 label's name (case-insensitive) or its id; an entity carries its own labels
 and its device's. An override set in the web UI sits above the lists and
 below disabled and hidden. go-hamapping then maps what is served, or says
@@ -173,7 +174,7 @@ environment only and never logged or stored.
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `HA_URL` | add-on: `ws://supervisor/core/websocket` | Home Assistant's WebSocket API; `wss://` where Home Assistant has TLS — with `ws://` to another host the token crosses the network unencrypted (a warning, `token_in_clear`). No user or password in the URL; a redirect is not followed. |
-| `HA_TOKEN` | add-on: `SUPERVISOR_TOKEN` | An administrator's long-lived access token. The add-on needs none when the Supervisor mounts its API socket (`SUPERVISOR_SOCKET`; [`docs/operations.md`](docs/operations.md), The token). |
+| `HA_TOKEN` | add-on: `SUPERVISOR_TOKEN` | An administrator's long-lived access token. `SUPERVISOR_TOKEN` stands in for it only at the default `HA_URL`, the Supervisor's address; with another `HA_URL` it is required. The add-on needs none when the Supervisor mounts its API socket (`SUPERVISOR_SOCKET`; [`docs/operations.md`](docs/operations.md), The token). |
 | `LISTEN` | `:5540` | UDP address of the Matter node. |
 | `MDNS_INTERFACES` | empty (every interface) | Host interfaces the mDNS responder announces on (comma- or newline-separated), for a dual-homed host behind an mDNS reflector ([`docs/operations.md`](docs/operations.md), mDNS). |
 | `PASSCODE` | unset (random) | Setup passcode; trivial ones are refused. Unset, the configured node gets a random one on its first start, kept in `passcode.json` beside the store; the public test value 20202021 is honoured with a warning (`passcode_test_value`). Set it in the environment: the flag shows in the process list. |

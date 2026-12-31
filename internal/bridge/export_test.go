@@ -5,6 +5,7 @@ package bridge
 
 import (
 	"context"
+	"log/slog"
 	"maps"
 	"slices"
 	"sync"
@@ -28,27 +29,33 @@ func HeldStates(b *Bridge) int {
 	return len(b.states)
 }
 
+// SetConfirm sets the wait before Home Assistant's state is carried onto
+// a device again after a command that succeeded.
+func SetConfirm(o *Options, d time.Duration) { o.confirm = d }
+
+// SetExposedEvery sets how often the exposure list is read beside the syncs.
+func SetExposedEvery(o *Options, d time.Duration) { o.exposedEvery = d }
+
 // Serving reports whether the last sync serves entity id on an endpoint; a
 // queued command runs only for such an entity.
 func Serving(b *Bridge, id string) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return b.serving[id]
+	_, ok := b.serving[id]
+	return ok
 }
 
-// RunCommand runs one queued command as the command loop does.
-func RunCommand(ctx context.Context, b *Bridge, c model.Command) { b.command(ctx, c) }
-
-// FillCommands queues c until the command queue is full.
-func FillCommands(ctx context.Context, b *Bridge, c model.Command) {
-	for {
-		select {
-		case b.cmds <- queuedCommand{ctx: ctx, c: c}:
-		default:
-			return
-		}
-	}
+// RunCommand runs one command of the entity served under its id now, as
+// its queue does.
+func RunCommand(ctx context.Context, b *Bridge, c model.Command) {
+	b.mu.Lock()
+	reg := b.serving[c.Entity.Key()]
+	b.mu.Unlock()
+	b.command(ctx, queuedCommand{c: c, reg: reg, at: time.Now()})
 }
+
+// MaxWaiting is how many commands of an entity wait.
+const MaxWaiting = maxWaiting
 
 // Forgets are the entity ids whose Forget the next sync makes.
 func Forgets(b *Bridge) []string {
@@ -105,4 +112,24 @@ func AfterBuild(t *testing.T, fn func(ctx context.Context, p *hamapping.Plan, de
 		return fn(ctx, p, devs, err)
 	}
 	t.Cleanup(func() { buildPlan = saved })
+}
+
+func discard() *slog.Logger { return slog.New(slog.DiscardHandler) }
+
+// Device is the device that serves entity id.
+func Device(ctx context.Context, b *Bridge, id string) *device.Device {
+	out := make(chan *device.Device, 1)
+	b.work <- func(context.Context) {
+		if g := b.owner[id]; g != nil {
+			out <- g.plan.DeviceFor(id)
+			return
+		}
+		out <- nil
+	}
+	select {
+	case d := <-out:
+		return d
+	case <-ctx.Done():
+		return nil
+	}
 }

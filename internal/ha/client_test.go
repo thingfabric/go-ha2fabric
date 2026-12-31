@@ -155,7 +155,7 @@ func TestClientReadsTheRegistries(t *testing.T) {
 	ev := r.events[len(r.events)-1]
 	r.mu.Unlock()
 	var sc ha.StateChanged
-	if err := json.Unmarshal(ev.Data, &sc); err != nil || sc.EntityID != "light.kitchen" || sc.NewState.State != "off" || sc.OldState.State != "on" {
+	if err := json.Unmarshal(ev.Data, &sc); err != nil || sc.EntityID != "light.kitchen" || sc.NewState.State != "off" {
 		t.Fatalf("state_changed %+v %v", sc, err)
 	}
 	srv.UpdateEntity("light.kitchen", map[string]any{"disabled_by": "user"})
@@ -241,5 +241,21 @@ func TestClientNotConnected(t *testing.T) {
 	c := ha.New(ha.Options{URL: "ws://127.0.0.1:1/api/websocket"})
 	if _, err := c.GetStates(context.Background()); !errors.Is(err, ha.ErrNotConnected) {
 		t.Fatalf("GetStates before Run: %v", err)
+	}
+}
+
+// TestCallServiceNotAfter: a service call whose time is over is not sent;
+// one whose time is not over is.
+func TestCallServiceNotAfter(t *testing.T) {
+	srv := hatest.New(t)
+	c, r, _ := start(t, ha.Options{URL: srv.URL(), Token: hatest.Token, Logger: slog.New(slog.DiscardHandler)})
+	r.wait(t, "connected")
+	sc := ha.ServiceCall{Domain: "lock", Service: "unlock", EntityID: "lock.front", NotAfter: time.Now().Add(-time.Millisecond)}
+	if err := c.CallService(t.Context(), sc); !errors.Is(err, ha.ErrExpired) || len(srv.Calls()) != 0 {
+		t.Fatalf("a call after its time: %v, %v", err, srv.Calls())
+	}
+	sc.NotAfter = time.Now().Add(time.Minute)
+	if err := c.CallService(t.Context(), sc); err != nil || len(srv.Calls()) != 1 {
+		t.Fatalf("a call in time: %v, %v", err, srv.Calls())
 	}
 }

@@ -6,6 +6,60 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `make workflow-lint` and the CI job "workflow lint": actionlint and zizmor over the workflows. `make test-scripts`: the release gate against a stub.
+
+### Changed
+
+- A release is built only from a commit on `main` that passed every required check, and the images are pushed only after the GitHub release exists. Archives, SBOMs and images are built without write rights, then published as built.
+- The add-on's daemon runs under an AppArmor profile of its own: it starts no other program, holds no capability and writes only under `/data`, its folder in `/run` and `/tmp`.
+- Dependabot's updates of GitHub Actions and base images wait for a person; only patch updates of Go modules outside the family merge on their own.
+- The images' build context leaves out local stores and environment files in every folder.
+- `SUPERVISOR_TOKEN` stands in for `HA_TOKEN` only at the Supervisor's own address. An add-on environment with another
+  `HA_URL` needs an `HA_TOKEN` and does not start without one.
+- The web server closes a connection whose answer is not written within three minutes (event streams stay open), and
+  bounds the open connections: 256 in all and 128 from one address, counted apart for loopback clients, and 16 and 4
+  for clients `WEB_ALLOW` does not list. More are closed and logged (`web.connections_refused`).
+- The hot backup copies, adopts and removes only the daemon's own stores: `STORE_PATH`, `ha2fabric.db` and
+  `ha2fabric-*.db`. A foreign `*.db` or `*.snapshot` in the same directory is left alone; a `.snapshot` that an
+  earlier version made of a foreign database stays there and can be deleted.
+- `BACKUP_SOCKET` needs a directory that belongs to the daemon's user and that no one else may write; `/tmp` is
+  refused, and so is a socket another daemon answers on. The daemon then runs without the hot backup. The add-on is
+  not affected.
+- `ha2fabric.backup.adopted` is logged at warn.
+- **Breaking (API of the web UI):** an exposure item's `key` is the entity's registry entry id, or its entity id without an entry; the entity id is the field `entity_id`. A page loaded before a rename still means the same entity.
+- The web UI's choices belong to the entity's registry entry and follow a rename of its entity id; an entity that takes the old entity id does not inherit an "on". `selection.json` is version 2; a file of version 1, its `.bak` and a restored backup are taken over at the first sync (`selection.taken_over`, `selection.no_registry_entry`). A daemon up to 0.21.0 reads the new file by the entity ids last seen.
+- The commands of one entity run in order, those of different entities side by side: a service that hangs delays its own entity only. At most 16 commands per entity wait.
+- An exclude label that can name several Home Assistant labels excludes by each of them (`bridge.label_ambiguous`); an `EXCLUDE` entry that matches no entity is a warning (`bridge.exclude_unmatched`). `INCLUDE` and `EXCLUDE` are read in either case. **Breaking:** a class negated with `!` (`[!a]`) is refused at start; write `[^a]`.
+- A controller's write of a camera's `MicrophoneMuted` true is refused with CONSTRAINT_ERROR: the daemon cannot mute the camera.
+- The reason a node is pending no longer carries the error's text; the log has it (`bridge.sync_failed`).
+
+### Fixed
+
+- A store that other users of the system could read — one created by a version before 0.5.2, copied or restored — is
+  set to 0600 at the start, with its companions and its snapshot, and logged (`ha2fabric.store_mode_tightened`).
+- A start that fails no longer deletes the snapshots of the last stop, and the snapshot beside a damaged store is
+  kept as the copy to come back from (`ha2fabric.store_damaged`).
+- The stop copies every store: a `STORE_PATH` not named `*.db`, a store that is a symbolic link, one with a journal
+  left by a crash, and one whose node did not stop in time.
+- Deleting a node removes its snapshot before its store, so a delete cut short does not bring the node back.
+- The documented manual reset names the snapshots, which brought the old controllers back at the next start.
+- `nodes.json` and `passcode.json` are written with their directory synced, and temporary files a killed write left
+  are removed at the start.
+- A refused `PASSCODE` or `ISSUE_URL` is no longer repeated in the error, and `-h` does not print `ISSUE_URL` from the
+  environment.
+- A command that waited too long is not sent any more (`bridge.command_expired`): 10 seconds for locks, covers, valves, buttons, scripts, scenes and automations, 30 seconds for the rest; locking, closing a valve and stopping a cover are always sent.
+- A command reaches only the entity it was meant for: not one that took its entity id meanwhile, and none before Home Assistant was read again after an outage.
+- Ten seconds after a call that succeeded the device takes Home Assistant's state once more, so a call without effect does not leave the controller's value standing.
+- States that are too large altogether no longer keep every node offline: large attributes are left out, and in the add-on the states are read in parts (`ha.states_in_parts`, `ha.message_too_large`).
+- A changed Assist exposure of an entity without a registry entry takes effect within 15 seconds.
+- A state in another unit is never shown as a number of the earlier unit; an entity whose state is gone is unreachable at once; after a short outage with a failed read every endpoint is unreachable.
+- An "off" from the web UI is kept for an entity that is disabled, hidden or without a state at that moment.
+- A re-sync asked for while the bridge ends returns instead of waiting.
+- Names, labels and areas of Home Assistant in the plan and the selection list carry no control characters.
+- `selection.json` is written durably, its directory included; it and its `.bak` are set to 0600 at a start, and what a killed write left is removed.
+
 ## [0.21.0] - 2026-12-30
 
 go-hamapping v0.20.0, go-fabric v0.51.0 and go-hamqtt v0.46.0. The store keeps

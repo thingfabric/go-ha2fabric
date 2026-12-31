@@ -18,13 +18,14 @@ var quietLog = slog.New(slog.DiscardHandler)
 // panics and never fails on content (only on the file system); a file that
 // does not parse is moved aside and the store starts empty (there is no
 // last-good copy), a file that parses — of any version — keeps its
-// entries with an entity id for a key, and what Open read writes back and
+// entries under an entity id or a registry entry's id, and what Open read writes back and
 // reads again, as this version, as the same entries.
 func FuzzOpen(f *testing.F) {
 	for _, s := range []string{
 		`{"version":1,"entities":{"light.a":{"enabled":true,"name":"Lamp"},"switch.b":{"enabled":false}}}`,
 		`{"version":2,"entities":{}}`, `{"version":1}`, `{"version":1,"entities":null}`,
-		`{"version":1,"entities":{"":{"enabled":true,"name":"\u0000"}}}`, `{`, ``, `null`, `[]`,
+		`{"version":1,"entities":{"":{"enabled":true,"name":"\u0000"}}}`,
+		`{"version":2,"entities":{"light.a":{"enabled":true,"id":"0a1b"},"light.b":{"enabled":false,"id":"0a1b"},"2c3d":{"enabled":false,"id":"2c3d"},"light.c":{"enabled":true}}}`, `{`, ``, `null`, `[]`,
 	} {
 		f.Add([]byte(s))
 	}
@@ -47,12 +48,12 @@ func FuzzOpen(f *testing.F) {
 			return
 		}
 		for id, e := range s.Entries() {
-			if !EntityID(id) || len(e.Name) > MaxName || !text.Safe(e.Name) {
+			if id != e.key() || !EntityID(id) && !registryID(id) || len(e.Name) > MaxName || !text.Safe(e.Name) {
 				t.Fatalf("entry %q %+v", id, e)
 			}
 		}
 		want := s.Entries()
-		if err := s.Set(nil, nil); err != nil {
+		if err := s.Set(nil, nil, nil); err != nil {
 			t.Fatalf("Set: %v", err)
 		}
 		again, err := Open(path, quietLog)

@@ -11,14 +11,18 @@ import (
 	"sukramj.dev/go-hamqtt/model"
 
 	"thingfabric.dev/go-ha2fabric/internal/expose"
+	"thingfabric.dev/go-ha2fabric/internal/ha"
 )
 
 // Input is what every assessment takes besides the snapshot: the
 // effective exposure rule, the web UI's names, the camera option and
 // the camera ports.
 type Input struct {
-	// Rule is the configured rule, its Overrides the web UI's.
+	// Rule is the configured rule.
 	Rule expose.Rule
+	// Overrides are the web UI's overrides; nil is none, or that they are
+	// in the rule and in Names already ([Input.On]).
+	Overrides Overrides
 	// Names are the web UI's name overrides by entity id; nil is none.
 	Names map[string]string
 	// Cameras is the camera option (config.Config.Camera). Off, Assess
@@ -32,45 +36,64 @@ type Input struct {
 	Ports func(model.Entity) any
 }
 
-// Overrides are the web UI's overrides as the rule reads them;
-// *selection.Store implements it.
+// Overrides are the web UI's overrides; *selection.Store implements it.
 type Overrides interface {
-	// Enabled is each overridden entity's exposure.
-	Enabled() map[string]bool
-	// Names is each named entity's name.
-	Names() map[string]string
+	// Choices are the overrides by the entity ids of registry ([Registry]):
+	// each overridden entity's exposure and each named entity's name.
+	Choices(registry map[string]string) (enabled map[string]bool, names map[string]string)
+	// Follow takes over what registry says about the overrides' entities: a
+	// renamed one's entity id.
+	Follow(registry map[string]string)
 }
 
-// Effective is the configured rule with the overrides o: their
-// exposures become the rule's Overrides and their names the input's.
-// A nil o is none, and the rule's own Overrides stay; pass a literal
-// nil, not a nil *selection.Store, which an interface does not hold as
-// nil.
+// Effective is the configured rule with the overrides o, which take the place
+// of the rule's own Overrides and of the names once a snapshot says which
+// entities they are for ([Input.On]). A nil o is none, and the rule's own
+// Overrides stay; pass a literal nil, not a nil *selection.Store, which an
+// interface does not hold as nil.
 func Effective(rule expose.Rule, o Overrides, cameras bool, ports func(model.Entity) any) Input {
-	in := Input{Rule: rule, Cameras: cameras, Ports: ports}
-	if o != nil {
-		in.Rule.Overrides = o.Enabled()
-		in.Names = o.Names()
+	return Input{Rule: rule, Overrides: o, Cameras: cameras, Ports: ports}
+}
+
+// On is in for snapshot s: its overrides by the entity ids of s, in the
+// rule's Overrides and the names. An input without Overrides is itself.
+func (in Input) On(s *ha.Snapshot) Input {
+	if in.Overrides != nil {
+		in.Rule.Overrides, in.Names = in.Overrides.Choices(Registry(s))
+		in.Overrides = nil
 	}
 	return in
 }
 
-// With is in with the proposed overrides on top: enabled into the rule's
+// Registry is the ids of the snapshot's registry entries by entity id; empty
+// for an entry that did not decode. An entity without an entry is not in it.
+func Registry(s *ha.Snapshot) map[string]string {
+	out := make(map[string]string, len(s.Entities)+len(s.Skipped.Entities))
+	for i := range s.Entities {
+		out[s.Entities[i].EntityID] = s.Entities[i].ID
+	}
+	for _, id := range s.Skipped.Entities {
+		out[id] = ""
+	}
+	return out
+}
+
+// ItemKey is the web UI's key of entity id: its registry entry's id, which a
+// rename keeps, or the entity id of one without an entry. A page loaded before
+// a rename then still means the same entity.
+func ItemKey(registry map[string]string, id string) string {
+	if reg := registry[id]; reg != "" {
+		return reg
+	}
+	return id
+}
+
+// With is in, after [Input.On], with the proposed overrides on top: enabled into the rule's
 // Overrides, names into the names. Neither of in's maps is written.
 func (in Input) With(enabled map[string]bool, names map[string]string) Input {
 	out := in.clone()
 	maps.Copy(out.Rule.Overrides, enabled)
 	maps.Copy(out.Names, names)
-	return out
-}
-
-// Without is in with the overrides of keys dropped: what the rule
-// decides for them by itself. Neither of in's maps is written.
-func (in Input) Without(keys ...string) Input {
-	out := in.clone()
-	for _, k := range keys {
-		delete(out.Rule.Overrides, k)
-	}
 	return out
 }
 
@@ -88,24 +111,79 @@ func (in Input) clone() Input {
 	return out
 }
 
-// Warnings are the input's findings against the label registry: each
-// label value that names no Home Assistant label, which is used as a
-// label_id and matches once such a label exists (an exclude label then
-// excludes nothing), and each value that follows the label it named
-// before a rename (expose.Rule.LabelIDs). nil is none.
-func Warnings(in Input, labels expose.Labels) []string {
-	var out []string
+// The codes of a [Warning].
+const (
+	// WarnLabelUnresolved: a label value names no Home Assistant label, or
+	// follows one that was renamed.
+	WarnLabelUnresolved = "label_unresolved"
+	// WarnLabelAmbiguous: an exclude label value can name several labels.
+	WarnLabelAmbiguous = "label_ambiguous"
+	// WarnExcludeUnmatched: an EXCLUDE entry matches no entity.
+	WarnExcludeUnmatched = "exclude_unmatched"
+)
+
+// Warning is one finding of the configuration against what Home Assistant
+// holds.
+type Warning struct{ Code, Message string }
+
+// Warnings are the input's findings against the snapshot: each label value
+// that names no Home Assistant label, which is used as a label_id and
+// matches once such a label exists (an exclude label then excludes
+// nothing); each value that follows the label it named before a rename
+// (expose.Rule.LabelIDs); each exclude label that can name several labels;
+// and each exclude pattern that matches no entity. nil is none.
+func Warnings(in Input, s *ha.Snapshot) []Warning {
+	labels := Labels(s)
+	var out []Warning
+	add := func(code, format string, args ...any) { out = append(out, Warning{code, fmt.Sprintf(format, args...)}) }
 	for _, v := range in.Rule.Unresolved(labels) {
 		if in.Rule.Excludes(v) {
-			out = append(out, fmt.Sprintf("exclude label %q names no Home Assistant label; it excludes nothing now, and matches a label with that id once one exists", v))
+			add(WarnLabelUnresolved, "exclude label %q names no Home Assistant label; it excludes nothing now, and matches a label with that id once one exists", v)
 			continue
 		}
-		out = append(out, fmt.Sprintf("label %q names no Home Assistant label; it matches a label with that id once one exists", v))
+		add(WarnLabelUnresolved, "label %q names no Home Assistant label; it matches a label with that id once one exists", v)
 	}
 	followed := in.Rule.Followed(labels)
 	for _, v := range slices.Sorted(maps.Keys(followed)) {
 		id := followed[v]
-		out = append(out, fmt.Sprintf("label %q names no Home Assistant label now; it follows the label id %q it named before (now named %q) until this daemon restarts: configure the id or the new name", v, id, labels[id]))
+		add(WarnLabelUnresolved, "label %q names no Home Assistant label now; it follows the label id %q it named before (now named %q) until this daemon restarts: configure the id or the new name", v, id, labels[id])
+	}
+	ambiguous := in.Rule.Ambiguous(labels)
+	for _, v := range slices.Sorted(maps.Keys(ambiguous)) {
+		add(WarnLabelAmbiguous, "exclude label %q can name the labels with the ids %q; each of them excludes: configure the id of the one that is meant", v, ambiguous[v])
+	}
+	if len(in.Rule.Exclude) > 0 {
+		for _, p := range in.Rule.Unmatched(candidates(s)) {
+			add(WarnExcludeUnmatched, "EXCLUDE entry %q matches no entity; it excludes nothing now", p)
+		}
+	}
+	return out
+}
+
+// candidates are the entity ids of s: every entity with a state or a
+// registry entry, one that did not decode included, sorted.
+func candidates(s *ha.Snapshot) []string {
+	ids := make([]string, 0, len(s.States)+len(s.Entities)+len(s.Skipped.Entities))
+	for i := range s.States {
+		ids = append(ids, s.States[i].EntityID)
+	}
+	for i := range s.Entities {
+		ids = append(ids, s.Entities[i].EntityID)
+	}
+	ids = append(ids, s.Skipped.Entities...)
+	slices.Sort(ids)
+	return slices.Compact(ids)
+}
+
+// OwnRule is what the configured rule itself says about each entity of ids
+// (expose.Rule.Own): without the web UI's overrides, and whether or not the
+// entity is disabled, hidden, or without a state now.
+func OwnRule(s *ha.Snapshot, in Input, ids ...string) map[string]bool {
+	reg, devs := registries(s)
+	labels := Labels(s)
+	out := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		out[id] = in.Rule.Own(ruleEntity(s, id, reg[id], devs), labels)
 	}
 	return out
 }

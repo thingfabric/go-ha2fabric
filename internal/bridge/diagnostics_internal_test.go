@@ -85,16 +85,16 @@ func TestDiagnosticOutcomes(t *testing.T) {
 	st := &ha.State{EntityID: id, State: "off", Attributes: map[string]any{}}
 	e := adapt.Entity(adapt.Input{EntityID: id, State: st, Device: adapt.OwnDevice(id, "d")})
 	// Not served: the command is dropped before adapt.
-	b.command(t.Context(), model.Command{Entity: e, Method: hamapping.MethodTurnOn, Payload: []byte("RUN")})
-	b.serving = map[string]bool{id: true, smoke: true}
+	RunCommand(t.Context(), b, model.Command{Entity: e, Method: hamapping.MethodTurnOn, Payload: []byte("RUN")})
+	b.serving = map[string]string{id: "", smoke: ""}
 	b.states[id] = st
 	// No service for the method: adapt's error quotes the payload.
-	b.command(t.Context(), model.Command{Entity: e, Method: "no_such_method", Payload: []byte("SECRET-PAYLOAD-77")})
+	RunCommand(t.Context(), b, model.Command{Entity: e, Method: "no_such_method", Payload: []byte("SECRET-PAYLOAD-77")})
 	// A call Home Assistant refuses with the value in its message.
 	up.call = func(ha.ServiceCall) error {
 		return &ha.Error{Code: "service_validation_error", Message: "Value 4242 is outside the valid range"}
 	}
-	b.command(t.Context(), model.Command{Entity: e, Method: hamapping.MethodTurnOn, Payload: []byte("RUN")})
+	RunCommand(t.Context(), b, model.Command{Entity: e, Method: hamapping.MethodTurnOn, Payload: []byte("RUN")})
 
 	// A part's endpoint names its owner's entity.
 	pn, ok := p.DeviceFor(smoke).Parts()[0].EndpointNumber()
@@ -166,7 +166,7 @@ func TestDiagnosticOutcomeCodes(t *testing.T) {
 // the served entities; the window is measured on the report's clock.
 func TestDiagnosticOutcomeRecord(t *testing.T) {
 	b, _ := diagBridge()
-	b.serving = map[string]bool{"a": true}
+	b.serving = map[string]string{"a": ""}
 	for range maxOutcomes + 3 {
 		b.note("a", outcome{result: resultDone})
 	}

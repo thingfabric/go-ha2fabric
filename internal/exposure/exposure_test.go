@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -41,7 +42,7 @@ func synced(t *testing.T, in plan.Input, since time.Time) model {
 	}
 	return model{bridge.View{
 		Snapshot: &s, Verdicts: plan.Dry(&s, in), All: plan.Candidates(&s, in),
-		Warnings: []bridge.Warning{{Message: "label \"Later\" names no Home Assistant label", Since: since}},
+		Warnings: []bridge.Warning{{Code: plan.WarnLabelUnresolved, Message: "label \"Later\" names no Home Assistant label", Since: since}},
 	}}
 }
 
@@ -68,7 +69,7 @@ func TestProvider(t *testing.T) {
 		t.Fatal("apply without a store")
 	}
 	ws := p.Warnings(ctx)
-	if len(ws) != 1 || ws[0].Code != WarningLabelUnresolved || !ws[0].Since.Equal(since) {
+	if len(ws) != 1 || ws[0].Code != plan.WarnLabelUnresolved || !ws[0].Since.Equal(since) {
 		t.Fatalf("warnings %+v", ws)
 	}
 }
@@ -83,16 +84,71 @@ func TestProviderApply(t *testing.T) {
 	}
 	in := func() plan.Input { return plan.Effective(expose.Rule{Assist: true}, sel, false, nil) }
 	p := New(synced(t, in(), time.Now()), Options{Input: in, Selection: sel})
-	n, err := p.Apply(ctx, []fabricui.Update{{Key: "light.kitchen", Enabled: true}, {Key: "switch.coffee", Enabled: false}})
+	n, err := p.Apply(ctx, []fabricui.Update{{Key: key(t, p, "light.kitchen"), Enabled: true}, {Key: key(t, p, "switch.coffee"), Enabled: false}})
 	if err != nil || n != 2 {
 		t.Fatalf("apply %d %v", n, err)
 	}
-	if e := sel.Enabled(); len(e) != 1 || e["switch.coffee"] {
+	if e := in().On(p.view().snap).Rule.Overrides; len(e) != 1 || e["switch.coffee"] {
 		t.Fatalf("overrides %v", e)
 	}
 	if ws := p.Warnings(ctx); len(ws) != 1 {
 		t.Fatalf("warnings without a recovered file %+v", ws)
 	}
+}
+
+// TestOffOutlivesDisabled: turned off while it is disabled, hidden or
+// without a state in Home Assistant, an entity the rule exposes stays off
+// when that is over; one the rule does not expose needs no override.
+func TestOffOutlivesDisabled(t *testing.T) {
+	for name, edit := range map[string]func(s *ha.Snapshot){
+		"disabled": func(s *ha.Snapshot) { s.Entities[at(s, "light.kitchen")].DisabledBy = "user" },
+		"hidden":   func(s *ha.Snapshot) { s.Entities[at(s, "light.kitchen")].HiddenBy = "user" },
+		"no state": func(s *ha.Snapshot) {
+			s.States = slices.DeleteFunc(s.States, func(st ha.State) bool { return st.EntityID == "light.kitchen" })
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sel, err := selection.Open("", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			in := func() plan.Input { return plan.Effective(expose.Rule{Assist: true}, sel, false, nil) }
+			m := synced(t, in(), time.Now())
+			edit(m.v.Snapshot)
+			m.v.Verdicts, m.v.All = plan.Dry(m.v.Snapshot, in()), plan.Candidates(m.v.Snapshot, in())
+			p := New(m, Options{Input: in, Selection: sel})
+			if _, err := p.Apply(t.Context(), []fabricui.Update{{Key: key(t, p, "light.kitchen")}, {Key: key(t, p, "sensor.outdoor")}}); err != nil {
+				t.Fatal(err)
+			}
+			if e := sel.Entries(); len(e) != 1 {
+				t.Fatalf("overrides %+v", e)
+			}
+			if on, set := in().On(m.v.Snapshot).Rule.Overrides["light.kitchen"]; on || !set {
+				t.Fatal("the entity is exposed once it is back")
+			}
+		})
+	}
+}
+
+// key is the key of entity id's item on the page.
+func key(t *testing.T, p *Provider, id string) string {
+	t.Helper()
+	items, err := p.List(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range items {
+		if it := &items[i]; it.Fields[fieldEntityID] == id {
+			return it.Key
+		}
+	}
+	t.Fatalf("no item for %s", id)
+	return ""
+}
+
+// at is entity id's place in the snapshot's registry.
+func at(s *ha.Snapshot, id string) int {
+	return slices.IndexFunc(s.Entities, func(e ha.EntityEntry) bool { return e.EntityID == id })
 }
 
 // TestProviderBeforeSync: before the first sync there is nothing to
@@ -149,17 +205,18 @@ func TestItemKeepsPlanReason(t *testing.T) {
 	}
 	want := map[string]string{"camera.front_door": plan.CameraOff, "light.kitchen": plan.OversizedReason(300000)}
 	for _, it := range items {
-		if r, ok := want[it.Key]; ok {
+		id := it.Fields[fieldEntityID]
+		if r, ok := want[id]; ok {
 			if it.Verdict.State.String() != "unmappable" || it.Verdict.Reason != r {
-				t.Errorf("%s: %s %q, want unmappable %q", it.Key, it.Verdict.State, it.Verdict.Reason, r)
+				t.Errorf("%s: %s %q, want unmappable %q", id, it.Verdict.State, it.Verdict.Reason, r)
 			}
-			delete(want, it.Key)
+			delete(want, id)
 		}
 	}
 	if len(want) != 0 {
 		t.Fatalf("no items of %v", want)
 	}
-	_, err = p.Preview(context.Background(), []fabricui.Update{{Key: "camera.doorbell_still", Enabled: true}})
+	_, err = p.Preview(context.Background(), []fabricui.Update{{Key: key(t, p, "camera.doorbell_still"), Enabled: true}})
 	if err == nil || !strings.HasSuffix(err.Error(), plan.CameraOff) {
 		t.Fatalf("enabling a camera with the option off: %v", err)
 	}

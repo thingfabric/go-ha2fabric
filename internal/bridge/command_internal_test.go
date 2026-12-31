@@ -26,7 +26,7 @@ func TestQueuedCommandCarriesTheRequestValues(t *testing.T) {
 
 	req, endRequest := context.WithCancel(context.WithValue(t.Context(), requestKey{}, "request"))
 	endRequest() // the controller's request is answered before the call runs
-	b.onCommand(req, rangeCmd("temperature_range", `{"target_temp_low":19,"target_temp_high":24}`))
+	b.onCommand(nil)(req, rangeCmd("temperature_range", `{"target_temp_low":19,"target_temp_high":24}`))
 
 	select {
 	case got := <-up.ctxs:

@@ -10,13 +10,14 @@ internal/adapt      96
 internal/bridge     93
 internal/camera     95
 internal/config     98
+internal/datadir     94
 internal/expose     97
 internal/exposure   96
-internal/ha         94
+internal/ha         95
 internal/ha/hatest  95
 internal/nodes      91
 internal/plan       99
-internal/selection  93
+internal/selection  99
 internal/text       100
 internal/version    90
 internal/web        96

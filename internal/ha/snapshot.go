@@ -110,6 +110,8 @@ type Snapshots struct {
 	mu  sync.Mutex
 	// last are the latest reads, without and with the exposure list.
 	last [2]*flight
+	// lists is the latest read of the exposure list alone.
+	lists *flight
 }
 
 // flight is one read: began when it was sent, done closed when snap and
@@ -155,6 +157,28 @@ func (s *Snapshots) Read(ctx context.Context, since time.Time, assist bool) (*Sn
 		return f.snap, f.err
 	case <-ctx.Done():
 		return nil, ctx.Err()
+	}
+}
+
+// Exposed is the exposure list, read on its own at or after since; like Read
+// it is shared with the callers whose since that read satisfies.
+func (s *Snapshots) Exposed(ctx context.Context, since time.Time) (Exposed, error) {
+	s.mu.Lock()
+	f := s.lists
+	if f == nil || f.began.Before(since) {
+		f = &flight{began: time.Now(), done: make(chan struct{}), snap: &Snapshot{}}
+		s.lists = f
+		go func() {
+			defer close(f.done)
+			f.snap.Exposed, f.err = s.src.ListExposed(context.WithoutCancel(ctx))
+		}()
+	}
+	s.mu.Unlock()
+	select {
+	case <-f.done:
+		return f.snap.Exposed, f.err
+	case <-ctx.Done():
+		return Exposed{}, ctx.Err()
 	}
 }
 

@@ -36,18 +36,27 @@ a new installation. Keep it on storage that
 survives restarts and upgrades, protect it like a key (it holds private
 keys unencrypted), back it up with the daemon stopped or hot (Hot backup,
 below; the add-on is backed up hot), and never run two copies of one
-store.
+store. A store that group or others may read — written by a version before
+0.5.2, copied, restored — is set to 0600 at the start with its companions
+and its snapshot (`ha2fabric.store_mode_tightened`); until then other users
+of the system could read its keys, so where one may have, erase the node and
+pair it again.
 
 ### Hot backup
 
 A running daemon with `BACKUP_SOCKET` writes a consistent copy of every
-store (`*.db` in the store's directory, and `STORE_PATH` under another
-name) when asked: `ha2fabric --backup snapshot --backup-socket <socket>`
+store — `STORE_PATH`, `ha2fabric.db` and `ha2fabric-*.db` in its directory;
+any other file there, a foreign `*.db` or `*.snapshot` too, is left alone —
+when asked: `ha2fabric --backup snapshot --backup-socket <socket>`
 writes them, `ha2fabric --backup remove --backup-socket <socket>` deletes
 them. The copy of `ha2fabric.db` is `ha2fabric.db.snapshot`, of a web UI
 node's `ha2fabric-<key>.db` `ha2fabric-<key>.db.snapshot`. The socket is
-a Unix socket, created mode 0600 in a directory of mode 0700, and removed
-at the stop; the commands need neither the Home Assistant URL nor its token.
+a Unix socket of mode 0600, removed at the stop. Its directory is created
+with mode 0700; one that is there must belong to the daemon's user (or root)
+and be writable for no one else, so `/tmp` is refused, and a socket another
+daemon answers on is not taken over: in either case the log says so
+(`ha2fabric.backup`), and the daemon runs without the hot backup. The
+commands need neither the Home Assistant URL nor its token.
 This is go-fabric's recipe (`docs/guides/persistence.md`, "Hot backup of a
 running node", at v0.51.0):
 
@@ -58,8 +67,9 @@ running node", at v0.51.0):
   atomically, mode 0600; a pending node's store the same way. A store no
   node holds — a node whose start failed or that did not come back from
   an erase, a store no node names —
-  is copied as the closed file it is; one with a journal or write-ahead
-  log beside it fails the request. While it runs, no node is created,
+  is copied the same way through a handle of its own, which plays back a
+  journal a crash left. A store that is a symbolic link is followed; a
+  directory under a store's name fails the request. While it runs, no node is created,
   renamed, erased or deleted, and it waits for one that is. The request is
   all or nothing: on a failure the copies already written are removed,
   the command prints the error and exits `1`, and the log says
@@ -82,19 +92,35 @@ running node", at v0.51.0):
   (`ha2fabric.backup.adopted`), removing that store's stale companions
   first, and the nodes start with the fabrics, keys and endpoint numbers of
   the snapshot, so the controllers do not pair again. A snapshot beside its
-  live store is not adopted but removed (`ha2fabric.backup.snapshot_dropped`),
-  as is a temporary file of an interrupted snapshot (the daemon test
-  `TestHotBackup` measures the cycle, the endpoint numbers included).
+  live store is not adopted but removed (`ha2fabric.backup.snapshot_dropped`)
+  once every node is built and SQLite's `quick_check` finds the store sound;
+  a start that fails before that leaves every snapshot. A temporary file of
+  an interrupted snapshot goes too (the daemon test
+  `TestHotBackup` measures the cycle, the endpoint numbers included). The
+  controllers a restored snapshot brings back include one that was removed
+  after it was written: check the Fabrics page.
+- **A damaged store.** A snapshot beside a store that is not sound is the
+  good copy and stays: the start names it (`ha2fabric.store_damaged`; for the
+  configured node, whose damaged store ends the daemon, the
+  `ha2fabric.node` line), the hot backup and the stop leave it as it is and
+  count it as that store's, and `--backup remove` spares it. The daemon does
+  not go back to it by itself: stop it, move the damaged store and its
+  `-journal`, `-wal` and `-shm` away and start again. Without a snapshot the
+  damaged file goes into the backup as it is, so the other stores' backup
+  does not fail with it.
 - **While stopped.** With `SNAPSHOT_ON_STOP=true` the daemon copies every
-  closed store to its snapshot once its nodes stopped
-  (`ha2fabric.backup.stop_snapshot`; a store with a journal beside it is
-  left out with `ha2fabric.backup.stop_snapshot_failed`), so a backup that
+  store to its snapshot once its nodes stopped
+  (`ha2fabric.backup.stop_snapshot`), also one whose node did not stop in
+  time: the copy is one consistent read. A store whose node is still being
+  created, erased or deleted then is left out
+  (`ha2fabric.backup.stop_snapshot_failed`). So a backup that
   excludes the live stores holds them while the daemon is stopped; the
   next start removes them. A daemon that ended without its stop (killed,
   crashed) wrote none: a backup of the stopped add-on then holds no store.
 - **Erase and delete.** A snapshot is a copy outside go-fabric's erase: an
   erase deletes the node's snapshot with the reset, a deleted web UI node's
-  goes with its store. Whoever removes a store file by hand removes its
+  goes before its store; when it cannot be removed, the delete fails with the
+  store still there, and can be repeated. Whoever removes a store file by hand removes its
   `.snapshot` too — a snapshot left without its store is adopted at the
   next start and brings the old fabrics back.
 
@@ -157,7 +183,8 @@ warn once more when it is still pending after two minutes, and
 `ha2fabric.node_started` with `waited` when it starts. The web UI's status
 page and `GET /api/v1/nodes` show `state: pending` with the reason (Home
 Assistant refuses the token, is not connected, its list could not be read
-— retrying —, or the list is being read) and since when; the node's other
+— retrying; the error is in the log only, `bridge.sync_failed`, since the
+reason is shown to users without rights too —, or the list is being read) and since when; the node's other
 routes answer `503 node_pending`. A node created in the web UI is answered
 within 10 seconds, pending if Home Assistant has not answered by then; an
 erased node's come-back is pending when the erase returns. A node whose
@@ -167,14 +194,47 @@ enabled with the status warning `node_start_failed`
 (`ha2fabric.node_start`). A stop while a node is pending is an ordinary
 stop.
 
-`selection.json` is `{"version": 1, "entities": {"<entity_id>": {"enabled":
-true, "name": "…"}}}`, written atomically (a temporary file, then a rename)
-and read at start; before each write the file it replaces is kept as
-`selection.json.bak`, the last-good copy. A file of another version (a
-restored backup, a downgrade) is read leniently: its entities in this
+`selection.json` is `{"version": 2, "entities": {"<entity_id>": {"enabled":
+true, "name": "…", "id": "<registry entry id>"}}}`, written atomically
+and synced, the directory too, with mode 0600, and read at start; before each
+write the file it replaces is kept as `selection.json.bak`, the last-good copy,
+and a temporary file (`selection.json.tmp-*`, `selection.json.bak.tmp-*`) that
+a killed write left is removed. A file system that does not sync a directory is
+logged (`selection.not_synced`) and otherwise accepted. A file or copy that is
+there with a wider mode is set to 0600 at start (`selection.mode_tightened`).
+
+Which entity a choice is for:
+
+- **It belongs to the entity's registry entry** (`id`), which Home Assistant
+  keeps when an entity id is renamed. So a choice follows a rename, and an
+  entity that takes the old entity id does not inherit an "on". The key is
+  only the entity id the entity was last seen under (its registry id once
+  another entity with a choice has that entity id); the daemon rewrites it at
+  the sync after a rename.
+- **An entity without a registry entry** (YAML without a `unique_id`) is known
+  by its entity id alone; its entry has no `id`. Its "on" holds only for an
+  entity without a registry entry: give it a `unique_id`, and it has to be
+  turned on again.
+- **An "off" whose entity is gone** also holds for the entity that has its
+  entity id now, until that one is chosen in the web UI.
+- **A file of version 1** (go-ha2fabric up to 0.21.0; also as `.bak`, or
+  restored from an older backup) knows entity ids only. The first sync after
+  the start binds each choice to the entry its entity id has then
+  (`selection.taken_over`) and keeps the old file as the last-good copy.
+  Entity ids without a registry entry are named once in the log
+  (`selection.no_registry_entry`); their choices are kept as those of entities
+  without an entry, so none of them exposes a registered entity. After an
+  entity was renamed while the daemon was stopped, or since the backup was
+  made, look through the selection page: a file of version 1 cannot tell.
+- **A downgrade to a version up to 0.21.0** reads this file leniently: it warns about
+  the version (`selection.version`) and applies every choice under the entity
+  id last seen, as it always did; it ignores a choice whose key is a registry
+  id. Its next write drops the ids, and choices no longer follow a rename.
+
+A file of a later version (a downgrade) is read leniently: its entities in this
 shape apply, the rest is ignored, and the log (`selection.version`) and
 the status page (`selection_corrupt`) say so until the next start; saving
-the selection rewrites it as version 1; when nothing in it is understood
+the selection rewrites it as version 2; when nothing in it is understood
 (`{}`, `null`), the warning says the overrides started empty. A file that
 does not parse is renamed to `selection.json.corrupt-<unix seconds>`,
 logged (`selection.corrupt`), and the last-good copy is read instead and
@@ -187,14 +247,16 @@ configured node start without overrides — and then entities turned off in
 the web UI are exposed again wherever `EXPOSE_ASSIST`, `INCLUDE` and the
 labels expose them; the status warning says so. A web UI node's rule is
 its selection alone, so without overrides it exposes nothing. Keys that are
-not entity ids are ignored and names longer than 256 bytes cut. The
-add-on's backup holds the file with the store. An override keyed by
-an entity id does not follow a rename of that id.
+neither entity ids nor their entry's `id` are ignored and names longer than 256 bytes cut. The
+add-on's backup holds the file with the store.
 
 `nodes.json` is the node registry, `{"nodes": [{"key", "label",
 "listen", "discriminator", "passcode", "created_at"}]}`: written
-atomically with mode 0600 — it holds the nodes' passcodes, protect it like
-the store — and read at start. A file that does not parse, or holds a node
+atomically and synced, the directory too, with mode 0600 — it holds the
+nodes' passcodes, protect it like the store — and read at start, which also
+removes a temporary file (`nodes.json.tmp-*`, `passcode.json.tmp-*`) that a
+killed write left. A file system that does not sync a directory is logged
+(`nodes.not_synced`) and otherwise accepted. A file that does not parse, or holds a node
 whose key, address, discriminator or passcode is unusable, is renamed to
 `nodes.json.corrupt-<unix seconds>`, logged (`nodes.corrupt`), and the
 daemon starts with its configured node only; the nodes' files stay, and no
@@ -310,7 +372,9 @@ The daemon reaches Home Assistant as an administrator:
   authenticated. Without the socket the daemon takes the TCP path as before,
   authenticated with `SUPERVISOR_TOKEN`, which the Supervisor injects only while
   the add-on keeps its deprecated TCP API; with both, the socket is used and the
-  token sent along. The token is never logged or stored.
+  token sent along. The token is never logged or stored, and it goes to the
+  Supervisor's address only: with an `HA_URL` of its own the add-on needs an
+  `HA_TOKEN`, without which it does not start.
   `HOMEASSISTANT_API_SOCKET` is not used: no Core release binds it yet.
 - **Stand-alone** with `HA_TOKEN`, a long-lived access token created on a
   Home Assistant user's profile (Security tab). The user needs to be an
@@ -359,6 +423,8 @@ set the variable (`-v /path/ca.pem:/ca.pem:ro -e SSL_CERT_FILE=/ca.pem`).
 | `auth` | each connection | `websocket_api/auth.py:25-46` |
 | `subscribe_events` `state_changed`, `entity_registry_updated`, `device_registry_updated`, `label_registry_updated` | each connection | `websocket_api/commands.py:192-231`; `helpers/label_registry.py:23-26` |
 | `config/entity_registry/list`, `config/device_registry/list`, `config/area_registry/list`, `config/label_registry/list`, `get_states`, `get_config`, `homeassistant/expose_entity/list` | each connection and each registry change, one read shared by every node on the connection; a sync that failed is retried after 5 s, doubling to 5 minutes | `config/entity_registry.py:43-68`, `config/device_registry.py:75-101`, `config/area_registry.py:23-37`, `config/label_registry.py:26-40`, `websocket_api/commands.py:463-479, 752-760`, `homeassistant/exposed_entities.py:585-610` |
+| `entity/source`, `subscribe_entities`, `unsubscribe_events` | in place of `get_states`, once that was too large to arrive (below) | `websocket_api/commands.py:532-625, 947-975, 325-342` |
+| `homeassistant/expose_entity/list` | every 15 s as well, with `EXPOSE_ASSIST`, one read shared by the nodes (Exposure without a registry entry) | `homeassistant/exposed_entities.py:182-247, 585-610` |
 | `call_service` | a controller's command | `websocket_api/commands.py:345-374` |
 | `ping` | every 30 s | `websocket_api/commands.py:824-830` |
 | `camera/webrtc/offer`, `camera/webrtc/candidate`, `unsubscribe_events` | a controller's camera session, with `CAMERA` | `camera/webrtc.py:252-303, 333-348`, `websocket_api/commands.py:325-342` |
@@ -385,12 +451,31 @@ label would exclude nothing), and is left out otherwise; so is an area.
 A state over 256 KiB is read without its attributes (`ha.state_oversized`),
 and its entity is unmappable with the plan line "state over 256 KiB": its
 endpoint is removed rather than built from a state without its
-description, and a state under the cap brings it back on its number. The cap
-keeps `get_states` far below the client's
-read limit of 64 MiB a message; a message over it ends the connection, and
-the sync's error, on the status page as `sync_failed`, reads `… exceeds
-the read limit of 67108864 bytes`. Home Assistant's error text is cut to
-512 bytes in errors, the log and the status.
+description, and a state under the cap brings it back on its number.
+
+Home Assistant sends all states in one message and bounds neither their
+number nor their attributes, so large attributes of one entity must not cost
+the others their state. The daemon holds at most 64 MiB of a message. Beyond
+32 MiB each state's attributes may take less the fuller the message is (a
+128th of the room left, this daemon's own figure), so large ones are dropped
+as above and ordinary ones stay. In the add-on the Supervisor's proxy ends the
+connection at a message over 64 MiB (`homeassistant/websocket.py:43` at
+35a0ef4). The daemon then reads the states in parts for as long as it runs
+(`ha.states_in_parts`, once): `entity/source` for the entity ids and
+`subscribe_entities` for 200 of them at a time, fewer when a part is too large
+as well; each time costs one reconnect. A state set over Home Assistant's REST
+API without an entity behind it is not read then. What to do:
+`ha.state_oversized` names each entity with large attributes; make them
+smaller at their source — a JSON attributes topic, a template — or
+disable the entity. Three things are not covered: a single state of 64 MiB or
+more, and one `state_changed` with the old and the new state together that
+large, end the connection in the add-on each time; and a registry list that
+large fails every sync, with `… exceeds the read limit of 67108864 bytes` on
+the status page as `sync_failed`, while the connection stays.
+Of the changes waiting to be applied each node holds at most 16 MiB; what
+comes beyond is read by the re-sync that `bridge.queue_full` announces.
+Home Assistant's error text is cut to 512 bytes in errors, the log and the
+status.
 
 ## Logs
 
@@ -415,10 +500,15 @@ The lines to know:
 | `ha2fabric.token_in_clear` | warn | `HA_URL` is `ws://` to a host that is neither loopback nor the Supervisor (`host`; The token). |
 | `ha2fabric.supervisor` | info, warn | Add-on: the Supervisor's `version` and whether the web UI has an `admin` (2026.10.4 or later; a pre-release of 2026.10.4 counts as older); at warn when it is older; read again every 10 minutes (`recheck_in`), also once it passed: a Supervisor downgraded below 2026.10.4 takes the administrator away again. Logged when the version or the verdict changes. |
 | `ha2fabric.web_listen` | info, warn | Add-on: the web UI's address, the Supervisor's address of the add-on (`listen`); at warn when it was not read (`error`) and the web UI listens on every interface (Ports and addresses). |
+| `web.connections_refused` | warn | The web server closed connections because too many were open (`clients`: `admitted`, `loopback` or `refused`, those `WEB_ALLOW` does not list; the `last` address; how many since the last line, `refused`). At most one line per minute and kind (The web UI). |
 | `ha2fabric.supervisor_unreadable` | warn, then debug | Add-on: `GET /info` failed (`error`); retried every 30 s, every 10 minutes once a version was read; until a version is read the web UI is the status page only, and a gate that passed stays open. |
 | `ha2fabric.node_erased` | info | A node was erased in the web UI (`node=<key>` for a registry node): `fabrics_removed`, `elapsed`; the node comes back next, with `ha2fabric.fabrics count=0` and `ha2fabric.pairing`. At warn with `error` when the reset failed part-way. |
 | `ha2fabric.node_limit` | warn | At start: `nodes.json` holds more nodes (`nodes`) than `NODE_LIMIT` (`limit`) allows; all start, the web UI creates no more (Nodes). |
 | `nodes.label_refused` | warn | A node's label in `nodes.json` (`node`) carries a control or bidirectional control character; the node runs with it cleaned (`label`) until it is renamed in the web UI (Files). |
+| `nodes.not_synced` | warn | The data directory did not sync (`error`) after `nodes.json` or `passcode.json` was written or a deleted node's files were removed: the change is made, but a power failure may undo it (Files). |
+| `ha2fabric.store_mode_tightened` | warn | At start: a store, one of its companions or its snapshot (`file`) had a mode wider than 0600 (`was`) and was set to 0600; `ha2fabric.store_mode_wide` when that failed (Files). |
+| `ha2fabric.store_damaged` | error | A `store` is not sound (`error`); its `snapshot` is kept as the copy to come back from (Hot backup, A damaged store). |
+| `ha2fabric.backup.adopted` | warn | At start: a snapshot without its store became the store, as after a restore; the controllers paired when it was written have access (Hot backup). |
 | `nodes.mode_tightened` | warn | `nodes.json` or `passcode.json` (`file`) had a mode wider than 0600 (`was`) and was set to 0600 (Files). |
 | `ha2fabric.stop_budget` | warn | At stop: the web server or the Home Assistant connection did not end within the budget; the nodes stop anyway (Erase and factory reset). |
 | `ha2fabric.web_stop` | warn | At stop: the web server's shutdown failed (`error`), e.g. a request still open at its deadline. |
@@ -427,27 +517,39 @@ The lines to know:
 | `ha.connected` / `ha.disconnected` | info / warn | The Home Assistant connection. |
 | `ha.token_refused` | warn | Home Assistant refused the access token (`auth_invalid`); retried after `retry_in` (five minutes, doubling to an hour). Also the status warning `ha_token_refused`. |
 | `ha.entry_skipped` | warn, then debug | An entry of a list (`command`) did not decode and was skipped (`skipped` of `of`, the first `error`); at warn the first time per list. What it means for the entities: What the daemon reads and writes. |
-| `ha.state_oversized` | warn, then debug | A state over 256 KiB (`entity_id`, `bytes`, `max`), in `get_states` or a `state_changed`; its attributes were dropped, and the entity is unmappable until a state under the cap (its plan line says so). At warn the first time per entity (a `state_changed` once for each node's bridge). |
+| `ha.states_in_parts` | warn | All states together did not fit one message (`error`); they are read in parts from now on (What the daemon reads and writes). |
+| `ha.message_too_large` | warn | A command's result was over 64 MiB and was read past (`max`); the command failed, the connection stays. |
+| `ha.state_oversized` | warn, then debug | A state over 256 KiB, or one with large attributes among states that are too large altogether (`entity_id`, `bytes`, `max`), in `get_states` or a `state_changed`; its attributes were dropped, and the entity is unmappable until a state under the cap (its plan line says so). At warn the first time per entity (a `state_changed` once for each node's bridge). |
 | `bridge.synced` | info | A sync: candidates, devices, endpoints added, replaced, removed. |
 | `bridge.sync_failed` | error | A sync could not read Home Assistant (`error`); the endpoints stay as the last sync left them. A batch go-fabric refused in part (`bridge.batch`) counts as a failed sync too. While Home Assistant stays connected it is tried again after 5 seconds, doubling to 5 minutes, until a sync succeeds; from the second failure in a row the status page shows `sync_failed`. |
 | `bridge.queue_full` | error | Home Assistant sent events faster than the bridge applies them; a re-sync follows once the queue is drained. One line at the first dropped event, then one every 10 seconds with the count (`dropped`) while events keep being dropped. |
-| `bridge.command_dropped` | error | The command queue was full; the command was not sent and the device shows Home Assistant's state again. Logged as `bridge.queue_full` is: the first (`entity`), then a count every 10 seconds. |
+| `bridge.command_dropped` | error | More than 16 commands of one entity (`entity`) were waiting; the oldest was dropped for the newest (Commands). Logged as `bridge.queue_full` is: the first (`entity`), then a count every 10 seconds. |
 | `ha2fabric.bridge_stop_overrun` | warn | A node's bridge did not end within a stop's or an erase's budget (a camera session whose controller went away); the node is stopped without waiting for it. |
 | `bridge.upstream_unusable` | warn | Home Assistant is away; every endpoint is unreachable. |
 | `bridge.build_refused` | warn | go-fabric refused one entity's declarations (`entity`, on the endpoint of `endpoint`: the entity itself, or the primary it rides on); that entity is unmappable with the refusal as its reason, and the device's other entities, its endpoint's primary and other riders included, are built without it. |
 | `bridge.build_failed` | warn | go-fabric refused a device go-hamapping planned and named no entity; its entities have no endpoint (the plan says why). |
 | `bridge.call_service_failed` | warn | A controller's command failed in Home Assistant; the entity's state goes back onto its endpoint. |
-| `bridge.command_unserved` | warn | A controller's command waited in the queue while a sync took its entity off the bridge; it was dropped and counted as a command error. |
+| `bridge.command_unserved` | warn | A controller's command was not sent (`reason`): its entity left the bridge while it waited, the entity id went to another entity, or Home Assistant was not read again yet after an outage (Commands). Counted as a command error; the device shows Home Assistant's state again. |
+| `bridge.command_expired` | warn | A controller's command had waited too long to be sent (`call`, `waited`, `max`; Commands). Counted as a command error; the device shows Home Assistant's state again. |
 | `bridge.batch` | error | go-fabric refused part of a sync's batch (the operation and the key); the batch's other operations are applied (a batch is not a transaction). It counts as a failed sync: what it refused is tried again with `bridge.sync_failed`'s back-off, and the status shows it as `sync_error` until a sync succeeds (`sync_failed` from the second in a row). |
 | `bridge.command_unmapped` | warn | A command the daemon's service table has no service for; the device shows Home Assistant's state again. |
 | `bridge.command_discarded` | info | A controller's command the entity has no action for (`entity`, `cluster`, `command`): an Off or OffWithEffect on a scene's, script's, automation's or button's plug. It was answered with success and nothing was called — the controller's "done" changed nothing. Counted as `discards` in the status JSON (`counters`) and on the status page, over every node (Health). |
 | `bridge.label_unresolved` | warn | A label of `INCLUDE_LABELS`/`EXCLUDE_LABELS` names no Home Assistant label; it is used as a label id, or follows a renamed label by its id; an exclude label that names no label excludes nothing. Logged when the set changes; also on the web UI's status page. |
+| `bridge.label_ambiguous` | warn | A label of `EXCLUDE_LABELS` can name several Home Assistant labels; each of them excludes (Labels). Also on the web UI's status page. |
+| `bridge.exclude_unmatched` | warn | An entry of `EXCLUDE` matches no entity and excludes nothing: a typo, or an entity that is gone. Also on the web UI's status page (`exclude_unmatched`). |
 | `bridge.selection_applied` | info | The web UI stored overrides. |
 | `bridge.forget` | info | An entity removed from Home Assistant's registry: its endpoint number is forgotten (`entity`, `key`); created again, it gets a fresh one. |
 | `selection.corrupt` | warn | `selection.json` did not parse and was moved aside (`moved_to`); `restored` names the last-good copy read instead, empty when none could be (Files); also on the web UI's status page. |
+| `selection.taken_over` | info | The choices of a `selection.json` that knew entity ids only (`choices`) were bound to the registry entries (Files). |
+| `selection.no_registry_entry` | warn | At that takeover: choices for entity ids without a registry entry (`entities`); they are kept by entity id and expose no registered entity (Files). |
+| `selection.write_failed` | warn | `selection.json` could not be written after a takeover or a rename (`error`); the choices hold, and the next sync tries again. |
 | `selection.version` | warn | `selection.json` is of another version (`version`) and was read leniently (Files); also on the web UI's status page. |
 | `selection.missing` | warn | `selection.json` was missing beside its last-good copy; `restored` names the copy read and written back, empty when it could not be read (Files); also on the web UI's status page. |
 | `selection.restore_failed` | warn | The last-good copy read at start could not be written back as `selection.json` (`error`); the next start reads the copy again. |
+| `selection.backup_failed` | warn | The last-good copy could not be written before a change (`error`); the change itself is stored. |
+| `selection.not_synced` | warn | The data directory did not sync (`error`) after `selection.json` or its last-good copy (`file`) was written: the change is made, but a power failure may undo it (Files). |
+| `selection.temporary_files` | warn | A temporary file that a killed write of `selection.json` left could not be removed (`error`). |
+| `selection.mode_tightened` | warn | `selection.json` or its last-good copy (`file`) had a mode wider than 0600 (`was`) and was set to 0600 at start; `selection.mode_wide` when that failed (Files). |
 | `bridge.camera_disabled` | info | Once per start: exposed cameras skipped because `CAMERA` is off (`skipped`). |
 | `camera.session` / `camera.session_ended` | info | A controller opened or ended a camera session (`entity_id`, `session`; `reason` on the end, the end reason's number: 8, OutOfResources, when go-fabric ended it at the bounds, see Cameras). |
 | `camera.ha_error` | warn | Home Assistant reported an error for a session (`code`, `message`, each cut to 512 bytes, e.g. `go2rtc_webrtc_offer_failed`); the session ends. |
@@ -466,9 +568,13 @@ The lines to know:
 `exclude_labels`) name Home Assistant labels. A value matches the label
 whose name equals it, ignoring case, else the label whose id it is; a value
 that matches neither is used as a label id as given, so it takes effect
-once such a label is created. The values are split at commas and
-newlines, so a label whose name holds a comma is named by its id. Such a
-value is a warning: in the log
+once such a label is created. An exclude value that can name more than one
+label — one by its name, another by its id, or one it named before a rename
+while another took the name — excludes by each of them, and
+`bridge.label_ambiguous` (`label_ambiguous` in the web UI) names their
+ids. The values are split at commas and
+newlines, so a label whose name holds a comma is named by its id. A value
+that names no label is a warning: in the log
 (`bridge.label_unresolved`, when the set of unresolved values changes) and
 on the web UI's status page and above its selection list
 (`label_unresolved`, with the time it was first seen), until the label
@@ -486,6 +592,17 @@ debounce; a stream of such changes puts the re-plan off by at most five
 seconds. The order: disabled, hidden, the web UI's override, `EXCLUDE`
 and `EXCLUDE_LABELS`, `INCLUDE` and `INCLUDE_LABELS`, Assist.
 
+## Exposure without a registry entry
+
+Home Assistant announces a changed Assist exposure as a change of the
+entity's registry entry, and the bridge follows within the debounce. An
+entity without an entry — YAML without a `unique_id` — has none, and Home
+Assistant tells no client about its exposure. The daemon therefore reads
+the exposure list every 15 seconds and re-plans when it changed: such an
+entity can be read and commanded for that long after its exposure was
+withdrawn. To take one off at once, name it in `EXCLUDE` or switch it off in
+the web UI. The interval is this daemon's judgement.
+
 ## Scripts, scenes and automations
 
 A served `script`, `scene` or `automation` appears as a plug
@@ -493,6 +610,13 @@ A served `script`, `scene` or `automation` appears as a plug
 `script.turn_on`, `scene.turn_on` or `automation.trigger`, without data
 (go-hamapping `docs/by_design.md`, "A script, scene or automation is a
 plug-in unit that always reads off").
+
+An automation's plug calls `automation.trigger` without data, and Home
+Assistant then **skips the automation's conditions**
+(`automation/services.py:70-79` at 2026.12.2,
+`skip_condition` true by default): a condition such as "only when somebody is
+at home" does not hold back a controller. Put such a check into the
+automation's actions, or do not expose the automation.
 
 Switching it off does nothing: the command is answered with success,
 logged `bridge.command_discarded` and counted as `discards` (Logs,
@@ -503,10 +627,42 @@ commanded, so tapping it sends Off again and lands in the discard path —
 about a second apart, counted twice. Voice "turn on" is the control that
 works there.
 
+## Commands
+
+A controller has its success as soon as the daemon took the command, before
+Home Assistant ran the service. So the daemon holds a command to what the
+controller meant when it sent it:
+
+- **One entity does not hold up another.** The commands of one entity run
+  one after the other, in their order; those of different entities run side
+  by side. A script or a device whose service hangs — a call may take 30
+  seconds — delays its own next commands only. At most 16 commands of an
+  entity wait; a further one takes the place of the oldest
+  (`bridge.command_dropped`).
+- **A command that waited too long is not sent** (`bridge.command_expired`).
+  The time counts from the controller's request: 10 seconds for a lock, a
+  cover, a valve, a button, a script, a scene and an automation, 30 seconds
+  for everything else. Locking, closing a valve and stopping a cover have no
+  limit: late, they still leave the entity as the controller was told it is.
+  A cover's closing has one, since it moves. Neither Matter nor Home Assistant
+  names such a time; the figures are this daemon's judgement. Once a call is
+  sent, Home Assistant decides when it runs.
+- **A command goes to the entity it was meant for.** One that waited while
+  its entity left the bridge is not sent, nor is one whose entity id was
+  renamed, removed or given to another entity meanwhile. After an outage of
+  Home Assistant no command is sent until the daemon has read it again,
+  because what is exposed may have changed (`bridge.command_unserved`).
+- **Home Assistant's state wins.** Whenever a command was not sent or
+  failed, the device shows Home Assistant's state again. A call can also
+  succeed and change nothing, when the device did not react; Home Assistant
+  reports no change then. Ten seconds after a call that succeeded the device
+  therefore takes Home Assistant's state once more. An entity that needs
+  longer to report shows its earlier state in between.
+
 ## Locks with a code
 
-The daemon calls `lock.lock`, `lock.unlock` and `lock.open` without a
-`code`. A lock whose integration requires one is driven through Home
+The daemon calls `lock.lock` and `lock.unlock` without a `code`; it never
+calls `lock.open`. A lock whose integration requires one is driven through Home
 Assistant's own setting: open the lock entity's settings in Home
 Assistant and enter the default code; Home Assistant stores it in the
 entity registry's lock options and inserts it into every call that
@@ -572,6 +728,14 @@ Limits:
   RESOURCE_EXHAUSTED when that `End` cannot be queued.
 - The controller's ICE servers are not relayed; Home Assistant's provider
   uses its own (`camera/entity.py:484-494`).
+- The microphone cannot be muted from a controller: a write of
+  `MicrophoneMuted` true is refused with CONSTRAINT_ERROR, and the attribute
+  always reads false. Home Assistant has no command for it, and the camera's
+  sound goes to the controller without passing the daemon; a camera shown as
+  muted would still be heard. Mute it at the camera, or take it off the
+  bridge. Nor does the daemon compare the offer with the allocated
+  streams: an offer with an audio section gets the camera's sound, also when
+  the controller allocated video only.
 - The stream declaration is nominal: Home Assistant names no codec,
   resolution or frame rate (`camera/entity.py:513-536`); the daemon
   allocates one video, one audio and one snapshot stream and changes
@@ -690,6 +854,17 @@ published port (rather than `--network host`), that can be the bridge
 network's gateway for every client, and a `WEB_ALLOW` naming it then admits
 everyone who reaches the published port.
 
+The web server bounds what a client can hold. An answer has to be written
+within three minutes of its request, or the connection is closed; the event
+streams are not cut, since each write of a stream sets its own deadline. At
+most 256 connections are open at once, and 128 from one address (behind
+Ingress or a reverse proxy every user has the proxy's); loopback clients are
+counted apart with the same numbers, so the health probe has room, and so are
+the clients `WEB_ALLOW` does not list, with 16 connections and 4 from one
+address: they get their 403 and the connection's end. A connection beyond
+that is closed at once and logged (`web.connections_refused`). The numbers
+are this project's judgement, not a measured capacity.
+
 Every request's `Host` is checked: loopback names (`localhost`) and IP
 addresses pass; a DNS name passes only when `WEB_ALLOWED_HOSTS` lists it
 (comma-separated host names, no scheme or port, for example
@@ -715,7 +890,8 @@ and the deciding layer (`rule:assist`, `rule:include`, `rule:label`,
 Preview shows the verdicts a change would bring (go-hamapping's `Map`
 without building); apply stores the overrides in `selection.json` and
 re-plans the bridge before it answers. Turning an entity back to what the
-rule decides removes its override; an entity turned off and on again gets
+rule itself decides removes its override; one turned off while it is
+disabled, hidden or without a state keeps the "off" for when it is back. An entity turned off and on again gets
 its endpoint number back — as does one disabled, hidden or left out by the
 rule and then brought back. Only an entity deleted from Home Assistant's
 entity registry loses its number (`bridge.forget`): Home Assistant gives a
@@ -773,7 +949,7 @@ Each node's reports carry two host sections besides go-fabric's own:
   entities), the last eight commands the daemon handed Home Assistant —
   the service (`call.N.command`, never its data; the command's method
   when no call was made), the result (`done`, `failed`, `unmapped`,
-  `unserved`, `queue-full`), the failure's class (`call.N.code`: Home
+  `unserved`, `unread`, `expired`, `queue-full`), the failure's class (`call.N.code`: Home
   Assistant's error code such as `service_validation_error`, or
   `timeout`, `not-connected`, `no-service`, `error`) and how long the call
   ran. Home Assistant's error message and an unmappable command's payload
@@ -818,7 +994,9 @@ ended included. `GET
 /api/v1/node/exposure` is every candidate entity with the exposure rule's
 word, its labels, the deciding layer and go-hamapping's verdict, the same
 as `--dump-plan` prints, and stays empty until Home Assistant has been read
-once. The Home Assistant connection is in the log (`ha.connected`,
+once; an item's `key`, which a change names it by, is the entity's registry
+entry id, or its entity id without one (the entity id itself is the field
+`entity_id`). The Home Assistant connection is in the log (`ha.connected`,
 `ha.disconnected`, `bridge.synced`). 0.1.0's `GET /api/health` and `GET
 /api/plan` are gone since 0.2.0; `GET /healthz`, below, is the daemon's
 own route beside go-fabric-ui's.
@@ -1030,8 +1208,12 @@ Compose kill after 10 seconds unless told otherwise: run it with
 second signal ends the process at once; a signal during the start is an
 ordinary stop (exit 0).
 
-The manual way: stop the daemon and delete the store file (and a `-journal` next to it);
-for every node, delete the `ha2fabric-*.db` and `selection-*.json` files
-and `nodes.json` too, or delete one node in the web UI.
+The manual way: stop the daemon and delete the store file, a `-journal` next
+to it and its snapshot (`ha2fabric.db.snapshot`), which `SNAPSHOT_ON_STOP`,
+always on in the add-on, wrote at that stop; for every node, delete the
+`ha2fabric-*.db`, `ha2fabric-*.db.snapshot` and `selection-*.json` files
+and `nodes.json` too, or delete one node in the web UI. A snapshot left
+without its store is taken for a restored backup: the next start adopts it
+(`ha2fabric.backup.adopted`), and every controller has its access again.
 The next start pairs from nothing; the controllers keep a dead bridge until
 they are told to remove it. Home Assistant is untouched.

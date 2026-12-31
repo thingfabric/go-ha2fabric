@@ -58,7 +58,7 @@ func TestImageDefaults(t *testing.T) {
 	for line := range strings.Lines(string(ig)) {
 		have[strings.TrimSpace(line)] = true
 	}
-	for _, p := range []string{".git", "notes", "held", "dist", ".env", "*.db"} {
+	for _, p := range []string{".git", "notes", "held", "dist", "**/.env", "**/*.db"} {
 		if !have[p] {
 			t.Errorf(".dockerignore lacks %s", p)
 		}

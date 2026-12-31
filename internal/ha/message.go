@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -56,6 +57,9 @@ type Message struct {
 	HAVersion string          `json:"ha_version,omitempty"`
 	// Message is auth_invalid's reason.
 	Message string `json:"message,omitempty"`
+
+	// err is why a command's result could not be read.
+	err error
 }
 
 // Error is a failed result's error object: websocket_api/messages.py:81-104
@@ -153,13 +157,14 @@ type State struct {
 	Attributes  map[string]any `json:"attributes"`
 	LastChanged string         `json:"last_changed"`
 	LastUpdated string         `json:"last_updated"`
-	// Oversized is the size in bytes of a state over MaxStateBytes, whose
-	// attributes were dropped; 0 for a whole state.
+	// Oversized is the size in bytes of a state whose attributes were
+	// dropped: over MaxStateBytes, or large in a message that was too large
+	// altogether (readFrame); 0 for a whole state.
 	Oversized int `json:"-"`
 }
 
 // MaxStateBytes bounds one state object as it decodes. The read limit
-// bounds a frame, not what it decodes to: attributes of small values
+// bounds a message, not what it decodes to: attributes of small values
 // decode to many times their size, and the bridge holds every state. A
 // state over the bound keeps its id, its state and its times; its
 // attributes are dropped, and Oversized says so; the client logs it
@@ -167,15 +172,20 @@ type State struct {
 const MaxStateBytes = 256 << 10
 
 // UnmarshalJSON decodes a state object, without its attributes when it
-// is over MaxStateBytes.
+// is over MaxStateBytes, or when they were left out as the message was read
+// (readFrame).
 func (s *State) UnmarshalJSON(b []byte) error {
 	type whole State
 	if len(b) <= MaxStateBytes {
-		var w whole
+		var w struct {
+			whole
+			Elided int `json:"ha2fabric_elided"`
+		}
 		if err := json.Unmarshal(b, &w); err != nil {
 			return err
 		}
-		*s = State(w)
+		*s = State(w.whole)
+		s.Oversized = max(w.Elided, 0)
 		return nil
 	}
 	var head struct {
@@ -200,10 +210,10 @@ const (
 
 // StateChanged is state_changed's data: homeassistant/core.py:136-149 at
 // 2026.12.2 (entity_id, old_state, new_state; new_state null when the
-// entity was removed).
+// entity was removed). The old state is not read: nothing here needs it,
+// and it is as large as the new one.
 type StateChanged struct {
 	EntityID string `json:"entity_id"`
-	OldState *State `json:"old_state"`
 	NewState *State `json:"new_state"`
 }
 
@@ -381,6 +391,19 @@ type Exposed struct {
 	Entities map[string]map[string]bool `json:"exposed_entities"`
 }
 
+// SameToAssist reports whether e and o expose the same entities to Assist.
+func (e Exposed) SameToAssist(o Exposed) bool {
+	in := func(a, b Exposed) bool {
+		for id, to := range a.Entities {
+			if to[AssistantConversation] && !b.Entities[id][AssistantConversation] {
+				return false
+			}
+		}
+		return true
+	}
+	return in(e, o) && in(o, e)
+}
+
 // AssistantConversation is the Assist assistant's id
 // (exposed_entities.py:40 KNOWN_ASSISTANTS at 2026.12.2).
 const AssistantConversation = "conversation"
@@ -393,6 +416,9 @@ type ServiceCall struct {
 	Service  string
 	Data     map[string]any
 	EntityID string
+	// NotAfter, when set, is the time after which the call is not sent any
+	// more and fails with ErrExpired.
+	NotAfter time.Time
 }
 
 func (s ServiceCall) String() string { return s.Domain + "." + s.Service + " " + s.EntityID }

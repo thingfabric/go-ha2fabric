@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -268,15 +269,22 @@ func (s *served) install(r *nodeRun) {
 // UI shows it: the token refused, Home Assistant not connected, its list
 // not read for a while (the bridge's SyncFailure), or the read under way.
 func (s *served) pendingReason(br *bridge.Bridge) string {
+	_, refused := s.client.TokenRefused()
+	return pendingText(refused, s.client.Connected(), br.View())
+}
+
+// pendingText is [served.pendingReason]'s text.
+func pendingText(refused, connected bool, v bridge.View) string {
 	const then = "; the node starts once Home Assistant's device list is applied"
-	if _, refused := s.client.TokenRefused(); refused {
+	switch {
+	case refused:
 		return "Home Assistant refuses the access token" + then
-	}
-	if !s.client.Connected() {
+	case !connected:
 		return "waiting for Home Assistant, which is not connected" + then
-	}
-	if f := br.View().SyncFailure; f != nil {
-		return "Home Assistant's device list could not be read (" + f.Message + "), retrying" + then
+	case v.SyncFailure != nil:
+		// The fact only: this reason is shown to a user without rights too, and
+		// the error's text is Home Assistant's.
+		return "Home Assistant's device list could not be read (the log says why: bridge.sync_failed), retrying" + then
 	}
 	return "reading Home Assistant's device list" + then
 }
@@ -886,7 +894,30 @@ type fleet struct {
 	// orphans are nodes a Create started and could not record nor stop: Close
 	// stops them; op guards them.
 	orphans []*served
+	// busy is the store file a Create, Erase or Delete under way works on,
+	// for the stop, which does not wait for op past its budget (working).
+	busy atomic.Pointer[string]
 }
+
+// work marks store as the one the operation under way works on, until the
+// returned func runs; f.op is held.
+func (f *fleet) work(store string) (done func()) {
+	f.busy.Store(&store)
+	return func() { f.busy.Store(nil) }
+}
+
+// working is the store file of the operation under way, "" without one.
+func (f *fleet) working() string {
+	if p := f.busy.Load(); p != nil {
+		return *p
+	}
+	return ""
+}
+
+// ending reports whether the daemon stops: no node is created, erased or
+// deleted any more, also by a request that waited for op and got it after
+// Close gave up waiting. f.op is held.
+func (f *fleet) ending() bool { return f.closed || f.base.Err() != nil }
 
 // newFleet begins every node of reg on base, pending, without waiting; a
 // node that is not built is logged and listed as not enabled. NODE_LIMIT bounds what the web UI
@@ -993,7 +1024,7 @@ var errStopping = errors.New("the daemon is stopping")
 func (f *fleet) Create(ctx context.Context, spec fabricui.NodeSpec) (fabricui.NodeEntry, error) {
 	f.op.Lock()
 	defer f.op.Unlock()
-	if f.closed {
+	if f.ending() {
 		return fabricui.NodeEntry{}, errStopping
 	}
 	if f.reg.Len() >= f.cfg.NodeLimit {
@@ -1003,6 +1034,7 @@ func (f *fleet) Create(ctx context.Context, spec fabricui.NodeSpec) (fabricui.No
 	if err != nil {
 		return fabricui.NodeEntry{}, err
 	}
+	defer f.work(rec.StoreFile())()
 	s, err := f.start(&rec)
 	if err != nil {
 		_ = f.reg.RemoveFiles(&rec)
@@ -1098,13 +1130,14 @@ func (f *fleet) Rename(ctx context.Context, key, label string) error {
 func (f *fleet) Delete(ctx context.Context, key string) error {
 	f.op.Lock()
 	defer f.op.Unlock()
-	if f.closed {
+	if f.ending() {
 		return errStopping
 	}
 	m := f.find(key)
 	if m == nil {
 		return fmt.Errorf("%w: %s", nodes.ErrNotFound, key)
 	}
+	defer f.work(m.rec.StoreFile())()
 	left := 0
 	if s := m.s; s != nil {
 		// Only a running node leaves its fabrics: a pending one never
@@ -1143,7 +1176,7 @@ func (f *fleet) Delete(ctx context.Context, key string) error {
 func (f *fleet) Erase(ctx context.Context, key string) error {
 	f.op.Lock()
 	defer f.op.Unlock()
-	if f.closed {
+	if f.ending() {
 		return errStopping
 	}
 	f.mu.RLock()
@@ -1155,6 +1188,7 @@ func (f *fleet) Erase(ctx context.Context, key string) error {
 	if m.s == nil {
 		return fmt.Errorf("node %s: not started", key)
 	}
+	defer f.work(m.rec.StoreFile())()
 	return m.s.erase(ctx)
 }
 

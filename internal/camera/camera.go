@@ -42,6 +42,7 @@ import (
 	csdef "thingfabric.dev/go-fabric/cluster/spec/cameraavstreammanagement"
 	wpdef "thingfabric.dev/go-fabric/cluster/spec/webrtctransportprovider"
 	"thingfabric.dev/go-fabric/contract"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/device"
 
 	"thingfabric.dev/go-ha2fabric/internal/ha"
@@ -262,8 +263,10 @@ type Host struct {
 	wg     sync.WaitGroup
 	ready  chan struct{}
 
-	mu       sync.Mutex
-	sig      Signaller
+	mu  sync.Mutex
+	sig Signaller
+	// av is the attached device's stream management; nil before AttachDevice.
+	av       *csdef.Server
 	sessions map[uint16]*session
 	closed   bool
 	// still is the latest camera proxy request, shared by the snapshots
@@ -386,8 +389,47 @@ func (h *Host) AttachDevice(d *device.Device) error {
 	if p == nil {
 		return fmt.Errorf("%w: %T", ErrNoProvider, srv.Underlying())
 	}
+	av, err := device.ServerOf[csdef.Server](d)
+	if err != nil {
+		return fmt.Errorf("camera: the device has no CameraAvStreamManagement: %w", err)
+	}
+	if err := av.OnWrite(refuseMute); err != nil {
+		return fmt.Errorf("camera: MicrophoneMuted cannot be refused: %w", err)
+	}
+	h.mu.Lock()
+	h.av = av
+	h.mu.Unlock()
 	h.Attach(p)
 	return nil
+}
+
+// ErrMute refuses to mute the microphone; it travels with CONSTRAINT_ERROR.
+var ErrMute = errors.New("camera: the microphone cannot be muted from here; Home Assistant's camera sends its sound as it is")
+
+// refuseMute refuses a controller's MicrophoneMuted true. Home Assistant has
+// no command that mutes a camera's microphone, and its provider agrees on the
+// sound with the controller directly (camera/webrtc.py:252-303 at
+// 2026.12.2): stored, the attribute would tell every controller that nobody
+// hears the room while the sound goes on.
+func refuseMute(_ context.Context, next csdef.State, attrID datatype.AttributeID) error {
+	if attrID == csdef.AttrMicrophoneMuted && next.MicrophoneMuted {
+		return contract.StatusError{Status: contract.StatusConstraintError, Message: ErrMute.Error()}
+	}
+	return nil
+}
+
+// Unmute sets MicrophoneMuted back to false on the attached device when it is
+// true: the attribute is stored by the node, which restores a value written
+// before writes of it were refused when it takes the device in.
+func (h *Host) Unmute(ctx context.Context) error {
+	h.mu.Lock()
+	av := h.av
+	h.mu.Unlock()
+	if av == nil || !av.Get(ctx).MicrophoneMuted {
+		return nil
+	}
+	off := false
+	return av.Set(ctx, csdef.Patch{MicrophoneMuted: &off})
 }
 
 // Close ends every session with ReasonUnknown and stops the host. The

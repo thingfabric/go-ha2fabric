@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -20,6 +21,7 @@ import (
 	"time"
 
 	"thingfabric.dev/go-fabric/node"
+	"thingfabric.dev/go-fabric/store"
 
 	"thingfabric.dev/go-ha2fabric/internal/config"
 	"thingfabric.dev/go-ha2fabric/internal/ha/hatest"
@@ -191,8 +193,8 @@ func TestBackupHookWithoutDaemon(t *testing.T) {
 }
 
 // TestAdoptSnapshots: a snapshot without its store becomes the store and
-// takes the place of the stale companions; one beside its store is
-// dropped; a temporary file of an interrupted snapshot goes.
+// takes the place of the stale companions; one beside its store stays for
+// settle; a temporary file of an interrupted snapshot goes.
 func TestAdoptSnapshots(t *testing.T) {
 	dir := t.TempDir()
 	write := func(name, data string) {
@@ -201,13 +203,15 @@ func TestAdoptSnapshots(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write("a.db.snapshot", "snap-a")
-	write("a.db-journal", "stale")
-	write("b.db", "live-b")
-	write("b.db.snapshot", "snap-b")
-	write("c.db.snapshot.tmp-123", "partial")
+	write("ha2fabric-a.db.snapshot", "snap-a")
+	write("ha2fabric-a.db-journal", "stale")
+	write("ha2fabric-b.db", "live-b")
+	write("ha2fabric-b.db.snapshot", "snap-b")
+	write("ha2fabric-c.db.snapshot.tmp-123", "partial")
+	write("bridge.sqlite.snapshot", "snap-configured")
 	write("selection.json", "{}")
-	if err := adoptSnapshots(dir, slog.New(slog.DiscardHandler)); err != nil {
+	d := newStoreDir(filepath.Join(dir, "bridge.sqlite"), slog.New(slog.DiscardHandler))
+	if err := d.adopt(); err != nil {
 		t.Fatal(err)
 	}
 	entries, err := os.ReadDir(dir)
@@ -218,35 +222,167 @@ func TestAdoptSnapshots(t *testing.T) {
 	for _, e := range entries {
 		names = append(names, e.Name())
 	}
-	if want := []string{"a.db", "b.db", "selection.json"}; !slices.Equal(names, want) {
+	if want := []string{"bridge.sqlite", "ha2fabric-a.db", "ha2fabric-b.db", "ha2fabric-b.db.snapshot", "selection.json"}; !slices.Equal(names, want) {
 		t.Fatalf("after the adoption %v, want %v", names, want)
 	}
-	for name, want := range map[string]string{"a.db": "snap-a", "b.db": "live-b"} {
+	for name, want := range map[string]string{"bridge.sqlite": "snap-configured", "ha2fabric-a.db": "snap-a", "ha2fabric-b.db": "live-b", "ha2fabric-b.db.snapshot": "snap-b"} {
 		if b, _ := os.ReadFile(filepath.Join(dir, name)); string(b) != want {
 			t.Fatalf("%s holds %q, want %q", name, b, want)
 		}
 	}
 }
 
-// TestCopyClosedStoreRefusesAJournal: a closed store with a journal
-// beside it is not consistent on its own.
-func TestCopyClosedStoreRefusesAJournal(t *testing.T) {
-	dir := t.TempDir()
-	for _, name := range []string{"a.db", "a.db-wal"} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o600); err != nil {
+// newStore is a store file of the name with one value in it.
+func newStore(t *testing.T, path, value string) {
+	t.Helper()
+	db, err := store.OpenSQLite(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	if _, err := db.Exec("CREATE TABLE v (v TEXT); INSERT INTO v VALUES (?)", value); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// values are the values in the store at path, which is opened from a copy.
+func values(t *testing.T, path string) []string {
+	t.Helper()
+	clone := filepath.Join(t.TempDir(), "clone.db")
+	write(t, clone, read(t, path), 0o600)
+	db, err := store.OpenSQLite(clone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	rows, err := db.Query("SELECT v FROM v ORDER BY rowid")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []string
+	for rows.Next() {
+		var v string
+		if err := rows.Scan(&v); err != nil {
 			t.Fatal(err)
 		}
+		out = append(out, v)
 	}
-	if err := copyClosedStore(dir, "a.db"); err == nil {
-		t.Fatal("copied a store with its write-ahead log beside it")
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
 	}
-	if exists(filepath.Join(dir, "a.db.snapshot")) {
-		t.Fatal("a snapshot was written")
+	return out
+}
+
+// stopBackup is the backup of a stopping daemon whose configured node
+// stopped, on dir.
+func stopBackup(dir string) (b *hotBackup, logs *safeBuffer) {
+	logs = &safeBuffer{}
+	log := slog.New(slog.NewTextHandler(logs, nil))
+	return &hotBackup{storeDir: newStoreDir(filepath.Join(dir, "ha2fabric.db"), log), def: &served{closed: true}, fl: &fleet{closed: true}}, logs
+}
+
+// TestStopSnapshotBesideAnOpenHandle: a node that did not stop still writes
+// its store; the stop's snapshot holds what was committed and nothing of
+// the write under way, whose journal lies beside the store.
+func TestStopSnapshotBesideAnOpenHandle(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "ha2fabric.db")
+	newStore(t, path, "committed")
+	db, err := store.OpenSQLite(path)
+	if err != nil {
+		t.Fatal(err)
 	}
-	var buf bytes.Buffer
-	snapshotAtStop(dir, slog.New(slog.NewTextHandler(&buf, nil)))
-	if !strings.Contains(buf.String(), "ha2fabric.backup.stop_snapshot_failed") {
-		t.Fatalf("no stop_snapshot_failed line: %s", buf.String())
+	defer func() { _ = db.Close() }()
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.Exec("INSERT INTO v VALUES ('under way')"); err != nil {
+		t.Fatal(err)
+	}
+	if !exists(path + "-journal") {
+		t.Fatal("no journal beside the store: the test does not hold a write open")
+	}
+	b, logs := stopBackup(dir)
+	b.def.unstopped = true
+	b.atStop(context.Background())
+	if !exists(path + ".snapshot") {
+		t.Fatalf("no snapshot\n%s", logs.String())
+	}
+	if got := values(t, path+".snapshot"); !slices.Equal(got, []string{"committed"}) {
+		t.Fatalf("the snapshot holds %v", got)
+	}
+}
+
+// TestStopLeavesOutABusyStore: a delete, create or erase that outlasts the
+// stop's budget keeps its store out of the stop's snapshots; the others are
+// written.
+func TestStopLeavesOutABusyStore(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"ha2fabric.db", "ha2fabric-a.db", "ha2fabric-b.db"} {
+		newStore(t, filepath.Join(dir, name), name)
+	}
+	snapshots := func() []string {
+		m, _ := filepath.Glob(filepath.Join(dir, "*.snapshot"))
+		for i := range m {
+			m[i] = filepath.Base(m[i])
+			_ = os.Remove(filepath.Join(dir, m[i]))
+		}
+		return m
+	}
+	b, logs := stopBackup(dir)
+	b.fl.op.Lock()
+	done := b.fl.work("ha2fabric-a.db")
+	b.atStop(context.Background())
+	if got := snapshots(); !slices.Equal(got, []string{"ha2fabric-b.db.snapshot", "ha2fabric.db.snapshot"}) || !strings.Contains(logs.String(), "stop_snapshot_failed store=ha2fabric-a.db") {
+		t.Fatalf("a delete under way: %v\n%s", got, logs.String())
+	}
+	done()
+	b.fl.op.Unlock()
+	// The configured node's erase holds its own lock.
+	b.def.op.Lock()
+	b.atStop(context.Background())
+	b.def.op.Unlock()
+	if got := snapshots(); !slices.Equal(got, []string{"ha2fabric-a.db.snapshot", "ha2fabric-b.db.snapshot"}) {
+		t.Fatalf("an erase under way: %v\n%s", got, logs.String())
+	}
+	b.atStop(context.Background())
+	if got := snapshots(); len(got) != 3 {
+		t.Fatalf("nothing under way: %v\n%s", got, logs.String())
+	}
+}
+
+// TestDamagedStoreWithoutASnapshot: the backup holds a store SQLite cannot
+// read as the file it is, rather than fail for every node; a store's name
+// that is no file fails it, and the stop logs it.
+func TestDamagedStoreWithoutASnapshot(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "ha2fabric-a.db")
+	garbage := strings.Repeat("not a database ", 100)
+	write(t, path, garbage, 0o600)
+	b, logs := stopBackup(dir)
+	b.fl.closed = false
+	names, err := b.snapshot(context.Background())
+	if err != nil || !slices.Equal(names, []string{"ha2fabric-a.db.snapshot"}) || read(t, path+".snapshot") != garbage {
+		t.Fatalf("%v %v\n%s", names, err, logs.String())
+	}
+	if removed, err := b.remove(); err != nil || !slices.Equal(removed, names) {
+		t.Fatalf("removed %v, %v", removed, err)
+	}
+	if err := os.RemoveAll(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.snapshot(context.Background()); err == nil || !strings.Contains(err.Error(), "not a file") {
+		t.Fatalf("a directory under a store's name: %v", err)
+	}
+	b.atStop(context.Background())
+	if !strings.Contains(logs.String(), "stop_snapshot_failed store=ha2fabric-a.db") {
+		t.Fatalf("no stop_snapshot_failed line\n%s", logs.String())
 	}
 }
 
@@ -268,6 +404,76 @@ func TestListenBackupRefusesAFile(t *testing.T) {
 	}
 }
 
+// TestListenBackupDirectory: the socket's directory is the daemon's user's
+// and no one else may write it, or the socket could be replaced; one the
+// daemon makes is 0700.
+func TestListenBackupDirectory(t *testing.T) {
+	sock := backupSocket(t)
+	dir := filepath.Dir(sock)
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []os.FileMode{0o777, 0o770, 0o702, 0o777 | os.ModeSticky} {
+		if err := os.Chmod(dir, mode); err != nil {
+			t.Fatal(err)
+		}
+		if l, err := listenBackup(context.Background(), sock); err == nil {
+			_ = l.Close()
+			t.Errorf("listened in a directory of mode %v", mode)
+		} else if !strings.Contains(err.Error(), dir) {
+			t.Errorf("mode %v: %v does not name the directory", mode, err)
+		}
+	}
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	l, err := listenBackup(context.Background(), sock)
+	if err != nil {
+		t.Fatalf("a directory only its user writes: %v", err)
+	}
+	_ = l.Close()
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	if l, err = listenBackup(context.Background(), sock); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = l.Close() }()
+	if st, err := os.Stat(dir); err != nil || st.Mode().Perm() != 0o700 {
+		t.Fatalf("%v %v", st, err)
+	}
+}
+
+// TestListenBackupSocketInUse: a socket another daemon answers on stays;
+// one a killed daemon left is replaced.
+func TestListenBackupSocketInUse(t *testing.T) {
+	sock := backupSocket(t)
+	first, err := listenBackup(context.Background(), sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l, err := listenBackup(context.Background(), sock); err == nil {
+		_ = l.Close()
+		t.Fatal("took a socket that is in use")
+	}
+	c, err := net.Dial("unix", sock)
+	if err != nil {
+		t.Fatalf("the socket in use is gone: %v", err)
+	}
+	_ = c.Close()
+	// Closed without its file removed, as a killed process leaves it.
+	first.(*net.UnixListener).SetUnlinkOnClose(false)
+	_ = first.Close()
+	if !exists(sock) {
+		t.Fatal("no socket left")
+	}
+	second, err := listenBackup(context.Background(), sock)
+	if err != nil {
+		t.Fatalf("a socket nobody listens on: %v", err)
+	}
+	_ = second.Close()
+}
+
 // TestHotBackupRefusals: the route's answers when a snapshot cannot be
 // taken — the daemon stopping, a node that did not stop, an operation
 // that holds its lock — are errors, and a failed request leaves none of
@@ -280,11 +486,11 @@ func TestHotBackupRefusals(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write("a.db")
-	write("ha2fabric.db")
-	def := &served{store: filepath.Join(dir, "ha2fabric.db")}
+	write("ha2fabric-a.db")
+	write("other.sqlite")
+	def := &served{store: filepath.Join(dir, "other.sqlite")}
 	fl := &fleet{}
-	b := &hotBackup{dir: dir, def: def, fl: fl, log: slog.New(slog.DiscardHandler)}
+	b := &hotBackup{storeDir: newStoreDir(def.store, slog.New(slog.DiscardHandler)), def: def, fl: fl}
 	srv := httptest.NewServer(b.handler())
 	t.Cleanup(srv.Close)
 	call := func(method string) (int, string) {
@@ -316,25 +522,24 @@ func TestHotBackupRefusals(t *testing.T) {
 	if code, _ := call(http.MethodPost); code != http.StatusInternalServerError {
 		t.Fatalf("POST with a stale node: %d", code)
 	}
-	if exists(filepath.Join(dir, "a.db.snapshot")) {
+	if exists(filepath.Join(dir, "ha2fabric-a.db.snapshot")) {
 		t.Fatal("a failed request left a snapshot")
 	}
 	// No run and nothing stale: the configured store is copied closed,
-	// and a STORE_PATH not named *.db is copied too.
+	// under a STORE_PATH not named *.db.
 	def.stale = nil
-	write("other.sqlite")
-	def.store = filepath.Join(dir, "other.sqlite")
+	write("ha2fabric.db")
 	code, body := call(http.MethodPost)
 	if code != http.StatusOK {
 		t.Fatalf("POST: %d %s", code, body)
 	}
 	var reply backupReply
 	if err := json.Unmarshal([]byte(body), &reply); err != nil ||
-		!slices.Equal(reply.Files, []string{"a.db.snapshot", "ha2fabric.db.snapshot", "other.sqlite.snapshot"}) {
+		!slices.Equal(reply.Files, []string{"ha2fabric-a.db.snapshot", "ha2fabric.db.snapshot", "other.sqlite.snapshot"}) {
 		t.Fatalf("POST answered %s (%v)", body, err)
 	}
-	if b, _ := os.ReadFile(filepath.Join(dir, "a.db.snapshot")); string(b) != "store a.db" {
-		t.Fatalf("a.db.snapshot holds %q", b)
+	if b, _ := os.ReadFile(filepath.Join(dir, "ha2fabric-a.db.snapshot")); string(b) != "store ha2fabric-a.db" {
+		t.Fatalf("ha2fabric-a.db.snapshot holds %q", b)
 	}
 	if code, body := call(http.MethodDelete); code != http.StatusOK || strings.Count(body, ".snapshot") != 3 {
 		t.Fatalf("DELETE: %d %s", code, body)
@@ -370,7 +575,7 @@ func TestHotBackupRefusals(t *testing.T) {
 // helpers on a directory that is not there.
 func TestBackupHookAnswers(t *testing.T) {
 	gone := filepath.Join(t.TempDir(), "gone")
-	b := &hotBackup{dir: gone, def: &served{}, fl: &fleet{}, log: slog.New(slog.DiscardHandler)}
+	b := &hotBackup{storeDir: newStoreDir(filepath.Join(gone, "ha2fabric.db"), slog.New(slog.DiscardHandler)), def: &served{}, fl: &fleet{}}
 	sock := backupSocket(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	l, err := listenBackup(ctx, sock)
@@ -393,23 +598,21 @@ func TestBackupHookAnswers(t *testing.T) {
 		t.Fatal("the socket outlived the server")
 	}
 
-	log := slog.New(slog.DiscardHandler)
-	if err := adoptSnapshots(gone, log); err == nil {
-		t.Error("adoptSnapshots on a missing directory")
+	b.tighten()
+	if err := b.adopt(); err == nil {
+		t.Error("adopt on a missing directory")
 	}
-	if err := copyClosedStore(gone, "a.db"); err == nil {
-		t.Error("copyClosedStore of a missing store")
+	if _, err := b.settle(context.Background()); err == nil {
+		t.Error("settle on a missing directory")
 	}
-	if err := writeFileAtomic(gone, "a", nil); err == nil {
-		t.Error("writeFileAtomic into a missing directory")
-	}
-	if err := syncDir(gone); err == nil {
-		t.Error("syncDir of a missing directory")
+	if err := b.copyStore(context.Background(), "ha2fabric.db"); err == nil {
+		t.Error("copyStore of a missing store")
 	}
 	var buf bytes.Buffer
-	snapshotAtStop(gone, slog.New(slog.NewTextHandler(&buf, nil)))
+	b.log = slog.New(slog.NewTextHandler(&buf, nil))
+	b.atStop(context.Background())
 	if !strings.Contains(buf.String(), "stop_snapshot_failed") {
-		t.Errorf("snapshotAtStop on a missing directory: %s", buf.String())
+		t.Errorf("atStop on a missing directory: %s", buf.String())
 	}
 	file := filepath.Join(t.TempDir(), "file")
 	if err := os.WriteFile(file, nil, 0o600); err != nil {

@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -195,7 +196,7 @@ func rangeBridge(t *testing.T) (*Bridge, *fakeUp) {
 	}
 	b := New(nil, up, Options{Logger: slog.New(slog.DiscardHandler), Input: func() plan.Input { return plan.Input{} }})
 	b.states["climate.a"] = &ha.State{EntityID: "climate.a", State: "heat_cool", Attributes: map[string]any{"target_temp_low": 18.0, "target_temp_high": 24.0}}
-	b.serving = map[string]bool{"climate.a": true}
+	b.serving = map[string]string{"climate.a": ""}
 	// served: the bridge keeps a served entity's states only.
 	b.owner["climate.a"] = &group{Group: &plan.Group{Key: "a"}}
 	return b, up
@@ -213,7 +214,7 @@ func rangeCalls(t *testing.T, b *Bridge, up *fakeUp, cmds ...model.Command) []ha
 	var out []ha.ServiceCall
 	for i := range cmds {
 		c := &cmds[i]
-		b.command(t.Context(), *c)
+		RunCommand(t.Context(), b, *c)
 		select {
 		case sc := <-up.calls:
 			out = append(out, sc)
@@ -260,4 +261,80 @@ func TestStateChangedOversizedLogged(t *testing.T) {
 	if len(recs) != 2 || recs[0].Level != slog.LevelWarn || recs[1].Level != slog.LevelDebug {
 		t.Fatalf("ha.state_oversized lines %v", recs)
 	}
+}
+
+// TestQueuedStatesAreBounded: the state_changed events waiting for the
+// worker hold a bounded number of bytes, however large each one is; what did
+// not fit is owed as a sync, and the held bytes are free once the queue is
+// drained.
+func TestQueuedStatesAreBounded(t *testing.T) {
+	up := &fakeUp{}
+	up.connected.Store(true)
+	b, _ := floodBridge(t, up)
+	blob := strings.Repeat("x", ha.MaxStateBytes)
+	ev := ha.Event{EventType: ha.EventStateChanged, Data: []byte(`{"entity_id":"light.a","old_state":{"attributes":{"b":"` + blob + `"}},"new_state":{"entity_id":"light.a","state":"on","attributes":{"b":"` + blob + `"}}}`)}
+	for range 200 {
+		b.Event(ev)
+	}
+	if n := len(b.work); n == 0 || n*ha.MaxStateBytes > maxHeld {
+		t.Fatalf("%d events of %d bytes wait", n, ha.MaxStateBytes)
+	}
+	if !b.owed.Load() {
+		t.Fatal("the dropped events owe no sync")
+	}
+	run(t, b)
+	waitFor(t, "a sync after the overflow", func() bool { return up.reads.Load() > 0 })
+	if n := b.held.Load(); n != 0 {
+		t.Fatalf("%d bytes held by an empty queue", n)
+	}
+}
+
+// TestResyncEndsWithTheBridge: a Resync that waits for the bridge's worker
+// returns when the bridge ends, and one that comes later returns at once.
+func TestResyncEndsWithTheBridge(t *testing.T) {
+	up := &fakeUp{}
+	up.connected.Store(true)
+	b, _ := floodBridge(t, up)
+	held, free := make(chan struct{}), make(chan struct{})
+	b.enqueue(func(context.Context) { close(held); <-free })
+	ctx, stop := context.WithCancel(t.Context())
+	ran := make(chan struct{})
+	go func() { _ = b.Run(ctx); close(ran) }()
+	<-held
+	errs := make(chan error, 1)
+	go func() { errs <- b.Resync(t.Context()) }()
+	waitFor(t, "the sync queued", func() bool { return len(b.work) == 1 })
+	stop()
+	close(free)
+	<-ran
+	got := func() error {
+		select {
+		case err := <-errs:
+			return err
+		case <-time.After(5 * time.Second):
+			t.Fatal("Resync waits for a bridge that has ended")
+			return nil
+		}
+	}
+	// The worker may have taken the sync before it saw the end.
+	if err := got(); err == nil {
+		t.Fatal("no error")
+	}
+	go func() { errs <- b.Resync(t.Context()) }()
+	if err := got(); !errors.Is(err, errEnded) {
+		t.Fatalf("after the end: %v", err)
+	}
+}
+
+// TestShortOutageLeavesNothingStale: the connection dropped and came back
+// before the worker ran, and the read then fails: the endpoints still show
+// the states from before the outage, so they are unreachable.
+func TestShortOutageLeavesNothingStale(t *testing.T) {
+	up := &fakeUp{}
+	up.connected.Store(true)
+	b, d := floodBridge(t, up)
+	b.Disconnected(errors.New("dropped"))
+	b.Connected("")
+	run(t, b)
+	waitFor(t, "the endpoint unreachable", func() bool { return !d.Reachable() })
 }

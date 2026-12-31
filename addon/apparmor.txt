@@ -28,6 +28,15 @@
 # - It reads the image, and writes its stores, selections, node list and
 #   passcode under /data only; s6-overlay and bashio write under /run and
 #   /tmp.
+#
+# Two profiles, the shape of Home Assistant's example: the outer one for
+# s6-overlay, run.sh and bashio, and a child the daemon enters when run.sh
+# execs it. The child starts no program: the daemon runs none in the add-on.
+# It has the outer one's network rules and reads, writes where the daemon
+# keeps something and nowhere else, and no capability.
+# The Supervisor counts and renames the lines that begin with `profile`; the
+# child's is indented. The hooks backup_pre and backup_post start in the
+# outer profile, the container's.
 
 #include <tunables/global>
 
@@ -56,7 +65,7 @@ profile go-ha2fabric flags=(attach_disconnected,mediate_deleted) {
   / r,
   /** r,
 
-  # s6-overlay, run.sh, bashio and the daemon.
+  # s6-overlay, run.sh and bashio.
   /init ix,
   /bin/** ix,
   /sbin/** ix,
@@ -67,16 +76,50 @@ profile go-ha2fabric flags=(attach_disconnected,mediate_deleted) {
   /command/** ix,
   /etc/s6-overlay/** ix,
   /run.sh ix,
-  /usr/bin/ha2fabric ix,
+  # The daemon, in its own profile below; the exact path wins over
+  # /usr/bin/** above.
+  /usr/bin/ha2fabric cx -> ha2fabric,
 
-  # s6-overlay's state, its scripts under /run included, the Supervisor's
-  # API socket and the backup socket.
-  /run/** rwkix,
-  /run/supervisor/api/supervisor.sock rw,
+  # s6-overlay's state, the Supervisor's API socket and the backup socket. Of
+  # /run only s6-overlay's own directories hold programs.
+  /run/** rwk,
+  /run/{s6,s6-rc*,service}/** ix,
   /tmp/** rwk,
   /dev/tty rw,
 
   # The add-on's persistent data: the only place the daemon writes.
   /data/ r,
   /data/** rwk,
+
+  profile ha2fabric flags=(attach_disconnected,mediate_deleted) {
+    #include <abstractions/base>
+
+    # The TERM of a stop comes from s6-overlay's forwarder; the Go runtime
+    # signals its own threads.
+    signal (receive),
+    signal (send) peer=@{profile_name},
+
+    network inet dgram,
+    network inet6 dgram,
+    network inet stream,
+    network inet6 stream,
+    network unix stream,
+    network unix dgram,
+    network netlink raw,
+
+    # Read of the image, /proc and /sys, as above; no `x` anywhere.
+    / r,
+    /** r,
+    /usr/bin/ha2fabric mr,
+    /dev/tty rw,
+
+    # The hot backup's socket, and the Supervisor's API socket.
+    /run/ha2fabric/ rw,
+    /run/ha2fabric/** rwk,
+    /run/supervisor/api/supervisor.sock rw,
+    /tmp/** rwk,
+
+    /data/ r,
+    /data/** rwk,
+  }
 }

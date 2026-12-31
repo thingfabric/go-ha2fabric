@@ -5,11 +5,19 @@
 // file: in the add-on /data/selection.json, beside the node's store, so
 // the add-on's backup holds both. The file is
 //
-//	{"version": 1, "entities": {"<entity_id>": {"enabled": true, "name": "…"}}}
+//	{"version": 2, "entities": {"<entity_id>": {"enabled": true, "name": "…", "id": "<registry entry id>"}}}
 //
-// written atomically (a temporary file in the same directory, then a
-// rename) and read once at start. Before each write the file it replaces
-// is kept as <file>.bak, the last-good copy. A file of another version is
+// A choice belongs to the entity registry's entry (id), which a rename of the
+// entity id keeps; one without an id belongs to an entity without an entry,
+// by its entity id ([Store.Choices]). The key is the entity id the entity was
+// last seen under, or the id once another entity has that one: it lets a
+// person read the file, and a daemon of version 1 — which knows entity ids
+// only — apply it. A file of version 1 is taken over at the first sync
+// ([Store.Follow]).
+//
+// The file is written atomically and durably, mode 0600
+// ([datadir.WriteFile]), and read once at start. Before each write the file it replaces
+// is kept as <file>.bak, the last-good copy. A file of a later version is
 // read leniently (its entities in the known shape apply); a file that does
 // not parse is renamed aside and logged, and the last-good copy is read
 // instead and written back as the file — it loses at most the last change;
@@ -26,16 +34,22 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
 
+	"thingfabric.dev/go-ha2fabric/internal/datadir"
 	"thingfabric.dev/go-ha2fabric/internal/text"
 )
 
 // Version is the file format's version.
-const Version = 1
+const Version = 2
+
+// entityIDVersion is the version whose entries carry entity ids only; an
+// entry of such a file without an id is bound at the next [Store.Follow].
+const entityIDVersion = 1
 
 // BackupSuffix names the last-good copy beside the file.
 const BackupSuffix = ".bak"
@@ -55,8 +69,14 @@ type Entry struct {
 
 // file is the on-disk form.
 type file struct {
-	Version  int              `json:"version"`
-	Entities map[string]Entry `json:"entities"`
+	Version  int                  `json:"version"`
+	Entities map[string]fileEntry `json:"entities"`
+}
+
+// fileEntry is one entity's entry in the file.
+type fileEntry struct {
+	Entry
+	ID string `json:"id,omitempty"`
 }
 
 // Store is the overrides and their file. The zero path keeps them in
@@ -65,8 +85,11 @@ type Store struct {
 	path string
 	log  *slog.Logger
 
-	mu        sync.Mutex
-	entries   map[string]Entry
+	mu sync.Mutex
+	// entries are the choices by [Choice.key].
+	entries map[string]Choice
+	// unwritten is a Follow whose write failed.
+	unwritten bool
 	recovered *Recovery
 	closed    bool
 }
@@ -137,10 +160,11 @@ func Open(path string, log *slog.Logger) (*Store, error) {
 	if log == nil {
 		log = slog.Default()
 	}
-	s := &Store{path: path, log: log, entries: map[string]Entry{}}
+	s := &Store{path: path, log: log, entries: map[string]Choice{}}
 	if path == "" {
 		return s, nil
 	}
+	s.tighten()
 	now := time.Now()
 	b, err := os.ReadFile(path) //nolint:gosec // the daemon's own file
 	if errors.Is(err, fs.ErrNotExist) {
@@ -151,8 +175,8 @@ func Open(path string, log *slog.Logger) (*Store, error) {
 	}
 	f, err := parse(b)
 	if err == nil {
-		s.load(f.Entities)
-		if f.Version != Version {
+		s.load(f)
+		if f.Version != Version && f.Version != entityIDVersion {
 			s.recovered = &Recovery{Err: fmt.Sprintf("version %d, want %d", f.Version, Version), At: now, Version: f.Version, Empty: len(f.Entities) == 0}
 			log.Warn("selection.version", slog.String("file", path), slog.Int("version", f.Version), slog.Int("entries", len(s.entries)),
 				slog.String("hint", s.recovered.Message()))
@@ -200,9 +224,9 @@ func (s *Store) openMissing(now time.Time) *Store {
 // the file, so the next start reads it as the file; a failed write is
 // logged, and the next start falls back to the copy again.
 func (s *Store) restore(bf file, b []byte) {
-	s.load(bf.Entities)
+	s.load(bf)
 	s.recovered.Restored, s.recovered.Version = s.path+BackupSuffix, bf.Version
-	if err := atomicWrite(s.path, b); err != nil {
+	if err := s.replace(s.path, b); err != nil {
 		s.log.Warn("selection.restore_failed", slog.String("file", s.path), slog.String("error", err.Error()))
 	}
 }
@@ -215,22 +239,34 @@ func parse(b []byte) (file, error) {
 	return f, err
 }
 
-// load takes entries into the store: a key that is not an entity id is
-// dropped, a name cut to MaxName on a character boundary and cleaned
-// (text.Clean).
-func (s *Store) load(entries map[string]Entry) {
+// load takes a file's entries into the store: a key that is neither an
+// entity id nor its entry's id is dropped, an id that is none ignored, a name
+// cut to MaxName on a character boundary and cleaned (text.Clean).
+func (s *Store) load(f file) {
 	dropped := 0
-	for id, e := range entries {
-		if !EntityID(id) {
+	for _, k := range slices.Sorted(maps.Keys(f.Entities)) {
+		e := f.Entities[k]
+		c := Choice{Entry: e.Entry}
+		c.Name = text.Clean(cut(c.Name, MaxName))
+		if registryID(e.ID) {
+			c.ID = e.ID
+		}
+		switch {
+		case EntityID(k):
+			c.EntityID = k
+		case c.ID == "" || k != c.ID:
 			dropped++
 			continue
 		}
-		e.Name = text.Clean(cut(e.Name, MaxName))
-		s.entries[id] = e
+		c.legacy = c.ID == "" && f.Version <= entityIDVersion
+		if had, twice := s.entries[c.key()]; twice && !had.Enabled {
+			continue // two choices for one entity: the "off" stays
+		}
+		s.entries[c.key()] = c
 	}
 	if dropped > 0 {
 		s.log.Warn("selection.keys_dropped", slog.String("file", s.path), slog.Int("dropped", dropped),
-			slog.String("hint", "keys that are not entity ids (domain.object_id) were ignored"))
+			slog.String("hint", "keys that are neither an entity id (domain.object_id) nor the entry's id were ignored"))
 	}
 }
 
@@ -249,6 +285,14 @@ func EntityID(id string) bool {
 		}
 	}
 	return true
+}
+
+// registryID reports whether id can be a registry entry's id. Home Assistant
+// gives 32 hexadecimal digits (homeassistant/util/uuid.py:7-13 at 2026.12.2);
+// this is a plausibility check of the file, looser than that: at most 128
+// bytes of plain text without a dot, so it is never an entity id.
+func registryID(id string) bool {
+	return id != "" && len(id) <= 128 && !strings.Contains(id, ".") && text.Safe(id)
 }
 
 // cut is s cut to at most n bytes on a character boundary.
@@ -274,47 +318,28 @@ func (s *Store) Recovered() (Recovery, bool) {
 // Path is the file's path; empty for an in-memory store.
 func (s *Store) Path() string { return s.path }
 
-// Entries returns a copy of the overrides.
-func (s *Store) Entries() map[string]Entry {
+// Entries returns a copy of the choices, by registry entry id, or by entity
+// id for an entity without an entry.
+func (s *Store) Entries() map[string]Choice {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return maps.Clone(s.entries)
 }
 
-// Enabled returns the overrides as the exposure rule reads them.
-func (s *Store) Enabled() map[string]bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	out := make(map[string]bool, len(s.entries))
-	for id, e := range s.entries {
-		out[id] = e.Enabled
-	}
-	return out
-}
-
-// Names returns the overrides' names as the plan reads them: the
-// entities with a name, by entity id.
-func (s *Store) Names() map[string]string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	out := map[string]string{}
-	for id, e := range s.entries {
-		if e.Name != "" {
-			out[id] = e.Name
-		}
-	}
-	return out
-}
-
 // Set stores the given overrides over the current ones, drops the
 // overrides of remove, and writes the file; on a write error nothing
-// changes. A key that is not an entity id, a name longer than MaxName, or
-// one with a control or bidirectional control character (it becomes a
+// changes. Both name the entities by their entity ids in registry, whose
+// entries the choices then belong to. A key that is not an entity id, an
+// entity whose registry entry could not be read, a name longer than MaxName,
+// or one with a control or bidirectional control character (it becomes a
 // NodeLabel, text.Safe) is refused.
-func (s *Store) Set(updates map[string]Entry, remove []string) error {
+func (s *Store) Set(registry Registry, updates map[string]Entry, remove []string) error {
 	for id, e := range updates {
 		if !EntityID(id) {
 			return fmt.Errorf("selection: %q is not an entity id", id)
+		}
+		if reg, registered := registry[id]; registered && reg == "" {
+			return fmt.Errorf("selection: the registry entry of %s could not be read", id)
 		}
 		if len(e.Name) > MaxName {
 			return fmt.Errorf("selection: the name of %s is %d bytes, at most %d", id, len(e.Name), MaxName)
@@ -329,59 +354,104 @@ func (s *Store) Set(updates map[string]Entry, remove []string) error {
 		return ErrClosed
 	}
 	next := maps.Clone(s.entries)
-	for _, id := range remove {
-		delete(next, id)
+	if registry != nil {
+		next, _ = s.followed(registry)
 	}
-	maps.Copy(next, updates)
+	at := holders(registry)
+	for _, id := range slices.Concat(remove, slices.Collect(maps.Keys(updates))) {
+		// Whatever held for the entity under this id goes: its own choice,
+		// and that of an entity that is gone and had the id.
+		for k, c := range next {
+			switch {
+			case c.EntityID != id:
+			case c.ID == "", at[c.ID] == id:
+				delete(next, k)
+			default:
+				c.EntityID = ""
+				next[k] = c
+			}
+		}
+	}
+	for id, e := range updates {
+		c := Choice{Entry: e, EntityID: id, ID: registry[id]}
+		next[c.key()] = c
+	}
 	if err := s.write(next); err != nil {
 		return err
 	}
-	s.entries = next
+	s.entries, s.unwritten = next, false
 	return nil
 }
 
 // write writes entries atomically, after keeping the file it replaces as
 // the last-good copy when that parses (a damaged file never replaces the
-// copy). A copy that cannot be written is logged; the write goes on.
-func (s *Store) write(entries map[string]Entry) error {
+// copy). A copy that cannot be written is logged; the write goes on. While a
+// choice is not bound yet the file stays one of entityIDVersion, so the next
+// start binds it.
+func (s *Store) write(entries map[string]Choice) error {
 	if s.path == "" {
 		return nil
 	}
-	b, err := json.MarshalIndent(file{Version: Version, Entities: entries}, "", "  ")
+	f := file{Version: Version, Entities: make(map[string]fileEntry, len(entries))}
+	for _, c := range entries {
+		k := c.EntityID
+		if k == "" {
+			k = c.ID
+		}
+		f.Entities[k] = fileEntry{Entry: c.Entry, ID: c.ID}
+		if c.legacy {
+			f.Version = entityIDVersion
+		}
+	}
+	b, err := json.MarshalIndent(f, "", "  ")
 	if err != nil {
 		return fmt.Errorf("selection: %w", err)
 	}
+	s.removeTemps()
 	if cur, rerr := os.ReadFile(s.path); rerr == nil { //nolint:gosec // the daemon's own file
 		if _, perr := parse(cur); perr == nil {
-			if berr := atomicWrite(s.path+BackupSuffix, cur); berr != nil {
+			if berr := s.replace(s.path+BackupSuffix, cur); berr != nil {
 				s.log.Warn("selection.backup_failed", slog.String("file", s.path+BackupSuffix), slog.String("error", berr.Error()))
 			}
 		}
 	}
-	return atomicWrite(s.path, append(b, '\n'))
+	return s.replace(s.path, append(b, '\n'))
 }
 
-// atomicWrite writes b to path: a temporary file in the target's
-// directory (mode 0600), synced, then renamed over the target.
-func atomicWrite(path string, b []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp-*")
-	if err != nil {
-		return fmt.Errorf("selection: %w", err)
-	}
-	name := tmp.Name()
-	_, err = tmp.Write(b)
-	if err == nil {
-		err = tmp.Sync()
-	}
-	if cerr := tmp.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil {
-		err = os.Rename(name, path)
-	}
-	if err != nil {
-		_ = os.Remove(name)
-		return fmt.Errorf("selection: %w", err)
+// replace makes b the file at path ([datadir.WriteFile]). A directory that
+// does not sync is logged and no error: the file is in place, and the store
+// must agree with it.
+func (s *Store) replace(path string, b []byte) error {
+	switch err := datadir.WriteFile(filepath.Dir(path), filepath.Base(path), b); {
+	case errors.Is(err, datadir.ErrNotDurable):
+		s.log.Warn("selection.not_synced", slog.String("file", path), slog.String("error", err.Error()))
+	case err != nil:
+		return fmt.Errorf("selection: write %s: %w", path, err)
 	}
 	return nil
+}
+
+// removeTemps removes what a killed write of the file or its last-good copy
+// left. s.mu is held, so no write of this store is under way; Open does not
+// do it, since --dump-plan opens the file beside a running daemon.
+func (s *Store) removeTemps() {
+	name := filepath.Base(s.path)
+	err := datadir.RemoveTemps(filepath.Dir(s.path), func(of string) bool { return of == name || of == name+BackupSuffix })
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		s.log.Warn("selection.temporary_files", slog.String("file", s.path), slog.String("error", err.Error()))
+	}
+}
+
+// tighten sets the file and its last-good copy to 0600 when they are there
+// with a wider mode — restored from a backup, copied between hosts — as the
+// daemon writes them. A mode that cannot be changed is logged.
+func (s *Store) tighten() {
+	for _, path := range []string{s.path, s.path + BackupSuffix} {
+		switch was, err := datadir.Tighten(path); {
+		case err != nil:
+			s.log.Warn("selection.mode_wide", slog.String("file", path), slog.String("mode", was.String()), slog.String("error", err.Error()))
+		case was != 0:
+			s.log.Warn("selection.mode_tightened", slog.String("file", path), slog.String("was", was.String()))
+		}
+	}
 }

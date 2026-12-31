@@ -122,7 +122,7 @@ func (c *Client) Subscribe(ctx context.Context, msgType string, payload map[stri
 	// A ctx that ends after the command was written leaves the late
 	// result to callWith, which unsubscribes a subscription Home
 	// Assistant took (session.unsubscribeLate).
-	if _, err := s.callWith(ctx, cmd, false, sub); err != nil {
+	if _, err := s.callWith(ctx, cmd, false, sub, time.Time{}); err != nil {
 		s.dropStream(sub.id, err)
 		return nil, fmt.Errorf("ha: %s: %w", msgType, err)
 	}

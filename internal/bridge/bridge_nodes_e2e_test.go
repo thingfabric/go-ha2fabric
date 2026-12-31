@@ -69,7 +69,7 @@ func TestSeveralNodesOneConnection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := sel.Set(map[string]selection.Entry{"light.kitchen": {Enabled: true}}, nil); err != nil {
+	if err := sel.Set(map[string]string{"light.kitchen": regIDOf(t, "light.kitchen")}, map[string]selection.Entry{"light.kitchen": {Enabled: true}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	br2 := bridge.New(second.Node(), cl, bridge.Options{Input: func() plan.Input { return plan.Effective(expose.Rule{}, sel, false, nil) }, Debounce: 20 * time.Millisecond, Logger: logger()})

@@ -148,7 +148,8 @@ re-mounts the endpoints on a change
 (`services/bridges/bridge-service.ts:318-330`,
 `services/bridges/bridge.ts:399-403`). go-ha2fabric keeps its rule in the add-on
 options and only the web UI's per-entity overrides in a file it owns,
-`/data/selection.json`, written atomically beside the node's store, so the
+`/data/selection.json`, each bound to the entity's registry entry so that it
+follows a rename, written atomically beside the node's store, so the
 add-on's backup holds both and, for the configured node, the options stay the
 single place for the rule. A node the web UI creates has no options: its rule is
 its selection alone (`selection-<key>.json`; `docs/operations.md`, Nodes).
@@ -208,7 +209,10 @@ therefore nominal — one video, audio and snapshot stream, the values of
 go-hamapping's camera row and its caveat (`rows/camera.yaml` at v0.20.0) —
 since Home Assistant names no codec, resolution or frame rate
 (`camera/entity.py:513-536`). A relay without a media stack needs no
-codec of its own and adds no hop to the stream.
+codec of its own and adds no hop to the stream. For the same reason a
+controller cannot mute the microphone: Home Assistant has no command for it,
+so the write of `MicrophoneMuted` true is refused rather than stored without
+effect.
 
 ## SolicitOffer not served
 
