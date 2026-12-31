@@ -18,7 +18,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"sort"
 	"strings"
 
 	hamapping "sukramj.dev/go-hamapping"
@@ -30,6 +29,7 @@ import (
 	"thingfabric.dev/go-ha2fabric/internal/adapt"
 	"thingfabric.dev/go-ha2fabric/internal/expose"
 	"thingfabric.dev/go-ha2fabric/internal/ha"
+	"thingfabric.dev/go-ha2fabric/internal/text"
 )
 
 // Verdict is one candidate entity's line of the plan an operator reads:
@@ -114,40 +114,24 @@ func Labels(s *ha.Snapshot) expose.Labels {
 // state or a registry entry. Without in.Cameras, an exposed camera is not
 // planned; its verdict is unmappable with [CameraOff].
 func Assess(s *ha.Snapshot, in Input) ([]Verdict, []*Group) {
-	reg := map[string]*ha.EntityEntry{}
-	for i := range s.Entities {
-		reg[s.Entities[i].EntityID] = &s.Entities[i]
-	}
-	devs := map[string]*ha.DeviceEntry{}
-	for i := range s.Devices {
-		devs[s.Devices[i].ID] = &s.Devices[i]
-	}
+	reg, devs := registries(s)
 	areas := map[string]string{}
 	for _, a := range s.Areas {
 		areas[a.AreaID] = a.Name
 	}
 	states := map[string]*ha.State{}
-	ids := map[string]bool{}
 	for i := range s.States {
 		states[s.States[i].EntityID] = &s.States[i]
-		ids[s.States[i].EntityID] = true
-	}
-	for id := range reg {
-		ids[id] = true
 	}
 	unreadEnt := map[string]bool{}
 	for _, id := range s.Skipped.Entities {
-		unreadEnt[id], ids[id] = true, true
+		unreadEnt[id] = true
 	}
 	unreadDev := map[string]bool{}
 	for _, id := range s.Skipped.Devices {
 		unreadDev[id] = true
 	}
-	order := make([]string, 0, len(ids))
-	for id := range ids {
-		order = append(order, id)
-	}
-	sort.Strings(order)
+	order := candidates(s)
 
 	labels := Labels(s)
 	unit := s.Config.TemperatureUnit()
@@ -157,23 +141,12 @@ func Assess(s *ha.Snapshot, in Input) ([]Verdict, []*Group) {
 	verdicts := make([]Verdict, 0, len(order))
 	for _, id := range order {
 		r, st := reg[id], states[id]
-		e := expose.Entity{EntityID: id, Registered: r != nil, ExposedToAssist: s.Exposed.Entities[id][ha.AssistantConversation]}
-		if r != nil {
-			e.DisabledBy, e.HiddenBy = r.DisabledBy, r.HiddenBy
-			e.Labels = slices.Clone(r.Labels)
-			if dev := devs[r.DeviceID]; dev != nil {
-				for _, l := range dev.Labels {
-					if !slices.Contains(e.Labels, l) {
-						e.Labels = append(e.Labels, l)
-					}
-				}
-			}
-		}
+		e := ruleEntity(s, id, r, devs)
 		d := in.Rule.Decide(e, labels)
-		v := Verdict{EntityID: id, Exposed: d.Exposed, ExposeReason: d.Reason, Source: d.Source}
+		v := Verdict{EntityID: id, Exposed: d.Exposed, ExposeReason: text.Clean(d.Reason), Source: d.Source}
 		for _, l := range e.Labels {
 			if n := labels[l]; n != "" {
-				v.Labels = append(v.Labels, n)
+				v.Labels = append(v.Labels, text.Clean(n))
 			} else {
 				v.Labels = append(v.Labels, l)
 			}
@@ -182,10 +155,11 @@ func Assess(s *ha.Snapshot, in Input) ([]Verdict, []*Group) {
 			v.Device = deviceName(devs[r.DeviceID])
 		}
 		if st != nil {
-			v.Name, _ = st.Attributes["friendly_name"].(string)
+			name, _ := st.Attributes["friendly_name"].(string)
+			v.Name = text.Clean(name)
 		}
 		if d.Exposed && st == nil {
-			v.Exposed, v.ExposeReason = false, d.Reason+"; no state yet"
+			v.Exposed, v.ExposeReason = false, v.ExposeReason+"; no state yet"
 		}
 		switch {
 		case unreadEnt[id]:
@@ -309,9 +283,41 @@ func MergeVerdicts(verdicts []Verdict, mv []hamapping.Verdict) {
 // integration's (adapt.Device).
 func deviceName(d *ha.DeviceEntry) string {
 	if d.NameByUser != "" {
-		return d.NameByUser
+		return text.Clean(d.NameByUser)
 	}
-	return d.Name
+	return text.Clean(d.Name)
+}
+
+// registries are the snapshot's entity and device entries by id.
+func registries(s *ha.Snapshot) (map[string]*ha.EntityEntry, map[string]*ha.DeviceEntry) {
+	reg := make(map[string]*ha.EntityEntry, len(s.Entities))
+	for i := range s.Entities {
+		reg[s.Entities[i].EntityID] = &s.Entities[i]
+	}
+	devs := make(map[string]*ha.DeviceEntry, len(s.Devices))
+	for i := range s.Devices {
+		devs[s.Devices[i].ID] = &s.Devices[i]
+	}
+	return reg, devs
+}
+
+// ruleEntity is what the exposure rule reads about entity id, whose
+// registry entry is r (nil without one).
+func ruleEntity(s *ha.Snapshot, id string, r *ha.EntityEntry, devs map[string]*ha.DeviceEntry) expose.Entity {
+	e := expose.Entity{EntityID: id, Registered: r != nil, ExposedToAssist: s.Exposed.Entities[id][ha.AssistantConversation]}
+	if r == nil {
+		return e
+	}
+	e.DisabledBy, e.HiddenBy = r.DisabledBy, r.HiddenBy
+	e.Labels = slices.Clone(r.Labels)
+	if dev := devs[r.DeviceID]; dev != nil {
+		for _, l := range dev.Labels {
+			if !slices.Contains(e.Labels, l) {
+				e.Labels = append(e.Labels, l)
+			}
+		}
+	}
+	return e
 }
 
 // MapOptions are go-hamapping's options for one device: the stable key

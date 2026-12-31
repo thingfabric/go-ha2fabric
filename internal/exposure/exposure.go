@@ -26,6 +26,7 @@ import (
 	"thingfabric.dev/go-ha2fabric/internal/ha"
 	"thingfabric.dev/go-ha2fabric/internal/plan"
 	"thingfabric.dev/go-ha2fabric/internal/selection"
+	"thingfabric.dev/go-ha2fabric/internal/text"
 )
 
 // Model is the read model the provider shows: the last sync's;
@@ -127,7 +128,7 @@ type view struct {
 	areas    map[string]string
 	names    map[string]string
 	// labelIDs are the bridge's label memory (bridge.View.LabelIDs).
-	labelIDs map[string]string
+	labelIDs map[string][]string
 }
 
 func (p *Provider) view() *view {
@@ -142,7 +143,7 @@ func (p *Provider) view() *view {
 			v.devs[v.snap.Devices[i].ID] = &v.snap.Devices[i]
 		}
 		for _, a := range v.snap.Areas {
-			v.areas[a.AreaID] = a.Name
+			v.areas[a.AreaID] = text.Clean(a.Name)
 		}
 	}
 	v.names = p.opts.Input().Names
@@ -283,8 +284,10 @@ func (p *Provider) Preview(_ context.Context, updates []fabricui.Update) ([]fabr
 }
 
 // Apply stores the updates as overrides. An update that asks for what
-// the rule decides without an override, and names nothing, removes the
-// entity's override: it follows the rule again. The endpoints follow on
+// the rule itself says about the entity (plan.OwnRule), and names nothing,
+// removes the entity's override: it follows the rule again. An entity the
+// rule exposes and that is off for another reason now — disabled, hidden,
+// without a state — keeps an "off", which holds when that reason is gone. The endpoints follow on
 // the handler's Reassemble (the bridge's Resync).
 func (p *Provider) Apply(_ context.Context, updates []fabricui.Update) (int, error) {
 	if p.opts.Selection == nil {
@@ -298,11 +301,7 @@ func (p *Provider) Apply(_ context.Context, updates []fabricui.Update) (int, err
 	for _, u := range updates {
 		keys = append(keys, u.Key)
 	}
-	plain := map[string]bool{}
-	dry := plan.Dry(v.snap, p.input(v).Without(keys...))
-	for i := range dry {
-		plain[dry[i].EntityID] = dry[i].Exposed
-	}
+	plain := plan.OwnRule(v.snap, p.input(v), keys...)
 	current := p.opts.Selection.Entries()
 	set := map[string]selection.Entry{}
 	var remove []string
@@ -326,10 +325,6 @@ func (p *Provider) Apply(_ context.Context, updates []fabricui.Update) (int, err
 	return len(updates), nil
 }
 
-// WarningLabelUnresolved is the web UI's code of a label value that
-// names no Home Assistant label (the log's bridge.label_unresolved).
-const WarningLabelUnresolved = "label_unresolved"
-
 // WarningSelectionCorrupt is the web UI's code of an overrides file that
 // did not parse and was moved aside at start (the log's
 // selection.corrupt).
@@ -347,15 +342,16 @@ const WarningSyncFailed = "sync_failed"
 const WarningNodeEraseFailed = "node_erase_failed"
 
 // Warnings are the configuration's half-valid parts for the web UI's
-// status (fabricui.Options.Warnings): the label values of the last sync
-// that name no Home Assistant label, each since its first sighting in an
-// unbroken run of syncs, a sync that keeps failing, and an overrides file
-// that was recovered at start (selection.Recovery says how). The log carries the same findings.
+// status (fabricui.Options.Warnings): the last sync's findings
+// (plan.Warnings), each under its code since its first sighting in an unbroken
+// run of syncs, a sync that keeps failing, and an overrides file that was
+// recovered at start (selection.Recovery says how). The log carries the same
+// findings.
 func (p *Provider) Warnings(context.Context) []fabricui.Warning {
 	var out []fabricui.Warning
 	v := p.m.View()
 	for _, w := range v.Warnings {
-		out = append(out, fabricui.Warning{Code: WarningLabelUnresolved, Message: w.Message, Since: w.Since})
+		out = append(out, fabricui.Warning{Code: w.Code, Message: w.Message, Since: w.Since})
 	}
 	if f := v.SyncFailure; f != nil {
 		out = append(out, fabricui.Warning{

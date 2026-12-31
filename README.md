@@ -87,7 +87,8 @@ default) **or** named in `INCLUDE` **or** carries a label of
 `INCLUDE_LABELS`, **and** not named in `EXCLUDE` and carries no label of
 `EXCLUDE_LABELS`, **and** neither disabled nor hidden in Home Assistant.
 `INCLUDE` and `EXCLUDE` take entity ids or globs (`light.*`,
-`sensor.*_temperature`), comma- or newline-separated. A label value is a
+`sensor.*_temperature`, `lock.[^a]*`; upper case is read as lower case), comma- or
+newline-separated; an `EXCLUDE` entry that matches no entity is a warning. A label value is a
 label's name (case-insensitive) or its id; an entity carries its own labels
 and its device's. An override set in the web UI sits above the lists and
 below disabled and hidden. go-hamapping then maps what is served, or says

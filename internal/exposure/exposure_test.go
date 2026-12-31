@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -41,7 +42,7 @@ func synced(t *testing.T, in plan.Input, since time.Time) model {
 	}
 	return model{bridge.View{
 		Snapshot: &s, Verdicts: plan.Dry(&s, in), All: plan.Candidates(&s, in),
-		Warnings: []bridge.Warning{{Message: "label \"Later\" names no Home Assistant label", Since: since}},
+		Warnings: []bridge.Warning{{Code: plan.WarnLabelUnresolved, Message: "label \"Later\" names no Home Assistant label", Since: since}},
 	}}
 }
 
@@ -68,7 +69,7 @@ func TestProvider(t *testing.T) {
 		t.Fatal("apply without a store")
 	}
 	ws := p.Warnings(ctx)
-	if len(ws) != 1 || ws[0].Code != WarningLabelUnresolved || !ws[0].Since.Equal(since) {
+	if len(ws) != 1 || ws[0].Code != plan.WarnLabelUnresolved || !ws[0].Since.Equal(since) {
 		t.Fatalf("warnings %+v", ws)
 	}
 }
@@ -93,6 +94,44 @@ func TestProviderApply(t *testing.T) {
 	if ws := p.Warnings(ctx); len(ws) != 1 {
 		t.Fatalf("warnings without a recovered file %+v", ws)
 	}
+}
+
+// TestOffOutlivesDisabled: turned off while it is disabled, hidden or
+// without a state in Home Assistant, an entity the rule exposes stays off
+// when that is over; one the rule does not expose needs no override.
+func TestOffOutlivesDisabled(t *testing.T) {
+	for name, edit := range map[string]func(s *ha.Snapshot){
+		"disabled": func(s *ha.Snapshot) { s.Entities[at(s, "light.kitchen")].DisabledBy = "user" },
+		"hidden":   func(s *ha.Snapshot) { s.Entities[at(s, "light.kitchen")].HiddenBy = "user" },
+		"no state": func(s *ha.Snapshot) {
+			s.States = slices.DeleteFunc(s.States, func(st ha.State) bool { return st.EntityID == "light.kitchen" })
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sel, err := selection.Open("", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			in := func() plan.Input { return plan.Effective(expose.Rule{Assist: true}, sel, false, nil) }
+			m := synced(t, in(), time.Now())
+			edit(m.v.Snapshot)
+			m.v.Verdicts, m.v.All = plan.Dry(m.v.Snapshot, in()), plan.Candidates(m.v.Snapshot, in())
+			if _, err := New(m, Options{Input: in, Selection: sel}).Apply(t.Context(), []fabricui.Update{{Key: "light.kitchen"}, {Key: "sensor.outdoor"}}); err != nil {
+				t.Fatal(err)
+			}
+			if e := sel.Entries(); len(e) != 1 || e["light.kitchen"].Enabled {
+				t.Fatalf("overrides %+v", e)
+			}
+			if on, set := in().Rule.Overrides["light.kitchen"]; on || !set {
+				t.Fatal("the entity is exposed once it is back")
+			}
+		})
+	}
+}
+
+// at is entity id's place in the snapshot's registry.
+func at(s *ha.Snapshot, id string) int {
+	return slices.IndexFunc(s.Entities, func(e ha.EntityEntry) bool { return e.EntityID == id })
 }
 
 // TestProviderBeforeSync: before the first sync there is nothing to

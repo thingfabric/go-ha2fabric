@@ -18,6 +18,7 @@ import (
 	"thingfabric.dev/go-ha2fabric/internal/ha"
 	"thingfabric.dev/go-ha2fabric/internal/ha/hatest"
 	"thingfabric.dev/go-ha2fabric/internal/plan"
+	"thingfabric.dev/go-ha2fabric/internal/text"
 )
 
 // snapshot is the fixtures as one sync reads them.
@@ -156,19 +157,13 @@ func TestEffective(t *testing.T) {
 	}
 }
 
-// TestWithWithout: the proposed input and the input without overrides
-// never write the receiver's maps.
-func TestWithWithout(t *testing.T) {
+// TestWith: the proposed input never writes the receiver's maps.
+func TestWith(t *testing.T) {
 	in := plan.Input{Rule: expose.Rule{Overrides: map[string]bool{"light.a": true, "light.b": false}}, Names: map[string]string{"light.a": "A"}}
 	with := in.With(map[string]bool{"light.c": true, "light.a": false}, map[string]string{"light.c": "C"})
 	if !with.Rule.Overrides["light.c"] || with.Rule.Overrides["light.a"] || with.Names["light.c"] != "C" || with.Names["light.a"] != "A" {
 		t.Fatalf("with %+v", with)
 	}
-	without := in.Without("light.a")
-	if _, ok := without.Rule.Overrides["light.a"]; ok || len(without.Rule.Overrides) != 1 || without.Names["light.a"] != "A" {
-		t.Fatalf("without %+v", without)
-	}
-	without.Names["light.z"] = "Z"
 	if len(in.Rule.Overrides) != 2 || !in.Rule.Overrides["light.a"] || len(in.Names) != 1 {
 		t.Fatalf("the receiver moved: %+v", in)
 	}
@@ -180,11 +175,11 @@ func TestWithWithout(t *testing.T) {
 // TestWarnings: a label value that names no label is a finding with the
 // text the log and the web UI carry; none is nil.
 func TestWarnings(t *testing.T) {
-	labels := plan.Labels(snapshot(t))
+	labels := snapshot(t)
 	in := plan.Input{Rule: expose.Rule{IncludeLabels: []string{"MATTER", "Later"}}}
 	got := plan.Warnings(in, labels)
 	want := `label "Later" names no Home Assistant label; it matches a label with that id once one exists`
-	if len(got) != 1 || got[0] != want {
+	if len(got) != 1 || got[0].Message != want || got[0].Code != plan.WarnLabelUnresolved {
 		t.Fatalf("warnings %q", got)
 	}
 	if got := plan.Warnings(plan.Input{Rule: expose.Rule{IncludeLabels: []string{"MATTER"}}}, labels); got != nil {
@@ -193,12 +188,23 @@ func TestWarnings(t *testing.T) {
 	// An exclude label that names nothing excludes nothing: the warning says
 	// so; one that follows a renamed label names it.
 	ex := plan.Warnings(plan.Input{Rule: expose.Rule{ExcludeLabels: []string{"Gone"}}}, labels)
-	if len(ex) != 1 || !strings.Contains(ex[0], `exclude label "Gone"`) || !strings.Contains(ex[0], "excludes nothing now") {
+	if len(ex) != 1 || !strings.Contains(ex[0].Message, `exclude label "Gone"`) || !strings.Contains(ex[0].Message, "excludes nothing now") {
 		t.Fatalf("exclude warning %q", ex)
 	}
-	fw := plan.Warnings(plan.Input{Rule: expose.Rule{ExcludeLabels: []string{"Old"}, LabelIDs: map[string]string{"Old": "matter"}}}, labels)
-	if len(fw) != 1 || !strings.Contains(fw[0], `follows the label id "matter"`) || !strings.Contains(fw[0], `now named "Matter"`) {
+	fw := plan.Warnings(plan.Input{Rule: expose.Rule{ExcludeLabels: []string{"Old"}, LabelIDs: map[string][]string{"Old": {"matter"}}}}, labels)
+	if len(fw) != 1 || !strings.Contains(fw[0].Message, `follows the label id "matter"`) || !strings.Contains(fw[0].Message, `now named "Matter"`) {
 		t.Fatalf("followed warning %q", fw)
+	}
+	// An EXCLUDE entry that matches nothing is a finding; one that matches is
+	// not, and an INCLUDE entry never is.
+	un := plan.Warnings(plan.Input{Rule: expose.Rule{Include: []string{"light.later"}, Exclude: []string{"Light.Kitchen", "lock.frnt"}}}, labels)
+	if len(un) != 1 || un[0].Code != plan.WarnExcludeUnmatched || !strings.Contains(un[0].Message, `"lock.frnt"`) {
+		t.Fatalf("unmatched warning %q", un)
+	}
+	labels.Labels = append(labels.Labels, ha.Label{LabelID: "matter_2", Name: "not_on_bridge"})
+	am := plan.Warnings(plan.Input{Rule: expose.Rule{ExcludeLabels: []string{"not_on_bridge"}}}, labels)
+	if len(am) != 1 || am[0].Code != plan.WarnLabelAmbiguous || !strings.Contains(am[0].Message, `["matter_2" "not_on_bridge"]`) {
+		t.Fatalf("ambiguous warning %q", am)
 	}
 }
 
@@ -331,6 +337,29 @@ func TestOversizedUnmappable(t *testing.T) {
 		}
 		if found != len(hollow) {
 			t.Fatalf("%d verdicts of %d", found, len(hollow))
+		}
+	}
+}
+
+// TestCandidateTextIsClean: Home Assistant's names in a candidate's row
+// carry no control or bidirectional control character.
+func TestCandidateTextIsClean(t *testing.T) {
+	const bad = "Front\u202e \x1b[31mdoor"
+	s := snapshot(t)
+	for i := range s.Labels {
+		s.Labels[i].Name = bad
+	}
+	for i := range s.Devices {
+		s.Devices[i].NameByUser = bad
+	}
+	for i := range s.States {
+		s.States[i].Attributes["friendly_name"] = bad
+	}
+	for _, v := range plan.Dry(s, plan.Input{Rule: expose.Rule{Assist: true, IncludeLabels: []string{"matter"}, ExcludeLabels: []string{"not_on_bridge"}}}) {
+		for _, x := range append([]string{v.Name, v.Device, v.ExposeReason}, v.Labels...) {
+			if !text.Safe(x) {
+				t.Fatalf("%s: %q", v.EntityID, x)
+			}
 		}
 	}
 }

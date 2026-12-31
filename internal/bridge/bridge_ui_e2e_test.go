@@ -23,6 +23,7 @@ import (
 
 	"thingfabric.dev/go-ha2fabric/internal/expose"
 	"thingfabric.dev/go-ha2fabric/internal/exposure"
+	"thingfabric.dev/go-ha2fabric/internal/plan"
 	"thingfabric.dev/go-ha2fabric/internal/selection"
 )
 
@@ -402,19 +403,19 @@ func TestUIWarnings(t *testing.T) {
 	for _, w := range st.Warnings {
 		codes[w.Code] = w
 	}
-	if w, ok := codes[exposure.WarningLabelUnresolved]; len(st.Warnings) != 2 || !ok || !strings.Contains(w.Message, `"Later"`) || w.Since.IsZero() {
+	if w, ok := codes[plan.WarnLabelUnresolved]; len(st.Warnings) != 2 || !ok || !strings.Contains(w.Message, `"Later"`) || w.Since.IsZero() {
 		t.Fatalf("warnings %+v", st.Warnings)
 	}
 	if w, ok := codes[exposure.WarningSelectionCorrupt]; !ok || !strings.Contains(w.Message, ".corrupt-") || w.Since.IsZero() {
 		t.Fatalf("warnings %+v", st.Warnings)
 	}
 	// The label's first sighting stays across syncs.
-	first := codes[exposure.WarningLabelUnresolved].Since
+	first := codes[plan.WarnLabelUnresolved].Since
 	if err := e.br.Resync(e.ctx); err != nil {
 		t.Fatal(err)
 	}
 	for _, w := range e.prov.Warnings(e.ctx) {
-		if w.Code == exposure.WarningLabelUnresolved && !w.Since.Equal(first) {
+		if w.Code == plan.WarnLabelUnresolved && !w.Since.Equal(first) {
 			t.Fatalf("since moved from %v to %v", first, w.Since)
 		}
 	}

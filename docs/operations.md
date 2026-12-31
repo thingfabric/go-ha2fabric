@@ -502,6 +502,8 @@ The lines to know:
 | `bridge.command_unmapped` | warn | A command the daemon's service table has no service for; the device shows Home Assistant's state again. |
 | `bridge.command_discarded` | info | A controller's command the entity has no action for (`entity`, `cluster`, `command`): an Off or OffWithEffect on a scene's, script's, automation's or button's plug. It was answered with success and nothing was called — the controller's "done" changed nothing. Counted as `discards` in the status JSON (`counters`) and on the status page, over every node (Health). |
 | `bridge.label_unresolved` | warn | A label of `INCLUDE_LABELS`/`EXCLUDE_LABELS` names no Home Assistant label; it is used as a label id, or follows a renamed label by its id; an exclude label that names no label excludes nothing. Logged when the set changes; also on the web UI's status page. |
+| `bridge.label_ambiguous` | warn | A label of `EXCLUDE_LABELS` can name several Home Assistant labels; each of them excludes (Labels). Also on the web UI's status page. |
+| `bridge.exclude_unmatched` | warn | An entry of `EXCLUDE` matches no entity and excludes nothing: a typo, or an entity that is gone. Also on the web UI's status page (`exclude_unmatched`). |
 | `bridge.selection_applied` | info | The web UI stored overrides. |
 | `bridge.forget` | info | An entity removed from Home Assistant's registry: its endpoint number is forgotten (`entity`, `key`); created again, it gets a fresh one. |
 | `selection.corrupt` | warn | `selection.json` did not parse and was moved aside (`moved_to`); `restored` names the last-good copy read instead, empty when none could be (Files); also on the web UI's status page. |
@@ -526,9 +528,13 @@ The lines to know:
 `exclude_labels`) name Home Assistant labels. A value matches the label
 whose name equals it, ignoring case, else the label whose id it is; a value
 that matches neither is used as a label id as given, so it takes effect
-once such a label is created. The values are split at commas and
-newlines, so a label whose name holds a comma is named by its id. Such a
-value is a warning: in the log
+once such a label is created. An exclude value that can name more than one
+label — one by its name, another by its id, or one it named before a rename
+while another took the name — excludes by each of them, and
+`bridge.label_ambiguous` (`label_ambiguous` in the web UI) names their
+ids. The values are split at commas and
+newlines, so a label whose name holds a comma is named by its id. A value
+that names no label is a warning: in the log
 (`bridge.label_unresolved`, when the set of unresolved values changes) and
 on the web UI's status page and above its selection list
 (`label_unresolved`, with the time it was first seen), until the label
@@ -836,7 +842,8 @@ and the deciding layer (`rule:assist`, `rule:include`, `rule:label`,
 Preview shows the verdicts a change would bring (go-hamapping's `Map`
 without building); apply stores the overrides in `selection.json` and
 re-plans the bridge before it answers. Turning an entity back to what the
-rule decides removes its override; an entity turned off and on again gets
+rule itself decides removes its override; one turned off while it is
+disabled, hidden or without a state keeps the "off" for when it is back. An entity turned off and on again gets
 its endpoint number back — as does one disabled, hidden or left out by the
 rule and then brought back. Only an entity deleted from Home Assistant's
 entity registry loses its number (`bridge.forget`): Home Assistant gives a

@@ -234,7 +234,7 @@ type Bridge struct {
 	// labelIDs are the label ids the rule's label values resolved to at
 	// the last sync (expose.Rule.LabelIDs): a renamed label keeps its
 	// inclusion or exclusion.
-	labelIDs map[string]string
+	labelIDs map[string][]string
 	// down is set once the endpoints were marked unreachable for an
 	// outage of Home Assistant, so the outage is logged once.
 	down bool
@@ -296,7 +296,7 @@ type Bridge struct {
 	moved map[string]uint64
 	moves uint64
 	// viewLabelIDs is labelIDs for readers ([View]).
-	viewLabelIDs map[string]string
+	viewLabelIDs map[string][]string
 	// failures counts the syncs that failed in a row while Home Assistant
 	// was connected, failure is the last one's error and failedSince the
 	// first one's time: from the second, a warning ([View.SyncFailure]).
@@ -832,9 +832,8 @@ func (b *Bridge) syncConnected(ctx context.Context, since time.Time) error {
 	// made for the devices the bridge builds, not for every camera.
 	all := plan.Candidates(snap, in)
 	b.logCameraOff(verdicts)
-	labels := plan.Labels(snap)
-	warnings, uiWarnings := b.warn(plan.Warnings(in, labels))
-	b.labelIDs = in.Rule.Resolutions(labels)
+	warnings, uiWarnings := b.warn(plan.Warnings(in, snap))
+	b.labelIDs = in.Rule.Resolutions(plan.Labels(snap))
 
 	b.known = map[string]bool{}
 	exposed := map[string]bool{}
@@ -1297,6 +1296,9 @@ func opName(k plan.OpKind) string {
 // Warning is a configuration finding of the last sync and when an
 // unbroken run of syncs first saw it.
 type Warning struct {
+	// Code is the web UI's code and the log's event name after "bridge."
+	// (plan.WarnLabelUnresolved and so on).
+	Code    string
 	Message string
 	Since   time.Time
 }
@@ -1315,7 +1317,7 @@ type View struct {
 	Warnings []Warning
 	// LabelIDs are the label ids the rule's label values resolved to
 	// (expose.Rule.LabelIDs), for a reader's own assessment.
-	LabelIDs map[string]string
+	LabelIDs map[string][]string
 	// SyncFailure, when set, is a sync that keeps failing while Home
 	// Assistant is connected, whatever the cause: the last error, since
 	// the first failure of the run. Nil after a sync that succeeded and
@@ -1337,27 +1339,25 @@ func (b *Bridge) View() View {
 // warn logs the configuration's warnings (plan.Warnings) when they
 // change. The second result is the same warnings, each with the time it
 // was first seen in an unbroken run of syncs.
-func (b *Bridge) warn(found []string) ([]string, []Warning) {
-	out := slices.Clone(found)
-	ui := make([]Warning, 0, len(out))
+func (b *Bridge) warn(found []plan.Warning) ([]string, []Warning) {
+	var out []string
+	var ui []Warning
 	since := map[string]time.Time{}
 	now := time.Now()
-	for _, msg := range out {
-		at, ok := b.since[msg]
+	for _, w := range found {
+		at, ok := b.since[w.Message]
 		if !ok {
 			at = now
 		}
-		since[msg] = at
-		ui = append(ui, Warning{Message: msg, Since: at})
+		since[w.Message] = at
+		out = append(out, w.Message)
+		ui = append(ui, Warning{Code: w.Code, Message: w.Message, Since: at})
 	}
 	b.since = since
-	if len(out) == 0 {
-		out, ui = nil, nil
-	}
 	if key := fmt.Sprint(out); key != b.warned {
 		b.warned = key
-		for _, w := range out {
-			b.log.Warn("bridge.label_unresolved", slog.String("warning", w))
+		for _, w := range found {
+			b.log.Warn("bridge."+w.Code, slog.String("warning", w.Message))
 		}
 	}
 	return out, ui

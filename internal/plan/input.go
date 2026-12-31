@@ -11,6 +11,7 @@ import (
 	"sukramj.dev/go-hamqtt/model"
 
 	"thingfabric.dev/go-ha2fabric/internal/expose"
+	"thingfabric.dev/go-ha2fabric/internal/ha"
 )
 
 // Input is what every assessment takes besides the snapshot: the
@@ -64,16 +65,6 @@ func (in Input) With(enabled map[string]bool, names map[string]string) Input {
 	return out
 }
 
-// Without is in with the overrides of keys dropped: what the rule
-// decides for them by itself. Neither of in's maps is written.
-func (in Input) Without(keys ...string) Input {
-	out := in.clone()
-	for _, k := range keys {
-		delete(out.Rule.Overrides, k)
-	}
-	return out
-}
-
 // clone is in with maps of its own.
 func (in Input) clone() Input {
 	out := in
@@ -88,24 +79,79 @@ func (in Input) clone() Input {
 	return out
 }
 
-// Warnings are the input's findings against the label registry: each
-// label value that names no Home Assistant label, which is used as a
-// label_id and matches once such a label exists (an exclude label then
-// excludes nothing), and each value that follows the label it named
-// before a rename (expose.Rule.LabelIDs). nil is none.
-func Warnings(in Input, labels expose.Labels) []string {
-	var out []string
+// The codes of a [Warning].
+const (
+	// WarnLabelUnresolved: a label value names no Home Assistant label, or
+	// follows one that was renamed.
+	WarnLabelUnresolved = "label_unresolved"
+	// WarnLabelAmbiguous: an exclude label value can name several labels.
+	WarnLabelAmbiguous = "label_ambiguous"
+	// WarnExcludeUnmatched: an EXCLUDE entry matches no entity.
+	WarnExcludeUnmatched = "exclude_unmatched"
+)
+
+// Warning is one finding of the configuration against what Home Assistant
+// holds.
+type Warning struct{ Code, Message string }
+
+// Warnings are the input's findings against the snapshot: each label value
+// that names no Home Assistant label, which is used as a label_id and
+// matches once such a label exists (an exclude label then excludes
+// nothing); each value that follows the label it named before a rename
+// (expose.Rule.LabelIDs); each exclude label that can name several labels;
+// and each exclude pattern that matches no entity. nil is none.
+func Warnings(in Input, s *ha.Snapshot) []Warning {
+	labels := Labels(s)
+	var out []Warning
+	add := func(code, format string, args ...any) { out = append(out, Warning{code, fmt.Sprintf(format, args...)}) }
 	for _, v := range in.Rule.Unresolved(labels) {
 		if in.Rule.Excludes(v) {
-			out = append(out, fmt.Sprintf("exclude label %q names no Home Assistant label; it excludes nothing now, and matches a label with that id once one exists", v))
+			add(WarnLabelUnresolved, "exclude label %q names no Home Assistant label; it excludes nothing now, and matches a label with that id once one exists", v)
 			continue
 		}
-		out = append(out, fmt.Sprintf("label %q names no Home Assistant label; it matches a label with that id once one exists", v))
+		add(WarnLabelUnresolved, "label %q names no Home Assistant label; it matches a label with that id once one exists", v)
 	}
 	followed := in.Rule.Followed(labels)
 	for _, v := range slices.Sorted(maps.Keys(followed)) {
 		id := followed[v]
-		out = append(out, fmt.Sprintf("label %q names no Home Assistant label now; it follows the label id %q it named before (now named %q) until this daemon restarts: configure the id or the new name", v, id, labels[id]))
+		add(WarnLabelUnresolved, "label %q names no Home Assistant label now; it follows the label id %q it named before (now named %q) until this daemon restarts: configure the id or the new name", v, id, labels[id])
+	}
+	ambiguous := in.Rule.Ambiguous(labels)
+	for _, v := range slices.Sorted(maps.Keys(ambiguous)) {
+		add(WarnLabelAmbiguous, "exclude label %q can name the labels with the ids %q; each of them excludes: configure the id of the one that is meant", v, ambiguous[v])
+	}
+	if len(in.Rule.Exclude) > 0 {
+		for _, p := range in.Rule.Unmatched(candidates(s)) {
+			add(WarnExcludeUnmatched, "EXCLUDE entry %q matches no entity; it excludes nothing now", p)
+		}
+	}
+	return out
+}
+
+// candidates are the entity ids of s: every entity with a state or a
+// registry entry, one that did not decode included, sorted.
+func candidates(s *ha.Snapshot) []string {
+	ids := make([]string, 0, len(s.States)+len(s.Entities)+len(s.Skipped.Entities))
+	for i := range s.States {
+		ids = append(ids, s.States[i].EntityID)
+	}
+	for i := range s.Entities {
+		ids = append(ids, s.Entities[i].EntityID)
+	}
+	ids = append(ids, s.Skipped.Entities...)
+	slices.Sort(ids)
+	return slices.Compact(ids)
+}
+
+// OwnRule is what the configured rule itself says about each entity of ids
+// (expose.Rule.Own): without the web UI's overrides, and whether or not the
+// entity is disabled, hidden, or without a state now.
+func OwnRule(s *ha.Snapshot, in Input, ids ...string) map[string]bool {
+	reg, devs := registries(s)
+	labels := Labels(s)
+	out := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		out[id] = in.Rule.Own(ruleEntity(s, id, reg[id], devs), labels)
 	}
 	return out
 }
