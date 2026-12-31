@@ -241,3 +241,61 @@ func TestStatesInParts(t *testing.T) {
 		return
 	}
 }
+
+// TestStatesInPartsFail: with the states read in parts, a command Home
+// Assistant refuses or an answer that does not decode fails the read, never
+// ends in a list that lacks entities; a single state that does not decode is
+// left out.
+func TestStatesInPartsFail(t *testing.T) {
+	const ok, refused = `"success":true,"result":null}`, `"success":false,"error":{"code":"unknown_error","message":"no"}}`
+	source := `"success":true,"result":{"light.a":{"domain":"x"},"light.b":{"domain":"x"}}}`
+	for name, c := range map[string]struct {
+		source, subscribe, event, unsubscribe string
+		want                                  int // the states read; -1 is an error
+	}{
+		"entity/source refused": {refused, ok, "", ok, -1},
+		"subscribe refused":     {source, refused, "", ok, -1},
+		"unsubscribe refused":   {source, ok, `{"a":{}}`, refused, -1},
+		"event of another form": {source, ok, `[]`, ok, -1},
+		"no event":              {source, ok, "", ok, -1},
+		"one state undecodable": {source, ok, `{"a":{"light.a":{"s":1},"light.b":{"s":"on","lc":1}}}`, ok, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			url := scripted(t, nil, func(_ context.Context, out func(string), id int64, typ string, _ []byte) {
+				head := `{"id":` + itoa(id) + `,"type":"result",`
+				switch typ {
+				case "get_states":
+					out(head + `"success":true,"result":["` + strings.Repeat("x", 8192) + `"]}`)
+				case "entity/source":
+					out(head + c.source)
+				case "subscribe_entities":
+					out(head + c.subscribe)
+					if c.event != "" {
+						out(`{"id":` + itoa(id) + `,"type":"event","event":` + c.event + `}`)
+					}
+				case "unsubscribe_events":
+					out(head + c.unsubscribe)
+				default:
+					out(head + ok)
+				}
+			})
+			cl, r, _ := start(t, ha.Options{URL: url, Token: "t", ReadLimit: 4096, CallTimeout: 300 * time.Millisecond, MinBackoff: time.Hour, Logger: slog.New(slog.DiscardHandler)})
+			r.wait(t, "connected")
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			if _, err := cl.GetStates(ctx); !errors.Is(err, ha.ErrReadLimit) {
+				t.Fatalf("all states in one message: %v", err)
+			}
+			states, err := cl.GetStates(ctx)
+			if c.want < 0 {
+				if err == nil {
+					t.Fatalf("no error, %d states", len(states))
+				}
+				return
+			}
+			if err != nil || len(states) != c.want {
+				t.Fatalf("%d states, %v", len(states), err)
+			}
+		})
+	}
+}
