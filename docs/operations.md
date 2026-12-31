@@ -94,7 +94,8 @@ running node", at v0.51.0):
   crashed) wrote none: a backup of the stopped add-on then holds no store.
 - **Erase and delete.** A snapshot is a copy outside go-fabric's erase: an
   erase deletes the node's snapshot with the reset, a deleted web UI node's
-  goes with its store. Whoever removes a store file by hand removes its
+  goes before its store; when it cannot be removed, the delete fails with the
+  store still there, and can be repeated. Whoever removes a store file by hand removes its
   `.snapshot` too — a snapshot left without its store is adopted at the
   next start and brings the old fabrics back.
 
@@ -193,8 +194,11 @@ an entity id does not follow a rename of that id.
 
 `nodes.json` is the node registry, `{"nodes": [{"key", "label",
 "listen", "discriminator", "passcode", "created_at"}]}`: written
-atomically with mode 0600 — it holds the nodes' passcodes, protect it like
-the store — and read at start. A file that does not parse, or holds a node
+atomically and synced, the directory too, with mode 0600 — it holds the
+nodes' passcodes, protect it like the store — and read at start, which also
+removes a temporary file (`nodes.json.tmp-*`, `passcode.json.tmp-*`) that a
+killed write left. A file system that does not sync a directory is logged
+(`nodes.not_synced`) and otherwise accepted. A file that does not parse, or holds a node
 whose key, address, discriminator or passcode is unusable, is renamed to
 `nodes.json.corrupt-<unix seconds>`, logged (`nodes.corrupt`), and the
 daemon starts with its configured node only; the nodes' files stay, and no
@@ -422,6 +426,7 @@ The lines to know:
 | `ha2fabric.node_erased` | info | A node was erased in the web UI (`node=<key>` for a registry node): `fabrics_removed`, `elapsed`; the node comes back next, with `ha2fabric.fabrics count=0` and `ha2fabric.pairing`. At warn with `error` when the reset failed part-way. |
 | `ha2fabric.node_limit` | warn | At start: `nodes.json` holds more nodes (`nodes`) than `NODE_LIMIT` (`limit`) allows; all start, the web UI creates no more (Nodes). |
 | `nodes.label_refused` | warn | A node's label in `nodes.json` (`node`) carries a control or bidirectional control character; the node runs with it cleaned (`label`) until it is renamed in the web UI (Files). |
+| `nodes.not_synced` | warn | The data directory did not sync (`error`) after `nodes.json` or `passcode.json` was written or a deleted node's files were removed: the change is made, but a power failure may undo it (Files). |
 | `nodes.mode_tightened` | warn | `nodes.json` or `passcode.json` (`file`) had a mode wider than 0600 (`was`) and was set to 0600 (Files). |
 | `ha2fabric.stop_budget` | warn | At stop: the web server or the Home Assistant connection did not end within the budget; the nodes stop anyway (Erase and factory reset). |
 | `ha2fabric.web_stop` | warn | At stop: the web server's shutdown failed (`error`), e.g. a request still open at its deadline. |

@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"thingfabric.dev/go-ha2fabric/internal/config"
+	"thingfabric.dev/go-ha2fabric/internal/datadir"
 	"thingfabric.dev/go-ha2fabric/internal/nodes"
 )
 
@@ -156,32 +157,7 @@ func copyClosedStore(dir, store string) error {
 	if err != nil {
 		return err
 	}
-	return writeFileAtomic(dir, nodes.SnapshotName(store), data)
-}
-
-// writeFileAtomic replaces dir/name with data, mode 0600: a temporary
-// file beside it (<name>.tmp-*), synced, renamed, the directory synced.
-func writeFileAtomic(dir, name string, data []byte) error {
-	tmp, err := os.CreateTemp(dir, name+".tmp-*")
-	if err != nil {
-		return err
-	}
-	tmpName := tmp.Name()
-	_, werr := tmp.Write(data)
-	if werr == nil {
-		werr = tmp.Sync()
-	}
-	if cerr := tmp.Close(); werr == nil {
-		werr = cerr
-	}
-	if werr == nil {
-		werr = os.Rename(tmpName, filepath.Join(dir, name))
-	}
-	if werr != nil {
-		_ = os.Remove(tmpName)
-		return werr
-	}
-	return syncDir(dir)
+	return datadir.WriteFile(dir, nodes.SnapshotName(store), data)
 }
 
 // remove deletes every snapshot in dir, and the temporary files of one
@@ -210,7 +186,7 @@ func storeFiles(dir string) ([]string, error) {
 }
 
 // isSnapshotFile reports whether name is a snapshot or a temporary file
-// of one (go-fabric's <name>.tmp-<digits>, writeFileAtomic's
+// of one (go-fabric's <name>.tmp-<digits>, datadir.WriteFile's
 // <name>.tmp-*).
 func isSnapshotFile(name string) bool {
 	return strings.HasSuffix(name, nodes.SnapshotSuffix) || strings.Contains(name, nodes.SnapshotSuffix+".tmp-")
@@ -317,7 +293,7 @@ func adoptSnapshots(dir string, log *slog.Logger) error {
 		return fmt.Errorf("the backup's snapshots: %w", err)
 	}
 	if changed {
-		return syncDir(dir)
+		return datadir.Sync(dir)
 	}
 	return nil
 }

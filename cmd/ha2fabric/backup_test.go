@@ -400,12 +400,6 @@ func TestBackupHookAnswers(t *testing.T) {
 	if err := copyClosedStore(gone, "a.db"); err == nil {
 		t.Error("copyClosedStore of a missing store")
 	}
-	if err := writeFileAtomic(gone, "a", nil); err == nil {
-		t.Error("writeFileAtomic into a missing directory")
-	}
-	if err := syncDir(gone); err == nil {
-		t.Error("syncDir of a missing directory")
-	}
 	var buf bytes.Buffer
 	snapshotAtStop(gone, slog.New(slog.NewTextHandler(&buf, nil)))
 	if !strings.Contains(buf.String(), "stop_snapshot_failed") {

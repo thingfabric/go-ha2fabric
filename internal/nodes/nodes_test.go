@@ -294,6 +294,80 @@ func TestRemoveFiles(t *testing.T) {
 	}
 }
 
+// TestRemoveFilesSnapshotFirst: a node's snapshot goes before its store, and
+// when it cannot go the store stays, so no state in between leaves a
+// snapshot without its store, which a start would adopt.
+func TestRemoveFilesSnapshotFirst(t *testing.T) {
+	dir := t.TempDir()
+	r := open(t, dir)
+	n := nodes.Node{Key: "alexa"}
+	store := filepath.Join(dir, n.StoreFile())
+	for _, f := range []string{store, store + "-journal", nodes.SnapshotName(store) + ".tmp-7", filepath.Join(dir, n.SelectionFile())} {
+		if err := os.WriteFile(f, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A directory that is not empty cannot be removed.
+	snapshot := nodes.SnapshotName(store)
+	if err := os.MkdirAll(filepath.Join(snapshot, "full"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.RemoveFiles(&n); err == nil {
+		t.Fatal("no error for a snapshot that stays")
+	}
+	for _, f := range []string{store, store + "-journal", filepath.Join(dir, n.SelectionFile())} {
+		if _, err := os.Lstat(f); err != nil {
+			t.Errorf("removed although the snapshot stays: %v", err)
+		}
+	}
+	if err := os.RemoveAll(snapshot); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.RemoveFiles(&n); err != nil {
+		t.Fatal(err)
+	}
+	if left, _ := filepath.Glob(filepath.Join(dir, "*")); len(left) != 0 {
+		t.Fatalf("left %q", left)
+	}
+}
+
+// TestReadOnlyDirectory: a temporary file or a node's file that cannot be
+// removed does not stop the start, and stops the delete.
+func TestReadOnlyDirectory(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs a directory its own user cannot write")
+	}
+	n := nodes.Node{Key: "alexa"}
+	for _, f := range []string{nodes.SnapshotName(n.StoreFile()) + ".tmp-1", n.StoreFile()} {
+		dir := t.TempDir()
+		for _, name := range []string{f, nodes.File + ".tmp-1"} {
+			if err := os.WriteFile(filepath.Join(dir, name), nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.Chmod(dir, 0o500); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+		r := open(t, dir)
+		if err := r.RemoveFiles(&n); err == nil {
+			t.Errorf("%s: no error for a file that stays", f)
+		}
+	}
+}
+
+// TestIsStoreFile: a registry node's store by its name.
+func TestIsStoreFile(t *testing.T) {
+	n := nodes.Node{Key: "alexa"}
+	for name, want := range map[string]bool{
+		n.StoreFile(): true, "ha2fabric-.db": false, "ha2fabric.db": false, "ha2fabric-alexa.db.snapshot": false, "other-alexa.db": false,
+	} {
+		if got := nodes.IsStoreFile(name); got != want {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+}
+
 func TestWriteFails(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("no read-only directory by mode on Windows: the data directory's ACL is the service's concern")

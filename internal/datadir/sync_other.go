@@ -3,13 +3,14 @@
 
 //go:build !windows
 
-package main
+package datadir
 
 import "os"
 
-// syncDir makes the directory's entries durable.
-func syncDir(dir string) error {
-	d, err := os.Open(dir) //nolint:gosec // the store's directory
+// Sync makes the directory's entries durable: a file created, renamed or
+// removed in it stays so after a power failure.
+func Sync(dir string) error {
+	d, err := os.Open(dir) //nolint:gosec // the data directory
 	if err != nil {
 		return err
 	}
