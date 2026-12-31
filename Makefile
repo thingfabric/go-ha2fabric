@@ -101,7 +101,7 @@ cover-check: cover ## fail when a package is below its floor (script/coverfloor/
 # Every fuzz target as <package>:<name>; go test -fuzz takes one target of
 # one package per run.
 FUZZ_TARGETS := \
-	./internal/ha/:FuzzDecode ./internal/ha/:FuzzEventData ./internal/ha/:FuzzSnapshotResults ./internal/ha/:FuzzHTTPBase \
+	./internal/ha/:FuzzDecode ./internal/ha/:FuzzEventData ./internal/ha/:FuzzSnapshotResults ./internal/ha/:FuzzHTTPBase ./internal/ha/:FuzzReadFrame \
 	./internal/config/:FuzzLoad ./internal/selection/:FuzzOpen ./internal/nodes/:FuzzOpen ./internal/nodes/:FuzzSlug \
 	./internal/camera/:FuzzCandidateFromHA ./internal/camera/:FuzzCandidateToHA ./internal/camera/:FuzzCaptureSnapshot \
 	./internal/adapt/:FuzzEntityState ./internal/adapt/:FuzzService \
