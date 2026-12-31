@@ -195,9 +195,15 @@ enabled with the status warning `node_start_failed`
 stop.
 
 `selection.json` is `{"version": 2, "entities": {"<entity_id>": {"enabled":
-true, "name": "…", "id": "<registry entry id>"}}}`, written atomically (a temporary file, then a rename)
-and read at start; before each write the file it replaces is kept as
-`selection.json.bak`, the last-good copy. Which entity a choice is for:
+true, "name": "…", "id": "<registry entry id>"}}}`, written atomically
+and synced, the directory too, with mode 0600, and read at start; before each
+write the file it replaces is kept as `selection.json.bak`, the last-good copy,
+and a temporary file (`selection.json.tmp-*`, `selection.json.bak.tmp-*`) that
+a killed write left is removed. A file system that does not sync a directory is
+logged (`selection.not_synced`) and otherwise accepted. A file or copy that is
+there with a wider mode is set to 0600 at start (`selection.mode_tightened`).
+
+Which entity a choice is for:
 
 - **It belongs to the entity's registry entry** (`id`), which Home Assistant
   keeps when an entity id is renamed. So a choice follows a rename, and an
@@ -540,6 +546,10 @@ The lines to know:
 | `selection.version` | warn | `selection.json` is of another version (`version`) and was read leniently (Files); also on the web UI's status page. |
 | `selection.missing` | warn | `selection.json` was missing beside its last-good copy; `restored` names the copy read and written back, empty when it could not be read (Files); also on the web UI's status page. |
 | `selection.restore_failed` | warn | The last-good copy read at start could not be written back as `selection.json` (`error`); the next start reads the copy again. |
+| `selection.backup_failed` | warn | The last-good copy could not be written before a change (`error`); the change itself is stored. |
+| `selection.not_synced` | warn | The data directory did not sync (`error`) after `selection.json` or its last-good copy (`file`) was written: the change is made, but a power failure may undo it (Files). |
+| `selection.temporary_files` | warn | A temporary file that a killed write of `selection.json` left could not be removed (`error`). |
+| `selection.mode_tightened` | warn | `selection.json` or its last-good copy (`file`) had a mode wider than 0600 (`was`) and was set to 0600 at start; `selection.mode_wide` when that failed (Files). |
 | `bridge.camera_disabled` | info | Once per start: exposed cameras skipped because `CAMERA` is off (`skipped`). |
 | `camera.session` / `camera.session_ended` | info | A controller opened or ended a camera session (`entity_id`, `session`; `reason` on the end, the end reason's number: 8, OutOfResources, when go-fabric ended it at the bounds, see Cameras). |
 | `camera.ha_error` | warn | Home Assistant reported an error for a session (`code`, `message`, each cut to 512 bytes, e.g. `go2rtc_webrtc_offer_failed`); the session ends. |

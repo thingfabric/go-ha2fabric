@@ -100,7 +100,7 @@ var layers = map[string][]string{
 	"internal/version":   {},
 	"internal/text":      {},
 	"internal/expose":    {},
-	"internal/selection": {"internal/text"},
+	"internal/selection": {"internal/text", "internal/datadir"},
 	"internal/ha":        {},
 	"internal/ha/hatest": {"internal/ha"},
 	"internal/adapt":     {"internal/ha", "internal/text"},

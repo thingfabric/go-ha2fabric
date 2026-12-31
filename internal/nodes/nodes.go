@@ -530,7 +530,8 @@ func (r *Registry) Remove(key string) error {
 //     instance lock and pid files (.lock, .pid: go-fabric store/lock.go:37-41
 //     at v0.51.0; the lock file stays after the store closes);
 //   - its selection, the selection's last-good copy (.bak,
-//     selection.BackupSuffix) and any selection moved aside as corrupt.
+//     selection.BackupSuffix), the temporary files of both and any selection
+//     moved aside as corrupt.
 //
 // A file that is not there is no error. The caller removes the record
 // afterwards, so a delete cut short is still listed and can be repeated.
@@ -544,6 +545,10 @@ func (r *Registry) RemoveFiles(n *Node) error {
 		return err
 	}
 	r.sync()
+	selections := []string{n.SelectionFile(), n.SelectionFile() + ".bak"}
+	if err := datadir.RemoveTemps(r.dir, func(name string) bool { return slices.Contains(selections, name) }); err != nil {
+		return err
+	}
 	aside, _ := filepath.Glob(sel + ".corrupt-*")
 	if err := removeAll(append([]string{store, store + "-journal", store + "-wal", store + "-shm", store + ".lock", store + ".pid", sel, sel + ".bak"}, aside...)...); err != nil {
 		return err

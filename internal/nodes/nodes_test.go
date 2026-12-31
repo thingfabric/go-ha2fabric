@@ -279,7 +279,7 @@ func TestRemoveFiles(t *testing.T) {
 	dir := t.TempDir()
 	r := open(t, dir)
 	n := nodes.Node{Key: "alexa"}
-	names := []string{"ha2fabric-alexa.db", "ha2fabric-alexa.db-journal", "ha2fabric-alexa.db-wal", "selection-alexa.json", "selection-alexa.json.corrupt-1", "selection-alexa.json.bak", "ha2fabric.db", "selection.json", "selection.json.bak"}
+	names := []string{"ha2fabric-alexa.db", "ha2fabric-alexa.db-journal", "ha2fabric-alexa.db-wal", "selection-alexa.json", "selection-alexa.json.corrupt-1", "selection-alexa.json.bak", "selection-alexa.json.tmp-1", "selection-alexa.json.bak.tmp-2", "ha2fabric.db", "selection.json", "selection.json.bak"}
 	for _, f := range names {
 		if err := os.WriteFile(filepath.Join(dir, f), nil, 0o600); err != nil {
 			t.Fatal(err)

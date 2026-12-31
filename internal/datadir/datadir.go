@@ -2,9 +2,9 @@
 // Copyright (C) 2026 The go-ha2fabric Authors.
 
 // Package datadir writes and guards the daemon's own files in its data
-// directory: the node stores and their snapshots, the node list and the
-// passcode. Each holds keys or passcodes, so each is the daemon's user's
-// alone (mode 0600) and is replaced as a whole.
+// directory: the node stores and their snapshots, the node list, the
+// passcode and the web UI's selections. Most hold keys or passcodes, so each
+// is the daemon's user's alone (mode 0600) and is replaced as a whole.
 package datadir
 
 import (
@@ -95,7 +95,7 @@ func RemoveTemps(dir string, owned func(name string) bool) error {
 // Tighten sets the file at path to 0600 when group or others have any
 // right on it — copied, restored from a backup, or written by a version
 // that did not set the mode — and answers the mode it had; 0 when there was
-// nothing to do or no such file. On an error the file is as it was.
+// nothing to do, no such file, or a path that is none (a directory). On an error the file is as it was.
 func Tighten(path string) (was fs.FileMode, err error) {
 	if runtime.GOOS == "windows" {
 		return 0, nil // no POSIX modes; the data directory's ACL is the service's concern
@@ -108,7 +108,7 @@ func Tighten(path string) (was fs.FileMode, err error) {
 		return 0, err
 	}
 	was = fi.Mode().Perm()
-	if was&0o077 == 0 {
+	if !fi.Mode().IsRegular() || was&0o077 == 0 {
 		return 0, nil
 	}
 	return was, os.Chmod(path, 0o600)

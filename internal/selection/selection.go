@@ -15,8 +15,8 @@
 // only — apply it. A file of version 1 is taken over at the first sync
 // ([Store.Follow]).
 //
-// The file is written atomically (a temporary file in the same directory, then a
-// rename) and read once at start. Before each write the file it replaces
+// The file is written atomically and durably, mode 0600
+// ([datadir.WriteFile]), and read once at start. Before each write the file it replaces
 // is kept as <file>.bak, the last-good copy. A file of a later version is
 // read leniently (its entities in the known shape apply); a file that does
 // not parse is renamed aside and logged, and the last-good copy is read
@@ -40,6 +40,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"thingfabric.dev/go-ha2fabric/internal/datadir"
 	"thingfabric.dev/go-ha2fabric/internal/text"
 )
 
@@ -163,6 +164,7 @@ func Open(path string, log *slog.Logger) (*Store, error) {
 	if path == "" {
 		return s, nil
 	}
+	s.tighten()
 	now := time.Now()
 	b, err := os.ReadFile(path) //nolint:gosec // the daemon's own file
 	if errors.Is(err, fs.ErrNotExist) {
@@ -224,7 +226,7 @@ func (s *Store) openMissing(now time.Time) *Store {
 func (s *Store) restore(bf file, b []byte) {
 	s.load(bf)
 	s.recovered.Restored, s.recovered.Version = s.path+BackupSuffix, bf.Version
-	if err := atomicWrite(s.path, b); err != nil {
+	if err := s.replace(s.path, b); err != nil {
 		s.log.Warn("selection.restore_failed", slog.String("file", s.path), slog.String("error", err.Error()))
 	}
 }
@@ -405,37 +407,51 @@ func (s *Store) write(entries map[string]Choice) error {
 	if err != nil {
 		return fmt.Errorf("selection: %w", err)
 	}
+	s.removeTemps()
 	if cur, rerr := os.ReadFile(s.path); rerr == nil { //nolint:gosec // the daemon's own file
 		if _, perr := parse(cur); perr == nil {
-			if berr := atomicWrite(s.path+BackupSuffix, cur); berr != nil {
+			if berr := s.replace(s.path+BackupSuffix, cur); berr != nil {
 				s.log.Warn("selection.backup_failed", slog.String("file", s.path+BackupSuffix), slog.String("error", berr.Error()))
 			}
 		}
 	}
-	return atomicWrite(s.path, append(b, '\n'))
+	return s.replace(s.path, append(b, '\n'))
 }
 
-// atomicWrite writes b to path: a temporary file in the target's
-// directory (mode 0600), synced, then renamed over the target.
-func atomicWrite(path string, b []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp-*")
-	if err != nil {
-		return fmt.Errorf("selection: %w", err)
-	}
-	name := tmp.Name()
-	_, err = tmp.Write(b)
-	if err == nil {
-		err = tmp.Sync()
-	}
-	if cerr := tmp.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil {
-		err = os.Rename(name, path)
-	}
-	if err != nil {
-		_ = os.Remove(name)
-		return fmt.Errorf("selection: %w", err)
+// replace makes b the file at path ([datadir.WriteFile]). A directory that
+// does not sync is logged and no error: the file is in place, and the store
+// must agree with it.
+func (s *Store) replace(path string, b []byte) error {
+	switch err := datadir.WriteFile(filepath.Dir(path), filepath.Base(path), b); {
+	case errors.Is(err, datadir.ErrNotDurable):
+		s.log.Warn("selection.not_synced", slog.String("file", path), slog.String("error", err.Error()))
+	case err != nil:
+		return fmt.Errorf("selection: write %s: %w", path, err)
 	}
 	return nil
+}
+
+// removeTemps removes what a killed write of the file or its last-good copy
+// left. s.mu is held, so no write of this store is under way; Open does not
+// do it, since --dump-plan opens the file beside a running daemon.
+func (s *Store) removeTemps() {
+	name := filepath.Base(s.path)
+	err := datadir.RemoveTemps(filepath.Dir(s.path), func(of string) bool { return of == name || of == name+BackupSuffix })
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		s.log.Warn("selection.temporary_files", slog.String("file", s.path), slog.String("error", err.Error()))
+	}
+}
+
+// tighten sets the file and its last-good copy to 0600 when they are there
+// with a wider mode — restored from a backup, copied between hosts — as the
+// daemon writes them. A mode that cannot be changed is logged.
+func (s *Store) tighten() {
+	for _, path := range []string{s.path, s.path + BackupSuffix} {
+		switch was, err := datadir.Tighten(path); {
+		case err != nil:
+			s.log.Warn("selection.mode_wide", slog.String("file", path), slog.String("mode", was.String()), slog.String("error", err.Error()))
+		case was != 0:
+			s.log.Warn("selection.mode_tightened", slog.String("file", path), slog.String("was", was.String()))
+		}
+	}
 }

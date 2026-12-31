@@ -99,7 +99,8 @@ func TestRemoveTemps(t *testing.T) {
 	}
 }
 
-// TestTighten: a mode beyond the owner becomes 0600, a narrower one stays.
+// TestTighten: a mode beyond the owner becomes 0600, a narrower one stays, and
+// so does a directory's.
 func TestTighten(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("no POSIX modes on Windows")
@@ -107,6 +108,14 @@ func TestTighten(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "a")
 	if was, err := datadir.Tighten(path); was != 0 || err != nil {
 		t.Fatalf("no file: %v %v", was, err)
+	}
+	dir := filepath.Join(t.TempDir(), "d")
+	if err := os.Mkdir(dir, 0o755); err != nil { //nolint:gosec // the mode under test
+		t.Fatal(err)
+	}
+	was, err := datadir.Tighten(dir)
+	if st, _ := os.Stat(dir); was != 0 || err != nil || st.Mode().Perm()&0o100 == 0 {
+		t.Fatalf("a directory: %v %v, now %v", was, err, st.Mode())
 	}
 	if err := os.WriteFile(path, nil, 0o600); err != nil {
 		t.Fatal(err)
