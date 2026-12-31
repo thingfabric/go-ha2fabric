@@ -438,6 +438,8 @@ more, and one `state_changed` with the old and the new state together that
 large, end the connection in the add-on each time; and a registry list that
 large fails every sync, with `… exceeds the read limit of 67108864 bytes` on
 the status page as `sync_failed`, while the connection stays.
+Of the changes waiting to be applied each node holds at most 16 MiB; what
+comes beyond is read by the re-sync that `bridge.queue_full` announces.
 Home Assistant's error text is cut to 512 bytes in errors, the log and the
 status.
 

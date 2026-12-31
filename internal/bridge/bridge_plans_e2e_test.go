@@ -19,6 +19,7 @@ import (
 
 	"thingfabric.dev/go-ha2fabric/internal/bridge"
 	"thingfabric.dev/go-ha2fabric/internal/expose"
+	"thingfabric.dev/go-ha2fabric/internal/ha"
 )
 
 // TestCommandFunctionsSetBeforeBuild: a plan's command functions are set
@@ -201,10 +202,22 @@ func TestRestoreDuringOutageKeepsUnreachable(t *testing.T) {
 
 // connectedUp answers Connected true throughout: the worker that runs a
 // Disconnected's sync finds the connection back, as after a reconnect
-// within the client's backoff.
+// within the client's backoff, and its read succeeds: it waits for the
+// connection.
 type connectedUp struct{ bridge.Upstream }
 
 func (connectedUp) Connected() bool { return true }
+
+func (u connectedUp) GetStates(ctx context.Context) ([]ha.State, error) {
+	for !u.Upstream.Connected() {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
+	return u.Upstream.GetStates(ctx)
+}
 
 // TestQuickReconnectReplaysNoPress: an outage whose sync never saw Home
 // Assistant away (unreachable did not run) is forgotten by the next sync

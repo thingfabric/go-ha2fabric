@@ -26,6 +26,7 @@
 package bridge
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -193,6 +194,11 @@ type Bridge struct {
 	// everything and marks every endpoint unreachable while Home
 	// Assistant is away, so nothing a dropped closure carried is lost.
 	owed atomic.Bool
+	// held is the bytes of the state_changed events in the queue ([maxHeld]).
+	held atomic.Int64
+	// ended is closed when Run returned: no work runs any more.
+	ended   chan struct{}
+	endOnce sync.Once
 	// drops are the logs of the work and the command queues' dropped
 	// items ([dropLog]).
 	drops struct{ work, cmds *dropLog }
@@ -323,7 +329,7 @@ func New(n *node.Node, up Upstream, opts Options) *Bridge {
 		groups: map[string]*group{}, owner: map[string]*group{}, known: map[string]bool{},
 		forget: map[string]device.SourceKey{}, removedAt: map[string]uint64{}, moved: map[string]uint64{},
 		states: map[string]*ha.State{},
-		synced: make(chan struct{}),
+		synced: make(chan struct{}), ended: make(chan struct{}),
 	}
 	b.drops.work = &dropLog{log: log, msg: "bridge.queue_full", every: dropEvery, hint: "Home Assistant sends faster than the bridge applies; a re-sync follows once the queue is drained"}
 	b.drops.cmds = &dropLog{log: log, msg: "bridge.command_dropped", every: dropEvery, hint: "too many commands of the entity were waiting; the oldest was dropped"}
@@ -340,6 +346,7 @@ func (b *Bridge) Run(ctx context.Context) error {
 	for {
 		select {
 		case <-ctx.Done():
+			b.endOnce.Do(func() { close(b.ended) })
 			b.mu.Lock()
 			if b.timer != nil {
 				b.timer.Stop()
@@ -364,13 +371,15 @@ func (b *Bridge) Run(ctx context.Context) error {
 // enqueue hands work to the worker; it never blocks the caller (an
 // ha.Handler method on the client's goroutine). Work that does not fit
 // is dropped and a sync is owed instead ([Bridge.owed]): only work a sync
-// covers goes through the queue.
-func (b *Bridge) enqueue(fn func(context.Context)) {
+// covers goes through the queue. False is dropped work.
+func (b *Bridge) enqueue(fn func(context.Context)) bool {
 	select {
 	case b.work <- fn:
+		return true
 	default:
 		b.owe()
 		b.drops.work.drop()
+		return false
 	}
 }
 
@@ -491,12 +500,9 @@ func (b *Bridge) applyDown(ctx context.Context, g *group, id string) *device.Dev
 func (b *Bridge) Event(ev ha.Event) {
 	switch ev.EventType {
 	case ha.EventStateChanged:
-		var sc ha.StateChanged
-		if err := json.Unmarshal(ev.Data, &sc); err != nil {
+		if err := b.stateEvent(ev.Data); err != nil {
 			b.log.Warn("bridge.event_refused", slog.String("event", ev.EventType), slog.String("error", err.Error()))
-			return
 		}
-		b.enqueue(func(ctx context.Context) { b.stateChanged(ctx, sc) })
 	case ha.EventEntityRegistryUpdated:
 		// A remove takes the entity out of the registry for good
 		// (homeassistant/helpers/entity_registry.py:196-200, :1824-1872 at
@@ -584,8 +590,12 @@ func (b *Bridge) keepStaleForgets(forget map[string]device.SourceKey, removedAt 
 // maxRetry bounds the back-off of a failed sync's retry.
 const maxRetry = 5 * time.Minute
 
-// errNotConnected is a sync's answer while Home Assistant is away.
-var errNotConnected = errors.New("bridge: Home Assistant is not connected")
+var (
+	// errNotConnected is a sync's answer while Home Assistant is away.
+	errNotConnected = errors.New("bridge: Home Assistant is not connected")
+	// errEnded is Resync's answer once the bridge has ended.
+	errEnded = errors.New("bridge: the node's bridge is stopped")
+)
 
 // maxWait is how many debounces a stream of re-sync requests can put a
 // sync off, counted from the first request.
@@ -749,6 +759,11 @@ func (b *Bridge) syncConnected(ctx context.Context, since time.Time) error {
 		}
 		b.log.Error("bridge.sync_failed", slog.String("error", err.Error()))
 		b.setStatus(func(s *Status) { s.SyncError = err.Error() })
+		if b.outage.Load() && !b.down {
+			// Back before the worker ran the Disconnected's sync: the
+			// endpoints still show the states from before the outage.
+			b.unreachable(ctx)
+		}
 		return err
 	}
 	// An outage unreachable did not mark (b.down false): each served
@@ -1302,7 +1317,7 @@ func (b *Bridge) warn(found []string) ([]string, []Warning) {
 // Resync reads Home Assistant again and brings the endpoints to it, and
 // returns when that sync has run: the web UI's reassemble. Its error is
 // the sync's, errNotConnected when Home Assistant went away before the
-// sync ran.
+// sync ran, errEnded when the bridge has ended or ends meanwhile.
 func (b *Bridge) Resync(ctx context.Context) error {
 	if !b.up.Connected() {
 		return errNotConnected
@@ -1315,11 +1330,20 @@ func (b *Bridge) Resync(ctx context.Context) error {
 		defer close(done)
 		err = b.sync(ctx, since)
 	}:
+	case <-b.ended:
+		return errEnded
 	case <-ctx.Done():
 		return ctx.Err()
 	}
 	select {
 	case <-done:
+	case <-b.ended:
+		// The sync may have been the worker's last work.
+		select {
+		case <-done:
+		default:
+			return errEnded
+		}
 	case <-ctx.Done():
 		return ctx.Err()
 	}
@@ -1438,11 +1462,66 @@ func (b *Bridge) logOversized(ctx context.Context, st *ha.State) {
 		slog.Int("max", ha.MaxStateBytes), slog.String("hint", "the entity's attributes were dropped"))
 }
 
+// maxHeld bounds the bytes of the state_changed events waiting for the
+// worker: the queue is bounded by their number, and one state may be as large
+// as ha.MaxStateBytes. This module's judgement: a full queue of ordinary
+// states is a tenth of it.
+const maxHeld = 16 << 20
+
+// stateEvent queues a state_changed as it came, without its old state; the
+// worker decodes it. An event that would hold too much waits for the sync
+// that is owed instead, as one that does not fit the queue does.
+func (b *Bridge) stateEvent(data json.RawMessage) error {
+	var ev struct {
+		EntityID string          `json:"entity_id"`
+		NewState json.RawMessage `json:"new_state"`
+	}
+	if err := json.Unmarshal(data, &ev); err != nil {
+		return err
+	}
+	n := int64(len(ev.NewState))
+	if b.held.Load()+n > maxHeld {
+		b.owe()
+		b.drops.work.drop()
+		return nil
+	}
+	b.held.Add(n)
+	if !b.enqueue(func(ctx context.Context) {
+		b.held.Add(-n)
+		b.stateRaw(ctx, ev.EntityID, ev.NewState)
+	}) {
+		b.held.Add(-n)
+	}
+	return nil
+}
+
+// stateRaw decodes a state_changed's new state where the bridge needs it —
+// an entity it serves, does not know, or left out for its size — and applies
+// it.
+func (b *Bridge) stateRaw(ctx context.Context, id string, raw json.RawMessage) {
+	sc := ha.StateChanged{EntityID: id}
+	if len(raw) > 0 && !bytes.Equal(raw, []byte("null")) {
+		if b.owner[id] == nil && b.known[id] && !b.hollow[id] {
+			return
+		}
+		sc.NewState = new(ha.State)
+		if err := json.Unmarshal(raw, sc.NewState); err != nil {
+			b.log.Warn("bridge.event_refused", slog.String("event", ha.EventStateChanged), slog.String("error", err.Error()))
+			return
+		}
+	}
+	b.stateChanged(ctx, sc)
+}
+
 // stateChanged applies one state_changed: the value onto the device, or a
 // re-sync when the entity's description moved (a capability attribute
 // appeared), the entity is new, or its state crossed ha.MaxStateBytes (an
-// oversized entity is unmappable). Only a served entity's state is kept:
-// the next sync reads every other one again.
+// oversized entity is unmappable). A value whose description moved is the
+// sync's to apply: the plan would read it by the earlier one, a temperature
+// in the earlier unit. A state that is gone or came without its attributes
+// makes the endpoint unreachable at once, since the sync that takes it away
+// can fail. Only a served entity's state is kept: the next sync reads every
+// other one again.
 func (b *Bridge) stateChanged(ctx context.Context, sc ha.StateChanged) {
 	if sc.NewState != nil && sc.NewState.Oversized > 0 {
 		b.logOversized(ctx, sc.NewState)
@@ -1462,24 +1541,19 @@ func (b *Bridge) stateChanged(ctx context.Context, sc ha.StateChanged) {
 		b.states[sc.EntityID] = sc.NewState
 	}
 	b.mu.Unlock()
-	if sc.NewState == nil || !b.known[sc.EntityID] {
-		b.resyncSoon()
-		return
+	if g != nil && (sc.NewState == nil || sc.NewState.Oversized > 0) {
+		b.applyDown(ctx, g, sc.EntityID)
 	}
-	if g == nil {
+	switch {
+	case sc.NewState == nil, !b.known[sc.EntityID]:
+		b.resyncSoon()
+	case g == nil:
 		if b.hollow[sc.EntityID] && sc.NewState.Oversized == 0 {
 			b.resyncSoon()
 		}
-		return
-	}
-	if sc.NewState.Oversized > 0 {
-		// Not applied: its attributes were dropped; the sync takes the
-		// endpoint away.
+	case sc.NewState.Oversized > 0, g.Descs[sc.EntityID] != g.Describe(sc.EntityID, sc.NewState, b.unit):
 		b.resyncSoon()
-		return
+	default:
+		b.apply(ctx, g, sc.EntityID)
 	}
-	if g.Descs[sc.EntityID] != g.Describe(sc.EntityID, sc.NewState, b.unit) {
-		b.resyncSoon()
-	}
-	b.apply(ctx, g, sc.EntityID)
 }

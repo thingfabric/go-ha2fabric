@@ -509,6 +509,23 @@ func (s *Server) SetState(entityID, state string, attrs map[string]any) {
 	s.fire(ha.EventStateChanged, map[string]any{"entity_id": entityID, "old_state": old, "new_state": next})
 }
 
+// RemoveState takes an entity out of the state machine and fires the
+// state_changed without a new state (homeassistant/core.py async_remove at
+// 2026.12.2).
+func (s *Server) RemoveState(entityID string) {
+	s.mu.Lock()
+	var old map[string]any
+	s.states = slices.DeleteFunc(s.states, func(st map[string]any) bool {
+		if st["entity_id"] != entityID {
+			return false
+		}
+		old = st
+		return true
+	})
+	s.mu.Unlock()
+	s.fire(ha.EventStateChanged, map[string]any{"entity_id": entityID, "old_state": old, "new_state": nil})
+}
+
 // State returns the state object the fake holds for an entity.
 func (s *Server) State(entityID string) map[string]any {
 	s.mu.Lock()
