@@ -99,7 +99,7 @@ func TestFloorsFile(t *testing.T) {
 }
 
 // TestHAFloorHoldsItsSpread: internal/ha's floor holds
-// both ends of its measured run-to-run spread (94.7 to 96.5),
+// both ends of its measured run-to-run spread (95.8 to 97.1),
 // so the coverage job is not red on a high or a low run. The values are
 // in tenths of a point.
 func TestHAFloorHoldsItsSpread(t *testing.T) {
@@ -107,7 +107,7 @@ func TestHAFloorHoldsItsSpread(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, tenths := range []int{965, 959, 952, 947} {
+	for _, tenths := range []int{971, 965, 961, 958} {
 		blocks := map[string]block{
 			module + "internal/ha/a.go:1.1,2.2": {stmts: tenths, covered: true},
 			module + "internal/ha/a.go:3.1,4.2": {stmts: 1000 - tenths, covered: false},
