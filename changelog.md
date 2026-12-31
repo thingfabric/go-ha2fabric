@@ -16,6 +16,33 @@ All notable changes to this project are documented here. The format follows
 - The add-on's daemon runs under an AppArmor profile of its own: it starts no other program, holds no capability and writes only under `/data`, its folder in `/run` and `/tmp`.
 - Dependabot's updates of GitHub Actions and base images wait for a person; only patch updates of Go modules outside the family merge on their own.
 - The images' build context leaves out local stores and environment files in every folder.
+- `SUPERVISOR_TOKEN` stands in for `HA_TOKEN` only at the Supervisor's own address. An add-on environment with another
+  `HA_URL` needs an `HA_TOKEN` and does not start without one.
+- The web server closes a connection whose answer is not written within three minutes (event streams stay open), and
+  bounds the open connections: 256 in all and 128 from one address, counted apart for loopback clients, and 16 and 4
+  for clients `WEB_ALLOW` does not list. More are closed and logged (`web.connections_refused`).
+- The hot backup copies, adopts and removes only the daemon's own stores: `STORE_PATH`, `ha2fabric.db` and
+  `ha2fabric-*.db`. A foreign `*.db` or `*.snapshot` in the same directory is left alone; a `.snapshot` that an
+  earlier version made of a foreign database stays there and can be deleted.
+- `BACKUP_SOCKET` needs a directory that belongs to the daemon's user and that no one else may write; `/tmp` is
+  refused, and so is a socket another daemon answers on. The daemon then runs without the hot backup. The add-on is
+  not affected.
+- `ha2fabric.backup.adopted` is logged at warn.
+
+### Fixed
+
+- A store that other users of the system could read — one created by a version before 0.5.2, copied or restored — is
+  set to 0600 at the start, with its companions and its snapshot, and logged (`ha2fabric.store_mode_tightened`).
+- A start that fails no longer deletes the snapshots of the last stop, and the snapshot beside a damaged store is
+  kept as the copy to come back from (`ha2fabric.store_damaged`).
+- The stop copies every store: a `STORE_PATH` not named `*.db`, a store that is a symbolic link, one with a journal
+  left by a crash, and one whose node did not stop in time.
+- Deleting a node removes its snapshot before its store, so a delete cut short does not bring the node back.
+- The documented manual reset names the snapshots, which brought the old controllers back at the next start.
+- `nodes.json` and `passcode.json` are written with their directory synced, and temporary files a killed write left
+  are removed at the start.
+- A refused `PASSCODE` or `ISSUE_URL` is no longer repeated in the error, and `-h` does not print `ISSUE_URL` from the
+  environment.
 
 ## [0.21.0] - 2026-12-30
 

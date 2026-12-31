@@ -10,6 +10,7 @@ internal/adapt      96
 internal/bridge     93
 internal/camera     95
 internal/config     98
+internal/datadir     94
 internal/expose     97
 internal/exposure   96
 internal/ha         94

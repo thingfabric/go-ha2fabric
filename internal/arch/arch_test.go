@@ -4,7 +4,7 @@
 // Package arch holds the module's architecture guard: go-fabric is used
 // through its facade only — node, device, contract, eligibility, logring
 // and the <cluster>def packages under cluster/spec/; the camera host alone
-// also cluster/camera, and the pure core (internal/plan) not even node —
+// also cluster/camera, the composition root alone also store, and the pure core (internal/plan) not even node —
 // and the daemon's own packages keep their layers: cmd/ha2fabric composes,
 // internal/plan decides, internal/bridge reconciles without the web UI or
 // the configuration, internal/exposure is the web UI's provider;
@@ -64,8 +64,14 @@ var testOnly = map[string]bool{"fabrictest": true, "controller/client": true, "c
 // returns (:159-166). No other package reaches it.
 var cameraOnly = map[string]bool{"cluster/camera": true}
 
+// rootOnly are the go-fabric packages the composition root alone may import
+// besides the facade: store, whose Snapshot copies the store of a node that
+// does not run, which no node answers for (cmd/ha2fabric/stores.go).
+var rootOnly = map[string]bool{"store": true}
+
 // cameraPkg is the package cameraOnly is for.
 const cameraPkg = "internal/camera"
+const rootPkg = "cmd/ha2fabric"
 
 // nodeFree are the packages that may not import go-fabric's node: the pure
 // core decides without one (internal/plan).
@@ -101,10 +107,11 @@ var layers = map[string][]string{
 	"internal/plan":      {"internal/ha", "internal/adapt", "internal/expose"},
 	"internal/bridge":    {"internal/ha", "internal/adapt", "internal/camera", "internal/plan"},
 	"internal/exposure":  {"internal/bridge", "internal/plan", "internal/ha", "internal/expose", "internal/selection"},
-	"internal/nodes":     {"internal/text"},
+	"internal/datadir":   {},
+	"internal/nodes":     {"internal/text", "internal/datadir"},
 	"internal/web":       {},
 	"internal/arch":      {},
-	"cmd/ha2fabric":      {"internal/bridge", "internal/camera", "internal/config", "internal/expose", "internal/exposure", "internal/ha", "internal/nodes", "internal/plan", "internal/selection", "internal/text", "internal/version", "internal/web"},
+	"cmd/ha2fabric":      {"internal/bridge", "internal/camera", "internal/config", "internal/datadir", "internal/expose", "internal/exposure", "internal/ha", "internal/nodes", "internal/plan", "internal/selection", "internal/text", "internal/version", "internal/web"},
 }
 
 // testLayers widen layers for a package's tests. internal/bridge's end to
@@ -152,7 +159,7 @@ func facadeImport(pkg, dep string, isTest bool) bool {
 	if pkg == adaptPkg && !isTest {
 		return adaptGoFabric[dep]
 	}
-	return facade[dep] || isDef(dep) || isTest && testOnly[dep] || pkg == cameraPkg && cameraOnly[dep]
+	return facade[dep] || isDef(dep) || isTest && testOnly[dep] || pkg == cameraPkg && cameraOnly[dep] || pkg == rootPkg && rootOnly[dep]
 }
 
 func TestImports(t *testing.T) {
