@@ -168,7 +168,8 @@ add-ons you trust as an administrator, and remove a fabric on the Fabrics
 page that nobody paired ([operations page, "Co-installed add-ons"](https://github.com/thingfabric/go-ha2fabric/blob/main/docs/operations.md#the-web-ui)).
 
 The add-on runs under its own AppArmor profile (`apparmor.txt`), which
-lets it write under `/data` only. Inside the container the daemon runs as
+lets it write under `/data` only and lets the daemon itself start no other
+program and hold no capability. Inside the container the daemon runs as
 root, by decision: the Supervisor creates its API socket
 (`/run/supervisor/api/supervisor.sock`) owned by root with mode `0600` and
 leaves access to whoever has the socket's directory mounted (Supervisor
