@@ -78,10 +78,10 @@ type Options struct {
 	// sync whose diff added, replaced or removed a device, and handed on,
 	// once, by the first sync from then on whose batch returned nil. A host
 	// that rebuilds on its own publishes endpoints_changed after its
-	// rebuild returned nil (go-fabric-ui docs/embedding.md:223-225 at
-	// v0.35.0), and the web UI clears its "not in effect" notice on that
-	// event only (go-fabric-ui ui/src/lib/store.svelte.ts:482-491 at
-	// v0.35.0). ctx is the sync's that made the change.
+	// rebuild returned nil (go-fabric-ui docs/embedding.md:237-239 at
+	// v0.37.0), and the web UI clears its "not in effect" notice on that
+	// event only (go-fabric-ui ui/src/lib/store.svelte.ts:560-569 at
+	// v0.37.0). ctx is the sync's that made the change.
 	OnChange func(ctx context.Context, exposure []string, endpoints bool)
 	// Retry is the first wait before a sync that failed while Home Assistant
 	// stays connected is tried again; it doubles with each failure up to
@@ -434,8 +434,8 @@ func (b *Bridge) Disconnected(error) {
 // Assistant's unavailable state through its plan's Apply, as a
 // state_changed to unavailable does: Apply sets the device's reachability
 // and forgets the entity's event baselines, so the first state after the
-// outage does not replay a press (go-hamapping plan.go:720-728,
-// events.go:85-96 at v0.20.0). A rider on its primary's device sets no
+// outage does not replay a press (go-hamapping plan.go:763-771,
+// events.go:85-96 at v0.21.0). A rider on its primary's device sets no
 // reachability; its clusters take the unavailable state, so a riding
 // measurement (a battery, a temperature) reads null until the reconnect's
 // sync, as after a state_changed to unavailable. A served device no plan
@@ -1257,7 +1257,7 @@ var buildPlan = (*hamapping.Plan).Build
 // reassembly the node still serves the topology before until the next
 // batch reassembles (endpointsDone), and a closed plan's device served
 // meanwhile refuses a handled command and answers a change line's success
-// without handing it on (go-hamapping plan.go:836-842 at v0.20.0).
+// without handing it on (go-hamapping plan.go:879-885 at v0.21.0).
 func (b *Bridge) closePlans(next map[string]*group) {
 	used := map[*hamapping.Plan]bool{}
 	for _, g := range next {
@@ -1443,7 +1443,7 @@ func (b *Bridge) build(ctx context.Context, p *plan.Group) (*group, []hamapping.
 		// The command functions before Build, so no built device ever takes a
 		// controller's command without them: a handled command is refused and a
 		// change line's reaches no one while none is set (go-hamapping
-		// plan.go:771-788 at v0.20.0).
+		// plan.go:814-831 at v0.21.0).
 		hp.OnChange(b.onCommand(p.Regs))
 		hp.OnDiscard(b.onDiscard)
 		g := &group{Group: p, plan: hp}
@@ -1480,7 +1480,7 @@ func (b *Bridge) build(ctx context.Context, p *plan.Group) (*group, []hamapping.
 		}
 		b.log.Warn("bridge.build_failed", slog.String("device", p.Device.Name.Default), slog.String("error", err.Error()))
 		// A plan builds once and a failed one serves nothing (go-hamapping
-		// plan.go:567-571 at v0.20.0): closed here, with its command functions,
+		// plan.go:609-613 at v0.21.0): closed here, with its command functions,
 		// and not kept on the group.
 		closePlan(hp)
 		g.plan = nil

@@ -613,8 +613,8 @@ func loopback(hostPort string) bool {
 }
 
 // allowedHost says what is wrong with a WEB_ALLOWED_HOSTS entry, or "":
-// go-fabric-ui's rules for Options.AllowedHosts (fabricui/host.go:100-120
-// at v0.35.0), checked here so a wrong value fails at start like every
+// go-fabric-ui's rules for Options.AllowedHosts (fabricui/host.go:105-125
+// at v0.37.0), checked here so a wrong value fails at start like every
 // other option instead of after the node opened its store. An IP address
 // needs no entry: the Host check admits every one.
 func allowedHost(h string) string {
