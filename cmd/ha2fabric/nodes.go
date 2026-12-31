@@ -269,15 +269,22 @@ func (s *served) install(r *nodeRun) {
 // UI shows it: the token refused, Home Assistant not connected, its list
 // not read for a while (the bridge's SyncFailure), or the read under way.
 func (s *served) pendingReason(br *bridge.Bridge) string {
+	_, refused := s.client.TokenRefused()
+	return pendingText(refused, s.client.Connected(), br.View())
+}
+
+// pendingText is [served.pendingReason]'s text.
+func pendingText(refused, connected bool, v bridge.View) string {
 	const then = "; the node starts once Home Assistant's device list is applied"
-	if _, refused := s.client.TokenRefused(); refused {
+	switch {
+	case refused:
 		return "Home Assistant refuses the access token" + then
-	}
-	if !s.client.Connected() {
+	case !connected:
 		return "waiting for Home Assistant, which is not connected" + then
-	}
-	if f := br.View().SyncFailure; f != nil {
-		return "Home Assistant's device list could not be read (" + f.Message + "), retrying" + then
+	case v.SyncFailure != nil:
+		// The fact only: this reason is shown to a user without rights too, and
+		// the error's text is Home Assistant's.
+		return "Home Assistant's device list could not be read (the log says why: bridge.sync_failed), retrying" + then
 	}
 	return "reading Home Assistant's device list" + then
 }

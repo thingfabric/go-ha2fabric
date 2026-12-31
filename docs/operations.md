@@ -183,7 +183,8 @@ warn once more when it is still pending after two minutes, and
 `ha2fabric.node_started` with `waited` when it starts. The web UI's status
 page and `GET /api/v1/nodes` show `state: pending` with the reason (Home
 Assistant refuses the token, is not connected, its list could not be read
-— retrying —, or the list is being read) and since when; the node's other
+— retrying; the error is in the log only, `bridge.sync_failed`, since the
+reason is shown to users without rights too —, or the list is being read) and since when; the node's other
 routes answer `503 node_pending`. A node created in the web UI is answered
 within 10 seconds, pending if Home Assistant has not answered by then; an
 erased node's come-back is pending when the erase returns. A node whose
