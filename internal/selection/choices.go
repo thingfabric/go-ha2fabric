@@ -152,39 +152,25 @@ func (s *Store) followed(registry Registry) (next map[string]Choice, moved bool)
 }
 
 // oneEach leaves each entity id to one choice, since the file names the
-// choices by it: that of the entity that has it now, else that of an entity
-// without a registry entry. Another choice keeps its registry entry's id
-// alone; one without an entry goes, its entity id being another entity's with
-// a choice of its own.
+// choices by it: that of the entity that has it now. Another choice under it
+// keeps its registry entry's id alone; one without an entry goes, its entity id
+// being another entity's with a choice of its own. Two choices share an entity
+// id only when one of them has just moved to it.
 func oneEach(choices map[string]Choice, at map[string]string) {
-	rank := func(c Choice) int {
-		switch {
-		case c.ID != "" && at[c.ID] != "":
-			return 2
-		case c.ID == "":
-			return 1
+	holds := map[string]string{} // the holder's id by entity id
+	for _, c := range choices {
+		if now := at[c.ID]; c.ID != "" && now != "" {
+			holds[now] = c.ID
 		}
-		return 0
 	}
-	first := map[string]string{}
-	for _, k := range slices.Sorted(maps.Keys(choices)) {
-		c := choices[k]
-		if c.EntityID == "" {
-			continue
-		}
-		loser := k
-		if had, taken := first[c.EntityID]; !taken || rank(c) > rank(choices[had]) {
-			first[c.EntityID] = k
-			loser = had
-		}
-		if loser == "" {
-			continue
-		}
-		if l := choices[loser]; l.ID == "" {
-			delete(choices, loser)
-		} else {
-			l.EntityID = ""
-			choices[loser] = l
+	for k, c := range choices {
+		switch id, held := holds[c.EntityID]; {
+		case !held || c.ID == id:
+		case c.ID == "":
+			delete(choices, k)
+		default:
+			c.EntityID = ""
+			choices[k] = c
 		}
 	}
 }
