@@ -209,7 +209,10 @@ therefore nominal — one video, audio and snapshot stream, the values of
 go-hamapping's camera row and its caveat (`rows/camera.yaml` at v0.20.0) —
 since Home Assistant names no codec, resolution or frame rate
 (`camera/entity.py:513-536`). A relay without a media stack needs no
-codec of its own and adds no hop to the stream.
+codec of its own and adds no hop to the stream. For the same reason a
+controller cannot mute the microphone: Home Assistant has no command for it,
+so the write of `MicrophoneMuted` true is refused rather than stored without
+effect.
 
 ## SolicitOffer not served
 
