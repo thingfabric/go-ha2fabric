@@ -365,3 +365,37 @@ func TestCandidateTextIsClean(t *testing.T) {
 		}
 	}
 }
+
+// TestRegistry: an entry that did not decode is in the registry without an id,
+// so no choice is taken for it, and the web UI keys its entity by entity id,
+// as one without an entry.
+func TestRegistry(t *testing.T) {
+	r := plan.Registry(&ha.Snapshot{Entities: []ha.EntityEntry{{ID: "a1", EntityID: "light.a"}}, Skipped: ha.Skipped{Entities: []string{"light.b"}}})
+	if id, ok := r["light.b"]; len(r) != 2 || r["light.a"] != "a1" || !ok || id != "" {
+		t.Fatalf("registry %v", r)
+	}
+	for id, want := range map[string]string{"light.a": "a1", "light.b": "light.b", "light.yaml": "light.yaml"} {
+		if got := plan.ItemKey(r, id); got != want {
+			t.Errorf("%s: key %s, want %s", id, got, want)
+		}
+	}
+}
+
+// TestOversizedReason: a state under the cap was dropped with the others of a
+// list too large altogether, and the reason does not name the cap.
+func TestOversizedReason(t *testing.T) {
+	one, many := plan.OversizedReason(ha.MaxStateBytes+1), plan.OversizedReason(ha.MaxStateBytes)
+	if !strings.Contains(one, "over ") || strings.Contains(one, "altogether") || !strings.Contains(many, "altogether") {
+		t.Fatalf("%q, %q", one, many)
+	}
+}
+
+// TestMergeVerdictsOfTheLastPlan: the last plan's word reaches the entities
+// that are still candidates; one that is gone does not come back.
+func TestMergeVerdictsOfTheLastPlan(t *testing.T) {
+	now := []plan.Verdict{{EntityID: "light.a"}, {EntityID: "light.new"}}
+	plan.MergeVerdicts(now, []hamapping.Verdict{{Key: "light.gone", Row: "light/on_off"}, {Key: "light.a", Row: "light/dimmable"}})
+	if len(now) != 2 || now[0].Row != "light/dimmable" || now[1].Row != "" {
+		t.Fatalf("verdicts %+v", now)
+	}
+}
