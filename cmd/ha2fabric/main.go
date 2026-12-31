@@ -116,9 +116,12 @@ func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.W
 		gate = newSupervisorGate(cfg.SupervisorToken, cfg.SupervisorSocket, logger)
 	}
 
-	// A restore leaves the snapshots without their stores: they become
-	// the stores before any opens (#104, the hot backup).
-	if err := adoptSnapshots(filepath.Dir(cfg.StorePath), logger); err != nil {
+	// Before any store opens: every store is the daemon's user's alone, and
+	// a restore's snapshots without their stores become the stores (#104,
+	// the hot backup).
+	stores := newStoreDir(cfg.StorePath, logger)
+	stores.tighten()
+	if err := stores.adopt(); err != nil {
 		logger.Error("ha2fabric.backup", slog.String("error", err.Error()))
 		return 1
 	}
@@ -186,10 +189,21 @@ func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.W
 		return 0
 	}
 	if err != nil {
-		logger.Error("ha2fabric.node", slog.String("error", err.Error()))
+		attrs := []any{slog.String("error", err.Error())}
+		if _, serr := os.Lstat(nodes.SnapshotName(cfg.StorePath)); serr == nil {
+			attrs = append(attrs, slog.String("snapshot", nodes.SnapshotName(cfg.StorePath)), slog.String("hint", "if the store is damaged: "+keptHint))
+		}
+		logger.Error("ha2fabric.node", attrs...)
 		return 1
 	}
 	fl := newFleet(rctx, cfg, client, fan, reg, logger)
+	// The nodes are built: the snapshots of the last stop have done their
+	// work. The check is a local read, which a stop does not cut short.
+	damaged, err := stores.settle(context.WithoutCancel(rctx))
+	if err != nil {
+		logger.Warn("ha2fabric.backup", slog.String("error", err.Error()))
+	}
+	hb := &hotBackup{storeDir: stores, def: def, fl: fl, damaged: damaged}
 	if gate != nil {
 		wg.Go(func() { gate.run(rctx) })
 	}
@@ -201,7 +215,6 @@ func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.W
 			logger.Error("ha2fabric.backup", slog.String("socket", cfg.BackupSocket), slog.String("error", err.Error()),
 				slog.String("hint", "the daemon serves no hot backup: the add-on's backups fail until the socket opens"))
 		} else {
-			hb := &hotBackup{dir: filepath.Dir(cfg.StorePath), def: def, fl: fl, log: logger}
 			wg.Go(func() {
 				if err := serveBackup(rctx, l, cfg.BackupSocket, hb); err != nil {
 					logger.Error("ha2fabric.backup", slog.String("error", err.Error()))
@@ -271,7 +284,7 @@ func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.W
 	})
 	stopping.Wait()
 	if cfg.SnapshotOnStop {
-		snapshotAtStop(filepath.Dir(cfg.StorePath), logger)
+		hb.atStop(context.WithoutCancel(ctx))
 	}
 	select {
 	case err := <-webErr:

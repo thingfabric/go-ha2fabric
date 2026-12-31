@@ -131,7 +131,8 @@ the copy, the add-on writes a consistent snapshot of each store
 (`<store>.snapshot`) and the backup holds those instead of the live
 files; right after it, the snapshots are deleted. Restoring the backup
 brings the stores back as of that moment — the paired controllers, keys
-and endpoint numbers, so the controllers do not pair again. A stopped
+and endpoint numbers, so the controllers do not pair again; a controller
+you removed after the backup has its access again. A stopped
 add-on wrote its snapshots at its stop. If a backup reports that the
 add-on's pre-backup command failed, the add-on's part of that backup is
 missing: look at its log (`ha2fabric.backup`). If it reports that the

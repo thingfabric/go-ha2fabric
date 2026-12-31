@@ -19,11 +19,13 @@ import (
 	"testing"
 	"time"
 
+	fabricui "thingfabric.dev/go-fabric-ui/fabricui"
 	"thingfabric.dev/go-fabric/node"
 
 	"thingfabric.dev/go-ha2fabric/internal/config"
 	"thingfabric.dev/go-ha2fabric/internal/ha"
 	"thingfabric.dev/go-ha2fabric/internal/ha/hatest"
+	"thingfabric.dev/go-ha2fabric/internal/nodes"
 )
 
 // restoreSeams puts the node seams back after a test.
@@ -257,6 +259,23 @@ func TestEraseAfterStopRefused(t *testing.T) {
 	}()
 	if !errors.Is(err, errStopping) || reset {
 		t.Fatalf("erase after the stop: err=%v reset=%v, want errStopping and no reset", err, reset)
+	}
+}
+
+// TestFleetRefusesOnceTheDaemonStops: a request that gets the fleet's lock
+// after the stop began — Close gave up waiting for it — changes nothing.
+func TestFleetRefusesOnceTheDaemonStops(t *testing.T) {
+	base, cancel := context.WithCancel(context.Background())
+	cancel()
+	f := &fleet{base: base, members: []*member{{rec: nodes.Node{Key: "alexa"}}}}
+	if _, err := f.Create(context.Background(), fabricui.NodeSpec{Label: "x"}); !errors.Is(err, errStopping) {
+		t.Errorf("Create: %v", err)
+	}
+	if err := f.Delete(context.Background(), "alexa"); !errors.Is(err, errStopping) {
+		t.Errorf("Delete: %v", err)
+	}
+	if err := f.Erase(context.Background(), "alexa"); !errors.Is(err, errStopping) {
+		t.Errorf("Erase: %v", err)
 	}
 }
 

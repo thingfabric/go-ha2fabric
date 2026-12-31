@@ -36,13 +36,18 @@ a new installation. Keep it on storage that
 survives restarts and upgrades, protect it like a key (it holds private
 keys unencrypted), back it up with the daemon stopped or hot (Hot backup,
 below; the add-on is backed up hot), and never run two copies of one
-store.
+store. A store that group or others may read — written by a version before
+0.5.2, copied, restored — is set to 0600 at the start with its companions
+and its snapshot (`ha2fabric.store_mode_tightened`); until then other users
+of the system could read its keys, so where one may have, erase the node and
+pair it again.
 
 ### Hot backup
 
 A running daemon with `BACKUP_SOCKET` writes a consistent copy of every
-store (`*.db` in the store's directory, and `STORE_PATH` under another
-name) when asked: `ha2fabric --backup snapshot --backup-socket <socket>`
+store — `STORE_PATH`, `ha2fabric.db` and `ha2fabric-*.db` in its directory;
+any other file there, a foreign `*.db` or `*.snapshot` too, is left alone —
+when asked: `ha2fabric --backup snapshot --backup-socket <socket>`
 writes them, `ha2fabric --backup remove --backup-socket <socket>` deletes
 them. The copy of `ha2fabric.db` is `ha2fabric.db.snapshot`, of a web UI
 node's `ha2fabric-<key>.db` `ha2fabric-<key>.db.snapshot`. The socket is
@@ -58,8 +63,9 @@ running node", at v0.51.0):
   atomically, mode 0600; a pending node's store the same way. A store no
   node holds — a node whose start failed or that did not come back from
   an erase, a store no node names —
-  is copied as the closed file it is; one with a journal or write-ahead
-  log beside it fails the request. While it runs, no node is created,
+  is copied the same way through a handle of its own, which plays back a
+  journal a crash left. A store that is a symbolic link is followed; a
+  directory under a store's name fails the request. While it runs, no node is created,
   renamed, erased or deleted, and it waits for one that is. The request is
   all or nothing: on a failure the copies already written are removed,
   the command prints the error and exits `1`, and the log says
@@ -82,13 +88,28 @@ running node", at v0.51.0):
   (`ha2fabric.backup.adopted`), removing that store's stale companions
   first, and the nodes start with the fabrics, keys and endpoint numbers of
   the snapshot, so the controllers do not pair again. A snapshot beside its
-  live store is not adopted but removed (`ha2fabric.backup.snapshot_dropped`),
-  as is a temporary file of an interrupted snapshot (the daemon test
-  `TestHotBackup` measures the cycle, the endpoint numbers included).
+  live store is not adopted but removed (`ha2fabric.backup.snapshot_dropped`)
+  once every node is built and SQLite's `quick_check` finds the store sound;
+  a start that fails before that leaves every snapshot. A temporary file of
+  an interrupted snapshot goes too (the daemon test
+  `TestHotBackup` measures the cycle, the endpoint numbers included). The
+  controllers a restored snapshot brings back include one that was removed
+  after it was written: check the Fabrics page.
+- **A damaged store.** A snapshot beside a store that is not sound is the
+  good copy and stays: the start names it (`ha2fabric.store_damaged`; for the
+  configured node, whose damaged store ends the daemon, the
+  `ha2fabric.node` line), the hot backup and the stop leave it as it is and
+  count it as that store's, and `--backup remove` spares it. The daemon does
+  not go back to it by itself: stop it, move the damaged store and its
+  `-journal`, `-wal` and `-shm` away and start again. Without a snapshot the
+  damaged file goes into the backup as it is, so the other stores' backup
+  does not fail with it.
 - **While stopped.** With `SNAPSHOT_ON_STOP=true` the daemon copies every
-  closed store to its snapshot once its nodes stopped
-  (`ha2fabric.backup.stop_snapshot`; a store with a journal beside it is
-  left out with `ha2fabric.backup.stop_snapshot_failed`), so a backup that
+  store to its snapshot once its nodes stopped
+  (`ha2fabric.backup.stop_snapshot`), also one whose node did not stop in
+  time: the copy is one consistent read. A store whose node is still being
+  created, erased or deleted then is left out
+  (`ha2fabric.backup.stop_snapshot_failed`). So a backup that
   excludes the live stores holds them while the daemon is stopped; the
   next start removes them. A daemon that ended without its stop (killed,
   crashed) wrote none: a backup of the stopped add-on then holds no store.
@@ -427,6 +448,9 @@ The lines to know:
 | `ha2fabric.node_limit` | warn | At start: `nodes.json` holds more nodes (`nodes`) than `NODE_LIMIT` (`limit`) allows; all start, the web UI creates no more (Nodes). |
 | `nodes.label_refused` | warn | A node's label in `nodes.json` (`node`) carries a control or bidirectional control character; the node runs with it cleaned (`label`) until it is renamed in the web UI (Files). |
 | `nodes.not_synced` | warn | The data directory did not sync (`error`) after `nodes.json` or `passcode.json` was written or a deleted node's files were removed: the change is made, but a power failure may undo it (Files). |
+| `ha2fabric.store_mode_tightened` | warn | At start: a store, one of its companions or its snapshot (`file`) had a mode wider than 0600 (`was`) and was set to 0600; `ha2fabric.store_mode_wide` when that failed (Files). |
+| `ha2fabric.store_damaged` | error | A `store` is not sound (`error`); its `snapshot` is kept as the copy to come back from (Hot backup, A damaged store). |
+| `ha2fabric.backup.adopted` | warn | At start: a snapshot without its store became the store, as after a restore; the controllers paired when it was written have access (Hot backup). |
 | `nodes.mode_tightened` | warn | `nodes.json` or `passcode.json` (`file`) had a mode wider than 0600 (`was`) and was set to 0600 (Files). |
 | `ha2fabric.stop_budget` | warn | At stop: the web server or the Home Assistant connection did not end within the budget; the nodes stop anyway (Erase and factory reset). |
 | `ha2fabric.web_stop` | warn | At stop: the web server's shutdown failed (`error`), e.g. a request still open at its deadline. |
@@ -1049,8 +1073,12 @@ Compose kill after 10 seconds unless told otherwise: run it with
 second signal ends the process at once; a signal during the start is an
 ordinary stop (exit 0).
 
-The manual way: stop the daemon and delete the store file (and a `-journal` next to it);
-for every node, delete the `ha2fabric-*.db` and `selection-*.json` files
-and `nodes.json` too, or delete one node in the web UI.
+The manual way: stop the daemon and delete the store file, a `-journal` next
+to it and its snapshot (`ha2fabric.db.snapshot`), which `SNAPSHOT_ON_STOP`,
+always on in the add-on, wrote at that stop; for every node, delete the
+`ha2fabric-*.db`, `ha2fabric-*.db.snapshot` and `selection-*.json` files
+and `nodes.json` too, or delete one node in the web UI. A snapshot left
+without its store is taken for a restored backup: the next start adopts it
+(`ha2fabric.backup.adopted`), and every controller has its access again.
 The next start pairs from nothing; the controllers keep a dead bridge until
 they are told to remove it. Home Assistant is untouched.
