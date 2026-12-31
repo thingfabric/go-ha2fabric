@@ -70,8 +70,10 @@ var cameraOnly = map[string]bool{"cluster/camera": true}
 var rootOnly = map[string]bool{"store": true}
 
 // cameraPkg is the package cameraOnly is for.
-const cameraPkg = "internal/camera"
-const rootPkg = "cmd/ha2fabric"
+const (
+	cameraPkg = "internal/camera"
+	rootPkg   = "cmd/ha2fabric"
+)
 
 // nodeFree are the packages that may not import go-fabric's node: the pure
 // core decides without one (internal/plan).
