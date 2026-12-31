@@ -717,6 +717,14 @@ Limits:
   RESOURCE_EXHAUSTED when that `End` cannot be queued.
 - The controller's ICE servers are not relayed; Home Assistant's provider
   uses its own (`camera/entity.py:484-494`).
+- The microphone cannot be muted from a controller: a write of
+  `MicrophoneMuted` true is refused with CONSTRAINT_ERROR, and the attribute
+  always reads false. Home Assistant has no command for it, and the camera's
+  sound goes to the controller without passing the daemon; a camera shown as
+  muted would still be heard. Mute it at the camera, or take it off the
+  bridge. Nor does the daemon compare the offer with the allocated
+  streams: an offer with an audio section gets the camera's sound, also when
+  the controller allocated video only.
 - The stream declaration is nominal: Home Assistant names no codec,
   resolution or frame rate (`camera/entity.py:513-536`); the daemon
   allocates one video, one audio and one snapshot stream and changes

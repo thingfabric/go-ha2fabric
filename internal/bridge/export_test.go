@@ -115,3 +115,21 @@ func AfterBuild(t *testing.T, fn func(ctx context.Context, p *hamapping.Plan, de
 }
 
 func discard() *slog.Logger { return slog.New(slog.DiscardHandler) }
+
+// Device is the device that serves entity id.
+func Device(ctx context.Context, b *Bridge, id string) *device.Device {
+	out := make(chan *device.Device, 1)
+	b.work <- func(context.Context) {
+		if g := b.owner[id]; g != nil {
+			out <- g.plan.DeviceFor(id)
+			return
+		}
+		out <- nil
+	}
+	select {
+	case d := <-out:
+		return d
+	case <-ctx.Done():
+		return nil
+	}
+}

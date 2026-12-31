@@ -931,6 +931,11 @@ func (b *Bridge) syncConnected(ctx context.Context, since time.Time) error {
 		}
 		return errors.Join(opErrs...)
 	})
+	for id, h := range b.hosts {
+		if merr := h.Unmute(ctx); merr != nil {
+			b.log.Warn("bridge.camera_muted", slog.String("entity", id), slog.String("error", merr.Error()))
+		}
+	}
 	if err != nil {
 		b.log.Error("bridge.batch", slog.String("error", err.Error()))
 	}

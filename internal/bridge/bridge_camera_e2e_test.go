@@ -18,6 +18,7 @@ import (
 	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/controller/client"
 	"thingfabric.dev/go-fabric/datatype"
+	"thingfabric.dev/go-fabric/device"
 	"thingfabric.dev/go-fabric/fabrictest"
 
 	"thingfabric.dev/go-ha2fabric/internal/bridge"
@@ -328,5 +329,50 @@ func TestCameraEvictionEndToEnd(t *testing.T) {
 	slices.Sort(want)
 	if !slices.Equal(cur, want) {
 		t.Fatalf("CurrentSessions %v, want %v (the first, %d, evicted)", cur, want, ids[0])
+	}
+}
+
+// TestCameraMicrophoneIsNeverShownMuted: a controller that mutes a camera's
+// microphone is refused, since the camera's sound goes on; no controller reads
+// "muted", also not from a value the node stored earlier.
+func TestCameraMicrophoneIsNeverShownMuted(t *testing.T) {
+	const id = "camera.front_door"
+	e := newEnv(t, expose.Rule{Assist: true}, func(o *setup) { o.camera = true })
+	e.commission()
+	cam := e.mustEndpoint(id)
+	muted := func() bool {
+		t.Helper()
+		values, err := fabrictest.ReadCluster(e.ctx, e.pair, cam, csdef.ClusterID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		st, _ := csdef.StateFrom(values)
+		return st.MicrophoneMuted
+	}
+	write := func(v bool) error {
+		return fabrictest.Write(e.ctx, e.pair, client.AttributeAt(cam, csdef.ClusterID, csdef.AttrMicrophoneMuted), spec.Bool(v))
+	}
+	if err := write(true); err == nil || muted() {
+		t.Fatalf("the mute was taken: %v, muted %v", err, muted())
+	}
+	if err := write(false); err != nil {
+		t.Fatalf("a write of the value it has: %v", err)
+	}
+
+	// A value stored before: the device leaves and comes back with it.
+	av, err := device.ServerOf[csdef.Server](bridge.Device(e.ctx, e.br, id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	on := true
+	if err := av.Set(e.ctx, csdef.Patch{MicrophoneMuted: &on}); err != nil || !muted() {
+		t.Fatalf("precondition: %v", err)
+	}
+	for _, exposed := range []bool{false, true} {
+		e.ha.SetExposed(id, exposed)
+		e.eventually("the camera's exposure", func() bool { _, ok := e.endpoint(id); return ok == exposed })
+	}
+	if cam = e.mustEndpoint(id); muted() {
+		t.Fatal("the camera came back muted")
 	}
 }
