@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	hamapping "sukramj.dev/go-hamapping"
 	"thingfabric.dev/go-fabric/cluster/spec"
 	wcdef "thingfabric.dev/go-fabric/cluster/spec/windowcovering"
 	"thingfabric.dev/go-fabric/contract"
@@ -63,7 +62,7 @@ func (e *env) coverTiltNull(ep datatype.EndpointNumber) bool {
 // @2026.12.2) — and their commands reach Home Assistant: the tilt-only
 // cover's open and close move the tilt — with OPEN_TILT and CLOSE_TILT
 // through open_cover_tilt and close_cover_tilt since go-hamapping v0.15.0
-// (rows/cover.yaml at v0.20.0, UpOrOpen and DownOrClose with method
+// (rows/cover.yaml at v0.21.0, UpOrOpen and DownOrClose with method
 // open_tilt / close_tilt), set_cover_tilt_position before — and without
 // SET_TILT_POSITION they call open_cover_tilt and close_cover_tilt, its
 // tilt position is unknown and a GoToTiltPercentage between 0 and 100 % is
@@ -143,8 +142,11 @@ func TestCoverShapesBuild(t *testing.T) {
 			in := plan.Input{Rule: expose.Rule{Include: []string{"*"}}, Ports: camera.DryPorts}
 			_, groups := plan.Assess(snap, in)
 			for _, g := range groups {
-				hp, mv := hamapping.Map(g.Device, g.Entities, plan.MapOptions(g.Regs, g.Names, in.Ports))
-				_, err := hp.Build(context.Background())
+				hp, mv, err := plan.Map(g, g.Entities, in.Ports)
+				if err != nil {
+					t.Fatal(err)
+				}
+				_, err = hp.Build(context.Background())
 				if err != nil && mv[0].State != contract.EligibilityUnmappable {
 					t.Errorf("device_class %v features %d: %s and refused: %v", dc, feat, mv[0].State, err)
 				}
@@ -192,7 +194,7 @@ func TestSelect256Options(t *testing.T) {
 // secondBattery gives the climate sensor's device (dev-zha-1) a second
 // battery: sensor.outdoor joins it as one. Both batteries ride on the
 // temperature sensor's endpoint and go-fabric refuses the second
-// (go-hamapping plan_build_test.go TestBuildErrorOwner at v0.20.0), a
+// (go-hamapping plan_build_test.go TestBuildErrorOwner at v0.21.0), a
 // shape go-hamapping's Map calls mappable. It returns the battery
 // go-fabric refused and the one it kept.
 func (e *env) secondBattery() (refused, kept plan.Verdict) {

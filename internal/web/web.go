@@ -15,7 +15,7 @@
 // probes. GET /livez, under the same gate, answers 200 "ok" whenever the server
 // serves: the add-on's watchdog asks it. The UI's URLs are relative, so it works
 // under Ingress's path prefix (go-fabric-ui docs/embedding.md, "Behind an
-// Ingress", at v0.35.0). Since go-fabric-ui v0.10 the handler checks every
+// Ingress", at v0.37.0). Since go-fabric-ui v0.10 the handler checks every
 // request's Host: loopback names and IP addresses pass, a DNS name only when it
 // is in UI.AllowedHosts (WEB_ALLOWED_HOSTS) or UI.AllowHost admits the request —
 // in the add-on the Ingress proxy's source address, since the proxy forwards the
@@ -92,11 +92,11 @@ type limits struct {
 // judgement.
 //
 // write is above the longest work an administrator's request may do —
-// go-fabric-ui gives it two minutes (fabricui/handlers_node.go:780-788 at
-// v0.35.0, detachedTimeout) — and leaves a minute to send the answer. An
+// go-fabric-ui gives it two minutes (fabricui/handlers_node.go:823-831 at
+// v0.37.0, detachedTimeout) — and leaves a minute to send the answer. An
 // event stream (GET /api/v1/node/stream) is not cut by it: go-fabric-ui
 // replaces the deadline before each write of a stream, the heartbeat's
-// included (fabricui/stream.go:104-108 at v0.35.0).
+// included (fabricui/stream.go:120-124 at v0.37.0).
 //
 // One address may hold go-fabric-ui's event streams, 64 at once
 // (fabricui.DefaultMaxStreams), and as many connections besides: behind

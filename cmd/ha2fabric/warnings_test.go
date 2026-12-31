@@ -132,7 +132,8 @@ func TestTokenRefusedWarning(t *testing.T) {
 	srv := hatest.New(t)
 	web := freePort(t, "tcp")
 	env := config.MapEnv(map[string]string{
-		"HA_URL": srv.URL(), "HA_TOKEN": "wrong",
+		// The status names the reason to an administrator only.
+		"HA_URL": srv.URL(), "HA_TOKEN": "wrong", "WEB_ADMIN": "true",
 		"STORE_PATH": filepath.Join(t.TempDir(), "ha2fabric.db"), "LISTEN": freePort(t, "udp"), "WEB_LISTEN": web,
 	})
 	d := startDaemonPending(t, env, web)

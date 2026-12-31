@@ -21,6 +21,7 @@ import (
 
 	"thingfabric.dev/go-ha2fabric/internal/adapt"
 	"thingfabric.dev/go-ha2fabric/internal/ha"
+	"thingfabric.dev/go-ha2fabric/internal/surface"
 	"thingfabric.dev/go-ha2fabric/internal/text"
 )
 
@@ -108,7 +109,10 @@ func TestEntitiesMeetTheirRows(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			e := entity(c.st.EntityID, c.st)
-			p, verdicts := hamapping.Map(adapt.OwnDevice(c.st.EntityID, c.name), []model.Entity{e})
+			p, verdicts, err := hamapping.Map(surface.Policies(), adapt.OwnDevice(c.st.EntityID, c.name), []model.Entity{e})
+			if err != nil {
+				t.Fatal(err)
+			}
 			if len(verdicts) != 1 {
 				t.Fatalf("verdicts %+v", verdicts)
 			}
@@ -194,7 +198,7 @@ func TestEntityDescription(t *testing.T) {
 // tilt_start_angle and tilt_end_angle reach Description.Extra unchanged,
 // so go-hamapping folds the tilt onto Matter's axis by the cover's own ends
 // (go-hamapping changelog.md [0.15.0], "What a host must do"; the values of
-// its rows_cover_test.go TestCoverTiltFolds, "50/[0,100]", at v0.20.0):
+// its rows_cover_test.go TestCoverTiltFolds, "50/[0,100]", at v0.21.0):
 // open at 50 and closed at both ends, Home Assistant's 25 and 75 are half
 // closed and 50 open. Without them the default ends hold, 100 - position.
 func TestCoverTiltEnds(t *testing.T) {
@@ -221,7 +225,10 @@ func TestCoverTiltEnds(t *testing.T) {
 				maps.Copy(a, c.attrs)
 				st := state("cover.t", "open", a)
 				e := entity("cover.t", st)
-				p, verdicts := hamapping.Map(adapt.OwnDevice("cover.t", c.name), []model.Entity{e})
+				p, verdicts, err := hamapping.Map(surface.Policies(), adapt.OwnDevice("cover.t", c.name), []model.Entity{e})
+				if err != nil {
+					t.Fatal(err)
+				}
 				if len(verdicts) != 1 || verdicts[0].Row != "cover/window_covering" {
 					t.Fatalf("verdicts %+v", verdicts)
 				}
@@ -464,7 +471,10 @@ func TestServiceClampsOutOfRange(t *testing.T) {
 func TestAppliedStateIsNotACommand(t *testing.T) {
 	st := state("switch.coffee", "off", map[string]any{"device_class": "outlet"})
 	e := entity("switch.coffee", st)
-	p, _ := hamapping.Map(adapt.OwnDevice("switch.coffee", "Coffee"), []model.Entity{e})
+	p, _, err := hamapping.Map(surface.Policies(), adapt.OwnDevice("switch.coffee", "Coffee"), []model.Entity{e})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := p.Build(context.Background()); err != nil {
 		t.Fatal(err)
 	}

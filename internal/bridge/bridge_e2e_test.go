@@ -87,7 +87,7 @@ func newEnv(t *testing.T, rule expose.Rule, edit ...func(*setup)) *env {
 	opts := s.Options
 	// A camera's offer is a large message, which the controller sends over
 	// TCP only (go-fabric cluster/camera/requestor_parity_matterjs_test.go:
-	// 474-493 at v0.51.0): the site runs on loopback sockets and the node
+	// 475-494 at v0.52.0): the site runs on loopback sockets and the node
 	// accepts TCP, as the daemon's config.Config.Node does with the camera on.
 	site := fabrictest.NewSite(t, fabrictest.Options{Clock: clock.System{}, Logger: logger(), Loopback: s.camera})
 	// The daemon's own node configuration on the site (go-fabric
@@ -100,8 +100,8 @@ func newEnv(t *testing.T, rule expose.Rule, edit ...func(*setup)) *env {
 	var dev *fabrictest.Device
 	if s.camera {
 		// fabrictest's AddNode clears the program's TCP roles
-		// (go-fabric fabrictest/device.go:350-355 at v0.51.0); a topology's
-		// Configure runs after the site's defaults (:333-335), so the camera env
+		// (go-fabric fabrictest/device.go:351-356 at v0.52.0); a topology's
+		// Configure runs after the site's defaults (:334-336), so the camera env
 		// takes the daemon's identity and its TCP role through it.
 		dev = site.AddDevice(fabrictest.Topology{Configure: func(cfg *node.Config) {
 			cfg.Network.TCP = daemon.Network.TCP
@@ -298,7 +298,7 @@ func TestEndToEnd(t *testing.T) {
 		return !ok
 	})
 	// A wildcard read of a removed endpoint expands to nothing.
-	if values, err := fabrictest.ReadCluster(e.ctx, e.pair, plug, onoffdef.ClusterID); err == nil && len(values) != 0 {
+	if values, err := fabrictest.ReadCluster(e.ctx, e.pair, plug, onoffdef.ClusterID); err == nil && len(values.Nodes) != 0 {
 		t.Fatalf("endpoint %d still answers: %v", plug, values)
 	}
 	if _, ok := e.dev.EndpointOf("ha:dev-shelly-1/" + e.regID("switch.coffee")); ok {

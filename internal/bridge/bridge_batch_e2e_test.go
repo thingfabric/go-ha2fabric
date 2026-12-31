@@ -14,6 +14,7 @@ import (
 
 	"thingfabric.dev/go-ha2fabric/internal/bridge"
 	"thingfabric.dev/go-ha2fabric/internal/expose"
+	"thingfabric.dev/go-ha2fabric/internal/surface"
 )
 
 // TestRefusedForgetIsRetried: since go-fabric v0.26.0 a batch holds a
@@ -33,11 +34,11 @@ func TestRefusedForgetIsRetried(t *testing.T) {
 	e.eventually("the disabled light is gone", func() bool { return e.served(key) == nil })
 
 	// A foreign device serves the light's key as a part.
-	host, err := device.NewBridgedNode(e.ctx, device.Options{StableKey: device.StringKey("foreign"), Name: "foreign"})
+	host, err := device.NewBridgedNode(e.ctx, device.Options{Surface: surface.Policies(), StableKey: device.StringKey("foreign"), Name: "foreign"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	part, err := device.NewOnOffPlugInUnit(e.ctx, device.Options{StableKey: device.StringKey(key), Name: "foreign part"})
+	part, err := device.NewOnOffPlugInUnit(e.ctx, device.Options{Surface: surface.Policies(), StableKey: device.StringKey(key), Name: "foreign part"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,11 +89,11 @@ func TestRefusedReplaceIsRetried(t *testing.T) {
 	}
 
 	// A foreign device serves the part key the rebuilt device brings.
-	host, err := device.NewBridgedNode(e.ctx, device.Options{StableKey: device.StringKey("foreign"), Name: "foreign"})
+	host, err := device.NewBridgedNode(e.ctx, device.Options{Surface: surface.Policies(), StableKey: device.StringKey("foreign"), Name: "foreign"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	part, err := device.NewOnOffPlugInUnit(e.ctx, device.Options{StableKey: device.StringKey(key + "#1"), Name: "foreign part"})
+	part, err := device.NewOnOffPlugInUnit(e.ctx, device.Options{Surface: surface.Policies(), StableKey: device.StringKey(key + "#1"), Name: "foreign part"})
 	if err != nil {
 		t.Fatal(err)
 	}

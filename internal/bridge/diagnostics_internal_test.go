@@ -24,6 +24,7 @@ import (
 	"thingfabric.dev/go-ha2fabric/internal/adapt"
 	"thingfabric.dev/go-ha2fabric/internal/ha"
 	"thingfabric.dev/go-ha2fabric/internal/plan"
+	"thingfabric.dev/go-ha2fabric/internal/surface"
 )
 
 func diagEntity(key string, p hacatalog.Platform, desc model.Description) model.Entity {
@@ -34,7 +35,10 @@ func diagEntity(key string, p hacatalog.Platform, desc model.Description) model.
 // node, so they hold endpoint numbers.
 func servedPlan(t *testing.T, es ...model.Entity) *hamapping.Plan {
 	t.Helper()
-	p, _ := hamapping.Map(&model.Device{Identity: model.Identity{IDs: []model.Identifier{{Namespace: "test", Value: "d"}}}, Name: model.L("Shelf")}, es)
+	p, _, err := hamapping.Map(surface.Policies(), &model.Device{Identity: model.Identity{IDs: []model.Identifier{{Namespace: "test", Value: "d"}}}, Name: model.L("Shelf")}, es)
+	if err != nil {
+		t.Fatal(err)
+	}
 	t.Cleanup(p.Close)
 	devs, err := p.Build(t.Context())
 	if err != nil {

@@ -37,8 +37,8 @@ func restoreSeams(t *testing.T) {
 }
 
 // TestEraseResetFailedKeepsNode: a reset that returns without stopping the
-// node — go-fabric's FactoryReset can (node/factory_reset.go:50-54 at
-// v0.51.0) — does not orphan it: the daemon stops it before the come-back,
+// node — go-fabric's FactoryReset can (node/factory_reset.go:55-59 at
+// v0.52.0) — does not orphan it: the daemon stops it before the come-back,
 // so the node comes back on its port. The erase answers the reset's error.
 func TestEraseResetFailedKeepsNode(t *testing.T) {
 	restoreSeams(t)

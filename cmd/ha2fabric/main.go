@@ -156,7 +156,7 @@ func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.W
 		}
 	}
 
-	// The order of go-fabric's cookbook "Embed in a daemon", §4 and §6 at v0.51.0
+	// The order of go-fabric's cookbook "Embed in a daemon", §4 and §6 at v0.52.0
 	// (go-fabric PR #756): the backend runs first, and each node starts after its
 	// bridge applied the first batch, so the subscriptions Start re-establishes
 	// prime from the bridged endpoints (#99); every node stops after the backend.
@@ -299,7 +299,7 @@ func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.W
 // warnings is the web UI's Options.Warnings: the host's (startWarnings),
 // the configured node's findings and the registry nodes', which every
 // node's status page reports (a registry node's handler inherits the
-// default's, go-fabric-ui fabricui/handler.go:663-674 at v0.35.0).
+// default's, go-fabric-ui fabricui/handler.go:682-693 at v0.37.0).
 func warnings(def *served, fl *fleet, host func() []fabricui.Warning) func(context.Context) []fabricui.Warning {
 	return func(ctx context.Context) []fabricui.Warning {
 		out := host()
@@ -333,7 +333,7 @@ const discardsMessage = "Controller commands answered with success that called n
 
 // counters is the web UI's Options.Counters (go-fabric-ui contract
 // 0.8.0): host-wide as warnings are — every node's status reads the
-// default's list (go-fabric-ui fabricui/handler.go:663-674 at v0.35.0) —, so discards is the sum
+// default's list (go-fabric-ui fabricui/handler.go:682-693 at v0.37.0) —, so discards is the sum
 // over the configured node's bridge and the registry nodes' (the
 // bridge.command_discarded lines, docs/operations.md).
 func counters(def *served, fl *fleet) func(context.Context) []fabricui.Counter {

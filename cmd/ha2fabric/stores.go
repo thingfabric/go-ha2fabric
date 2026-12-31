@@ -86,7 +86,7 @@ func (d storeDir) snapshots() ([]string, error) {
 // tighten sets every store, its companions and its snapshot to 0600: they
 // hold the nodes' private keys. go-fabric creates a store so and leaves the
 // mode of one that is there to the host (go-fabric store/sqlite.go:68-73 at
-// v0.51.0), and SQLite gives the companions the store's mode. A mode that
+// v0.52.0), and SQLite gives the companions the store's mode. A mode that
 // cannot be changed is logged, and the daemon starts: a paired node keeps
 // serving.
 func (d storeDir) tighten() {

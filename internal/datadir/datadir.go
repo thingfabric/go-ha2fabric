@@ -19,7 +19,7 @@ import (
 
 // tempInfix joins a file's name and the random part of the temporary file
 // it is written to first. go-fabric's snapshots use the same one (go-fabric
-// store/snapshot.go:26-28 at v0.51.0).
+// store/snapshot.go:26-28 at v0.52.0).
 const tempInfix = ".tmp-"
 
 // ErrNotDurable is a [WriteFile] whose file is in place, whole and synced,

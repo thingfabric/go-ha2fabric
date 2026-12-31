@@ -25,10 +25,12 @@ import (
 	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/device"
+	gfsurface "thingfabric.dev/go-fabric/surface"
 
 	"thingfabric.dev/go-ha2fabric/internal/adapt"
 	"thingfabric.dev/go-ha2fabric/internal/expose"
 	"thingfabric.dev/go-ha2fabric/internal/ha"
+	"thingfabric.dev/go-ha2fabric/internal/surface"
 	"thingfabric.dev/go-ha2fabric/internal/text"
 )
 
@@ -348,13 +350,39 @@ func MapOptions(regs map[string]*ha.EntityEntry, names map[string]string, ports 
 	}
 }
 
+// mapRefused leads the verdict reason of an entity whose device
+// go-hamapping's Map refused.
+const mapRefused = "go-fabric refused the surface policies: "
+
+// Map is go-hamapping's Map for entities of g, under the daemon's surface
+// policies and with [MapOptions]: the one call of it. entities are
+// g.Entities, or what is left of them when go-fabric refused one at the
+// build. Map's only error is policies go-fabric does not accept; then the
+// plan is nil and every entity is unmappable with the error as its reason.
+func Map(g *Group, entities []model.Entity, ports func(model.Entity) any) (*hamapping.Plan, []hamapping.Verdict, error) {
+	return mapWith(surface.Policies(), g, entities, ports)
+}
+
+func mapWith(policies gfsurface.Policies, g *Group, entities []model.Entity, ports func(model.Entity) any) (*hamapping.Plan, []hamapping.Verdict, error) {
+	p, mv, err := hamapping.Map(policies, g.Device, entities, MapOptions(g.Regs, g.Names, ports))
+	if err == nil {
+		return p, mv, nil
+	}
+	mv = make([]hamapping.Verdict, len(entities))
+	for i, e := range entities {
+		mv[i].Key = e.Key()
+		mv[i].State, mv[i].Reason = contract.EligibilityUnmappable, mapRefused+err.Error()
+	}
+	return nil, mv, err
+}
+
 // Dry is the plan without a node: what --dump-plan prints and the web
 // UI's preview shows. Every exposed group goes through go-hamapping's Map
 // with in.Ports; nothing is built.
 func Dry(s *ha.Snapshot, in Input) []Verdict {
 	verdicts, groups := Assess(s, in)
 	for _, g := range groups {
-		_, mv := hamapping.Map(g.Device, g.Entities, MapOptions(g.Regs, g.Names, in.Ports))
+		_, mv, _ := Map(g, g.Entities, in.Ports) // an error is in the verdicts
 		MergeVerdicts(verdicts, mv)
 	}
 	return verdicts

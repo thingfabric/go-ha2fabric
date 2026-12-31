@@ -58,7 +58,7 @@ daemon answers on is not taken over: in either case the log says so
 (`ha2fabric.backup`), and the daemon runs without the hot backup. The
 commands need neither the Home Assistant URL nor its token.
 This is go-fabric's recipe (`docs/guides/persistence.md`, "Hot backup of a
-running node", at v0.51.0):
+running node", at v0.52.0):
 
 - **What is copied.** A running node's store through go-fabric's
   `node.Node.SnapshotStore`: one read transaction, so the copy holds the
@@ -170,7 +170,7 @@ a new fabric, and every controller sees a new device.
 Assistant and applied the first batch of devices: starting re-establishes
 the controllers' subscriptions from the store, and each one's first report
 reads the endpoints present at that moment (go-fabric's cookbook "Embed in
-a daemon", §4 at `v0.51.0`). A node started
+a daemon", §4 at `v0.52.0`). A node started
 before its devices tells every controller that the bridge has none, and
 Apple Home may then drop the accessories' rooms (#99). So a node never
 starts without them: the daemon builds every node and serves the web UI at
@@ -181,10 +181,10 @@ Assistant away a node stays pending for as long as it is away. The log says
 `ha2fabric.node_pending` with the `reason` when a node becomes pending, at
 warn once more when it is still pending after two minutes, and
 `ha2fabric.node_started` with `waited` when it starts. The web UI's status
-page and `GET /api/v1/nodes` show `state: pending` with the reason (Home
-Assistant refuses the token, is not connected, its list could not be read
-— retrying; the error is in the log only, `bridge.sync_failed`, since the
-reason is shown to users without rights too —, or the list is being read) and since when; the node's other
+page and `GET /api/v1/nodes` show `state: pending` and since when, and to an
+administrator the reason: Home Assistant refuses the token, is not
+connected, its list could not be read — retrying; the error is in the log
+only, `bridge.sync_failed` —, or the list is being read. The node's other
 routes answer `503 node_pending`. A node created in the web UI is answered
 within 10 seconds, pending if Home Assistant has not answered by then; an
 erased node's come-back is pending when the erase returns. A node whose
@@ -293,7 +293,7 @@ again on every connection.
 | --- | --- | --- |
 | UDP `LISTEN` | `:5540` | Every Matter message. The add-on's `port` option sets it; change it when another Matter node on the same host uses 5540. |
 | UDP each node's `listen` | the next free port above `LISTEN`'s | A node created in the web UI (Nodes, below); the add-on's host networking needs no mapping. |
-| TCP `LISTEN` | off; on with `CAMERA` | Matter over TCP on the same port, for a camera's signals (Cameras, below; go-fabric `docs/guides/operations.md:73, 77` at v0.51.0). |
+| TCP `LISTEN` | off; on with `CAMERA` | Matter over TCP on the same port, for a camera's signals (Cameras, below; go-fabric `docs/guides/operations.md:73, 77` at v0.52.0). |
 | UDP 5353, `224.0.0.251`, `ff02::fb` | — | mDNS, below. |
 | IPv6 on the LAN | required | Matter's operational network is IPv6. |
 | TCP `WEB_LISTEN` | `127.0.0.1:8099`, the image's too; add-on `0.0.0.0:8486` | The web UI. Empty disables it. The image keeps it on loopback: `-e WEB_LISTEN=0.0.0.0:8099` (with `WEB_ALLOW` for `WEB_ADMIN`) opens it to the network. Reached by a DNS name, the name must be in `WEB_ALLOWED_HOSTS` (The web UI, below). |
@@ -680,8 +680,8 @@ With `CAMERA=true` (the add-on option `camera`) a camera entity with the
 Camera (device type 0x0142) through go-hamapping's camera row; a camera
 without it stays unmapped. The option is **off by default**: go-fabric's
 ecosystem gate keeps camera clusters out of host devices until a live test
-with Apple Home has passed (go-fabric `docs/guides/camera.md:740-755` at
-v0.51.0), and the daemon follows it until that test is recorded.
+with Apple Home has passed (go-fabric `docs/guides/camera.md:761-776` at
+v0.52.0), and the daemon follows it until that test is recorded.
 
 What the daemon does — signalling only:
 
@@ -702,8 +702,8 @@ What the daemon does — signalling only:
 
 **TCP.** A signal carries an SDP, which rarely fits one UDP message (1178
 bytes of payload); go-fabric sends it over the controller's TCP session
-and refuses it on a UDP session (go-fabric `docs/guides/camera.md:159-166`
-at v0.51.0).
+and refuses it on a UDP session (go-fabric `docs/guides/camera.md:160-167`
+at v0.52.0).
 With `CAMERA` on, the node therefore accepts Matter over TCP on its port;
 let TCP 5540 through a firewall. A controller that reached the bridge over
 UDP cannot receive the answer: the log says `camera.signal_too_large` and
@@ -908,7 +908,7 @@ Assistant's own names, manufacturers, models, versions and serials reach
 the controllers without them. A bridged device names Home Assistant's manufacturer
 as its VendorName and the device's model, else its model id, as its
 ProductName, cut to 32 bytes (go-hamapping `docs/by_design.md` at
-v0.20.0); it states no ProductLabel, VendorID or ProductID. The status page
+v0.21.0); it states no ProductLabel, VendorID or ProductID. The status page
 lists the configuration's warnings: unresolved label values
 (`label_unresolved`), a sync with Home Assistant that keeps failing
 (`sync_failed`, with the error; `bridge.sync_failed` or `bridge.batch` in Logs), an overrides file moved aside at start
@@ -929,7 +929,7 @@ and the log level (see Logs); changing the level is a write.
 
 go-fabric keeps a diagnostic report of an operation that failed or that
 an administrator asked to explain (go-fabric `docs/guides/diagnostic-reports.md`
-at v0.51.0): pairing, reachability, composition, command, OTA, camera and
+at v0.52.0): pairing, reachability, composition, command, OTA, camera and
 startup. The web UI's Diagnostics page (go-fabric-ui `v0.24.0`) lists a
 node's reports, runs a diagnosis on demand, downloads a report in full
 (JSON, every identifier) or in the public variant (Markdown, every
@@ -1094,6 +1094,13 @@ values too: discriminator 3840, the CSA test vendor 0xFFF1 and product
 0x8001. The bridge carries go-fabric's test attestation chain; a
 controller may warn that it is an uncertified device and needs a
 confirmation to go on.
+
+## Matter version
+
+Every node, the configured one and the web UI's, serves Matter 1.6. The
+version is not a setting: go-fabric also has a preview of 1.7, which the
+daemon does not offer. An entity whose device type Matter 1.6 does not have
+is not mapped, and its verdict says so.
 
 ## Nodes
 

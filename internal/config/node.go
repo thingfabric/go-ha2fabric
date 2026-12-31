@@ -10,6 +10,7 @@ import (
 	"thingfabric.dev/go-fabric/device"
 	"thingfabric.dev/go-fabric/node"
 
+	"thingfabric.dev/go-ha2fabric/internal/surface"
 	"thingfabric.dev/go-ha2fabric/internal/version"
 )
 
@@ -24,8 +25,8 @@ const (
 // commissioning window: the node's own and an administrator's basic window
 // each draw a fresh 32-byte salt when they open (go-fabric CHANGELOG
 // 0.23.0; node.Commissioning Salt's godoc). node.Config.Validate still
-// checks it — a salt outside the bounds fails (node/config.go:1153-1162 at
-// v0.51.0) — so it stays.
+// checks it — a salt outside the bounds fails (node/config.go:1176-1185 at
+// v0.52.0) — so it stays.
 var spake2Salt = []byte("go-ha2fabric-spake2p-salt")
 
 // spake2Iterations is the verifier's PBKDF2 iteration count, the value of
@@ -45,15 +46,16 @@ func (c *Config) WindowOnDemand() bool {
 // Node is the node's configuration from the daemon's (go-fabric's
 // cookbook "Embed in a daemon", §2): the listen address, the
 // commissioning values, the identity with the daemon's version, the store
-// file, the mDNS interfaces (MDNS_INTERFACES), the daemon's logger and
-// the health probe; everything else is
-// go-fabric's default. With the camera on, the node also accepts Matter
+// file, the mDNS interfaces (MDNS_INTERFACES), the daemon's logger, the
+// health probe and the Matter version (internal/surface); everything else
+// is go-fabric's default. With the camera on, the node also accepts Matter
 // over TCP: a camera's signals carry an SDP, which rarely fits one UDP
 // message, and the node sends them over the controller's TCP session
-// (go-fabric docs/guides/camera.md:159-166, bridge/tcp_listen.go:17-30 at
-// v0.51.0). The configured node and every registry node get theirs here.
+// (go-fabric docs/guides/camera.md:160-167, bridge/tcp_listen.go:17-30 at
+// v0.52.0). The configured node and every registry node get theirs here.
 func (c *Config) Node(logger *slog.Logger) node.Config {
 	return node.Config{
+		Surface: surface.Policies(),
 		Network: node.Network{
 			Listen: c.Listen,
 			TCP:    node.TCPConfig{Incoming: c.Camera},
@@ -70,7 +72,7 @@ func (c *Config) Node(logger *slog.Logger) node.Config {
 		// infers DT from the first bridged device otherwise
 		// (node.ProductDescription.DeviceType, v0.23.0), so a commissioner's icon
 		// would follow whichever entity came first.
-		ProductDescription: node.ProductDescription{DeviceType: device.AggregatorType().ID, VendorID: c.VendorID, ProductID: c.ProductID},
+		ProductDescription: node.ProductDescription{DeviceType: device.AggregatorID, VendorID: c.VendorID, ProductID: c.ProductID},
 		BasicInformation: node.BasicInformation{
 			VendorName:            VendorName,
 			ProductName:           ProductName,
