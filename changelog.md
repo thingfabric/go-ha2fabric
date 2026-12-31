@@ -34,9 +34,13 @@ All notable changes to this project are documented here. The format follows
 - An exclude label that can name several Home Assistant labels excludes by each of them (`bridge.label_ambiguous`); an `EXCLUDE` entry that matches no entity is a warning (`bridge.exclude_unmatched`). `INCLUDE` and `EXCLUDE` are read in either case. **Breaking:** a class negated with `!` (`[!a]`) is refused at start; write `[^a]`.
 - A controller's write of a camera's `MicrophoneMuted` true is refused with CONSTRAINT_ERROR: the daemon cannot mute the camera.
 - The reason a node is pending no longer carries the error's text; the log has it (`bridge.sync_failed`).
+- go-fabric v0.52.0 (was v0.51.0). The daemon names the Matter version of its nodes, 1.6, as before; it is not a setting.
+- The reason a node is pending is shown to administrators only, on the status page and in `GET /api/v1/nodes`.
 
 ### Fixed
 
+- A light that a controller dims to off stays off where its colour temperature follows the level: the colour temperature
+  was sent after the "off" and switched it on again.
 - A store that other users of the system could read — one created by a version before 0.5.2, copied or restored — is
   set to 0600 at the start, with its companions and its snapshot, and logged (`ha2fabric.store_mode_tightened`).
 - A start that fails no longer deletes the snapshots of the last stop, and the snapshot beside a damaged store is

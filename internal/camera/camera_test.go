@@ -27,6 +27,7 @@ import (
 
 	"thingfabric.dev/go-ha2fabric/internal/camera"
 	"thingfabric.dev/go-ha2fabric/internal/ha"
+	"thingfabric.dev/go-ha2fabric/internal/surface"
 )
 
 const entity = "camera.front_door"
@@ -725,7 +726,7 @@ func TestDryPorts(t *testing.T) {
 // signalling route.
 func TestAttachDeviceRefusesADeviceWithoutTheProvider(t *testing.T) {
 	h, _ := newHost(t, &upstream{})
-	light, err := device.NewOnOffLight(context.Background(), device.Options{StableKey: device.StringKey("light"), Name: "light"})
+	light, err := device.NewOnOffLight(context.Background(), device.Options{Surface: surface.Policies(), StableKey: device.StringKey("light"), Name: "light"})
 	if err != nil {
 		t.Fatal(err)
 	}

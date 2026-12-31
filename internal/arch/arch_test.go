@@ -4,7 +4,8 @@
 // Package arch holds the module's architecture guard: go-fabric is used
 // through its facade only — node, device, contract, eligibility, logring
 // and the <cluster>def packages under cluster/spec/; the camera host alone
-// also cluster/camera, the composition root alone also store, and the pure core (internal/plan) not even node —
+// also cluster/camera, the composition root alone also store,
+// internal/surface and internal/plan alone also surface, and the pure core (internal/plan) not even node —
 // and the daemon's own packages keep their layers: cmd/ha2fabric composes,
 // internal/plan decides, internal/bridge reconciles without the web UI or
 // the configuration, internal/exposure is the web UI's provider;
@@ -41,7 +42,7 @@ var facade = map[string]bool{
 	// The daemon's log ring (issue #34, go-fabric #393; as in
 	// go-fabric-server's internal/arch): the slog.Handler in front of the
 	// daemon's own, whose records, level and stream go-fabric-ui's
-	// Operations port reads (go-fabric docs/guides/observability.md at v0.51.0).
+	// Operations port reads (go-fabric docs/guides/observability.md at v0.52.0).
 	"logring": true,
 	// The sections of go-fabric's diagnostic reports: the bridge's own
 	// (diagreport.Section, Attr, Report, Kind), which
@@ -53,21 +54,26 @@ var facade = map[string]bool{
 // testOnly are the go-fabric packages a test may import besides: the
 // in-process controller, its path helpers, the wall clock and the
 // scalar values a controller's attribute write carries
-// (cluster/spec/value.go:63 at v0.51.0, Uint8, which fabrictest.Write takes as a spec.Encodable).
+// (cluster/spec/value.go:63 at v0.52.0, Uint8, which fabrictest.Write takes as a spec.Encodable).
 var testOnly = map[string]bool{"fabrictest": true, "controller/client": true, "clock": true, "cluster/spec": true}
 
 // cameraOnly are the go-fabric packages internal/camera alone may import
 // besides the facade: cluster/camera, whose *camera.Provider carries the
 // camera's signals to the controller (go-fabric docs/guides/camera.md:
-// 114-136 at v0.51.0), whose ErrUnknownSession the relay retries on and
+// 115-137 at v0.52.0), whose ErrUnknownSession the relay retries on and
 // whose ErrPayloadTooLarge is the one error a signal over a UDP session
-// returns (:159-166). No other package reaches it.
+// returns (:160-167). No other package reaches it.
 var cameraOnly = map[string]bool{"cluster/camera": true}
 
 // rootOnly are the go-fabric packages the composition root alone may import
 // besides the facade: store, whose Snapshot copies the store of a node that
 // does not run, which no node answers for (cmd/ha2fabric/stores.go).
 var rootOnly = map[string]bool{"store": true}
+
+// surfaceOnly are the packages that may import go-fabric's surface:
+// internal/surface, which names the Matter version for the whole daemon, and
+// internal/plan, whose Map takes policies.
+var surfaceOnly = map[string]bool{"internal/surface": true, "internal/plan": true}
 
 // cameraPkg is the package cameraOnly is for.
 const (
@@ -98,6 +104,7 @@ var layers = map[string][]string{
 	"script/headercheck": {},
 	"script/workflows":   {},
 	"internal/version":   {},
+	"internal/surface":   {},
 	"internal/text":      {},
 	"internal/expose":    {},
 	"internal/selection": {"internal/text", "internal/datadir"},
@@ -105,8 +112,8 @@ var layers = map[string][]string{
 	"internal/ha/hatest": {"internal/ha"},
 	"internal/adapt":     {"internal/ha", "internal/text"},
 	"internal/camera":    {"internal/ha"},
-	"internal/config":    {"internal/expose", "internal/text", "internal/version"},
-	"internal/plan":      {"internal/ha", "internal/adapt", "internal/expose", "internal/text"},
+	"internal/config":    {"internal/expose", "internal/surface", "internal/text", "internal/version"},
+	"internal/plan":      {"internal/ha", "internal/adapt", "internal/expose", "internal/surface", "internal/text"},
 	"internal/bridge":    {"internal/ha", "internal/adapt", "internal/camera", "internal/plan"},
 	"internal/exposure":  {"internal/bridge", "internal/plan", "internal/ha", "internal/expose", "internal/selection", "internal/text"},
 	"internal/datadir":   {},
@@ -121,10 +128,11 @@ var layers = map[string][]string{
 // overrides store and the web UI's provider on the bridge.
 var testLayers = map[string][]string{
 	"internal/ha":       {"internal/ha/hatest"},
+	"internal/adapt":    {"internal/surface"},
 	"internal/plan":     {"internal/ha/hatest", "internal/camera"},
-	"internal/bridge":   {"internal/ha/hatest", "internal/config", "internal/expose", "internal/selection", "internal/exposure"},
+	"internal/bridge":   {"internal/ha/hatest", "internal/config", "internal/expose", "internal/selection", "internal/exposure", "internal/surface"},
 	"internal/exposure": {"internal/ha/hatest"},
-	"internal/camera":   {"internal/ha/hatest"},
+	"internal/camera":   {"internal/ha/hatest", "internal/surface"},
 	"cmd/ha2fabric":     {"internal/ha/hatest"},
 }
 
@@ -161,7 +169,7 @@ func facadeImport(pkg, dep string, isTest bool) bool {
 	if pkg == adaptPkg && !isTest {
 		return adaptGoFabric[dep]
 	}
-	return facade[dep] || isDef(dep) || isTest && testOnly[dep] || pkg == cameraPkg && cameraOnly[dep] || pkg == rootPkg && rootOnly[dep]
+	return facade[dep] || isDef(dep) || isTest && testOnly[dep] || pkg == cameraPkg && cameraOnly[dep] || pkg == rootPkg && rootOnly[dep] || dep == "surface" && surfaceOnly[pkg]
 }
 
 func TestImports(t *testing.T) {
@@ -276,6 +284,8 @@ func TestGuardRefuses(t *testing.T) {
 		{"secure/setup", true},
 		{"cluster/camera", false},
 		{"cluster/camera", true},
+		{"surface", false},
+		{"surface", true},
 	} {
 		if facadeImport("internal/bridge", c.dep, c.test) {
 			t.Errorf("%s may not be imported (test %v)", c.dep, c.test)

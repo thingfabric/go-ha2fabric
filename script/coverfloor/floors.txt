@@ -18,6 +18,7 @@ internal/ha/hatest  95
 internal/nodes      91
 internal/plan       99
 internal/selection  99
+internal/surface    100
 internal/text       100
 internal/version    90
 internal/web        96

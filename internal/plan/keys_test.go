@@ -7,8 +7,6 @@ import (
 	"context"
 	"testing"
 
-	hamapping "sukramj.dev/go-hamapping"
-
 	"thingfabric.dev/go-ha2fabric/internal/expose"
 	"thingfabric.dev/go-ha2fabric/internal/ha"
 	"thingfabric.dev/go-ha2fabric/internal/plan"
@@ -32,7 +30,10 @@ func TestNoEmptyKey(t *testing.T) {
 	_, groups := plan.Assess(s, in)
 	n := 0
 	for _, g := range groups {
-		p, _ := hamapping.Map(g.Device, g.Entities, plan.MapOptions(g.Regs, g.Names, nil))
+		p, _, err := plan.Map(g, g.Entities, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
 		devs, err := p.Build(context.Background())
 		if err != nil {
 			continue

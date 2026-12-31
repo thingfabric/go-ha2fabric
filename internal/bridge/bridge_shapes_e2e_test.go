@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	hamapping "sukramj.dev/go-hamapping"
 	"thingfabric.dev/go-fabric/cluster/spec"
 	wcdef "thingfabric.dev/go-fabric/cluster/spec/windowcovering"
 	"thingfabric.dev/go-fabric/contract"
@@ -143,8 +142,11 @@ func TestCoverShapesBuild(t *testing.T) {
 			in := plan.Input{Rule: expose.Rule{Include: []string{"*"}}, Ports: camera.DryPorts}
 			_, groups := plan.Assess(snap, in)
 			for _, g := range groups {
-				hp, mv := hamapping.Map(g.Device, g.Entities, plan.MapOptions(g.Regs, g.Names, in.Ports))
-				_, err := hp.Build(context.Background())
+				hp, mv, err := plan.Map(g, g.Entities, in.Ports)
+				if err != nil {
+					t.Fatal(err)
+				}
+				_, err = hp.Build(context.Background())
 				if err != nil && mv[0].State != contract.EligibilityUnmappable {
 					t.Errorf("device_class %v features %d: %s and refused: %v", dc, feat, mv[0].State, err)
 				}

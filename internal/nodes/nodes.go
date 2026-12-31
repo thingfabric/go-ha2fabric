@@ -528,7 +528,7 @@ func (r *Registry) Remove(key string) error {
 //     restored backup;
 //   - its store, SQLite's -journal, -wal and -shm beside it and go-fabric's
 //     instance lock and pid files (.lock, .pid: go-fabric store/lock.go:37-41
-//     at v0.51.0; the lock file stays after the store closes);
+//     at v0.52.0; the lock file stays after the store closes);
 //   - its selection, the selection's last-good copy (.bak,
 //     selection.BackupSuffix), the temporary files of both and any selection
 //     moved aside as corrupt.

@@ -10,7 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	hamapping "sukramj.dev/go-hamapping"
 	"thingfabric.dev/go-fabric/contract"
 
 	"thingfabric.dev/go-ha2fabric/internal/adapt"
@@ -82,7 +81,10 @@ func FuzzPlanBuild(f *testing.F) {
 		in := plan.Input{Rule: expose.Rule{Include: []string{"*"}}, Cameras: true, Ports: camera.DryPorts}
 		verdicts, groups := plan.Assess(snap, in)
 		for _, g := range groups {
-			hp, mv := hamapping.Map(g.Device, g.Entities, plan.MapOptions(g.Regs, g.Names, in.Ports))
+			hp, mv, err := plan.Map(g, g.Entities, in.Ports)
+			if err != nil {
+				t.Fatal(err)
+			}
 			plan.MergeVerdicts(verdicts, mv)
 			if _, err := hp.Build(context.Background()); err != nil {
 				for _, v := range mv {

@@ -20,6 +20,7 @@ import (
 
 	"thingfabric.dev/go-ha2fabric/internal/ha"
 	"thingfabric.dev/go-ha2fabric/internal/plan"
+	"thingfabric.dev/go-ha2fabric/internal/surface"
 )
 
 // fakeUp is an upstream whose connection the test sets and whose every
@@ -78,13 +79,16 @@ func floodBridge(t *testing.T, up *fakeUp) (*Bridge, *device.Device) {
 	t.Helper()
 	b := New(nil, up, Options{Debounce: 5 * time.Millisecond, Logger: slog.New(slog.DiscardHandler), Input: func() plan.Input { return plan.Input{} }})
 	b.connected.Store(up.Connected())
-	plug, err := device.NewOnOffPlugInUnit(context.Background(), device.Options{StableKey: device.StringKey("ha:dev/a"), Name: "a"})
+	plug, err := device.NewOnOffPlugInUnit(context.Background(), device.Options{Surface: surface.Policies(), StableKey: device.StringKey("ha:dev/a"), Name: "a"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	// known without an owner: draining a state_changed arms nothing.
 	b.known["light.a"] = true
-	hp, _ := hamapping.Map(adapt.OwnDevice("light.a", "a"), nil)
+	hp, _, err := hamapping.Map(surface.Policies(), adapt.OwnDevice("light.a", "a"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	b.groups["dev"] = &group{Group: &plan.Group{Key: "dev"}, plan: hp, devices: []*device.Device{plug.Device}, keys: []device.SourceKey{device.StringKey("ha:dev/a")}}
 	return b, plug.Device
 }

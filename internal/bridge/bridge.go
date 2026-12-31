@@ -12,7 +12,7 @@
 // (internal/exposure).
 //
 // It follows go-fabric's cookbook "Embed in a daemon"
-// (docs/guides/embed-in-a-daemon.md at v0.51.0): one aggregator batch for
+// (docs/guides/embed-in-a-daemon.md at v0.52.0): one aggregator batch for
 // the whole exposed set at start and on every registry change (§4),
 // states to attributes through the plan's typed Sets (§5), reachability
 // from each entity's availability and from the Home Assistant connection
@@ -892,10 +892,10 @@ func (b *Bridge) syncConnected(ctx context.Context, since time.Time) error {
 	// endpoint serves at the call) answers nil and is judged after fn.
 	// Batch returns nil, fn's error as it is, node.ErrStopped, or a
 	// *node.BatchError (go-fabric node/aggregator.go:657-660,
-	// node/batch_error.go:57-83 at v0.51.0) whose Calls name each call
+	// node/batch_error.go:57-83 at v0.52.0) whose Calls name each call
 	// that failed after fn by its kind and own key, in call order, one
 	// entry per call and no call index (node/batch_error.go:60-64,
-	// :113-136 at v0.51.0); a call refused at the call returns its error there and is
+	// :113-136 at v0.52.0); a call refused at the call returns its error there and is
 	// not among them (:113-114). So the calls' errors are kept by index,
 	// the entries of Calls are joined in by kind and key
 	// (batchCallErrors), and what applied is read from the node's set after
@@ -916,8 +916,8 @@ func (b *Bridge) syncConnected(ctx context.Context, since time.Time) error {
 				// A Forget whose reservation go-fabric cannot read after
 				// fn answers nil here and erases nothing for the key; it
 				// is its call's entry of Calls, applied, and "the Forget
-				// can be made again" (go-fabric node/reserve.go:769-773,
-				// :788-794 at v0.51.0). batchCallErrors puts the entry at
+				// can be made again" (go-fabric node/reserve.go:772-776,
+				// :791-797 at v0.52.0). batchCallErrors puts the entry at
 				// this operation, so settle records the Forget again.
 				e = bt.Forget(op.Key)
 			case plan.Replace:
@@ -1057,7 +1057,7 @@ func (b *Bridge) syncConnected(ctx context.Context, since time.Time) error {
 // batchCallErrors joins each entry of err's *node.BatchError Calls into
 // errs at every operation of ops of the entry's kind and key. Calls
 // carries no call index (go-fabric node/batch_error.go:60-64, :113-136 at
-// v0.51.0), and that no two operations of a diff share kind and key is
+// v0.52.0), and that no two operations of a diff share kind and key is
 // not established, so an entry marks each such operation, never the n-th.
 // An entry no operation matches, and an err that is no *node.BatchError,
 // change nothing.
@@ -1094,7 +1094,7 @@ var batchKinds = map[node.BatchOp]plan.OpKind{
 // after a failed reassembly the set holds the batch's changes while the
 // node still serves the topology before; the next batch, an empty one
 // too, reassembles (go-fabric node/batch_error.go:71-82,
-// node/aggregator.go:680-687 at v0.51.0). So a healing sync with an empty
+// node/aggregator.go:680-687 at v0.52.0). So a healing sync with an empty
 // diff hands on what an earlier one owed. A batch that keeps returning an
 // error — an Add go-fabric refuses at every sync, an erasure skipped each
 // time — keeps the change owed and the notice up, also when its
@@ -1434,7 +1434,12 @@ func (b *Bridge) build(ctx context.Context, p *plan.Group) (*group, []hamapping.
 	entities := p.Entities
 	var refused []hamapping.Verdict
 	for {
-		hp, mv := hamapping.Map(p.Device, entities, plan.MapOptions(p.Regs, p.Names, b.ports))
+		hp, mv, err := plan.Map(p, entities, b.ports)
+		if err != nil {
+			b.log.Warn("bridge.build_failed", slog.String("device", p.Device.Name.Default), slog.String("error", err.Error()))
+			mv = append(mv, refused...)
+			return &group{Group: p, verdicts: mv}, mv
+		}
 		// The command functions before Build, so no built device ever takes a
 		// controller's command without them: a handled command is refused and a
 		// change line's reaches no one while none is set (go-hamapping

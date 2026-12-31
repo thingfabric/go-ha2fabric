@@ -218,7 +218,10 @@ func TestRemovedKey(t *testing.T) {
 	_, groups := plan.Assess(s, plan.Input{Rule: expose.Rule{Include: []string{"*"}}})
 	served := map[string]string{}
 	for _, g := range groups {
-		p, _ := hamapping.Map(g.Device, g.Entities, plan.MapOptions(g.Regs, g.Names, nil))
+		p, _, err := plan.Map(g, g.Entities, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
 		for i := range p.Endpoints {
 			served[p.Endpoints[i].Key] = p.Endpoints[i].Options.StableKey.String()
 		}

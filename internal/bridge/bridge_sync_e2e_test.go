@@ -20,6 +20,7 @@ import (
 	"thingfabric.dev/go-ha2fabric/internal/bridge"
 	"thingfabric.dev/go-ha2fabric/internal/expose"
 	"thingfabric.dev/go-ha2fabric/internal/ha"
+	"thingfabric.dev/go-ha2fabric/internal/surface"
 )
 
 // served is the endpoint the node serves under key, or nil.
@@ -42,7 +43,7 @@ func TestFailedBatchOperationIsRetried(t *testing.T) {
 	e.eventually("the light left", func() bool { return e.served(key) == nil })
 
 	// Something else holds the light's key when it comes back.
-	plug, err := device.NewOnOffPlugInUnit(e.ctx, device.Options{StableKey: device.StringKey(key), Name: "foreign"})
+	plug, err := device.NewOnOffPlugInUnit(e.ctx, device.Options{Surface: surface.Policies(), StableKey: device.StringKey(key), Name: "foreign"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +129,7 @@ func TestEndpointsChangedAfterAppliedBatch(t *testing.T) {
 	e.ha.SetExposed("light.kitchen", false)
 	e.eventually("the light left", func() bool { return e.served(key) == nil })
 
-	plug, err := device.NewOnOffPlugInUnit(e.ctx, device.Options{StableKey: device.StringKey(key), Name: "foreign"})
+	plug, err := device.NewOnOffPlugInUnit(e.ctx, device.Options{Surface: surface.Policies(), StableKey: device.StringKey(key), Name: "foreign"})
 	if err != nil {
 		t.Fatal(err)
 	}
