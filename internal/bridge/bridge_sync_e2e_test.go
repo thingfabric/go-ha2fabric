@@ -10,6 +10,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	onoffdef "thingfabric.dev/go-fabric/cluster/spec/onoff"
 	"thingfabric.dev/go-fabric/device"
@@ -186,18 +187,18 @@ func (g *gated) CallService(ctx context.Context, sc ha.ServiceCall) error {
 // TestQueuedCommandOfUnexposedEntity: a command queued while its entity
 // was exposed is not called once a sync took the entity's endpoint away.
 func TestQueuedCommandOfUnexposedEntity(t *testing.T) {
-	g := &gated{entity: "light.kitchen", held: make(chan struct{}, 1), hold: make(chan struct{})}
+	g := &gated{entity: "switch.coffee", held: make(chan struct{}, 1), hold: make(chan struct{})}
 	e := newEnv(t, expose.Rule{Assist: true}, func(s *setup) {
 		s.wrap = func(up bridge.Upstream) bridge.Upstream { g.Upstream = up; return g }
 	})
 	e.commission()
-	light, coffee := e.mustEndpoint("light.kitchen"), e.mustEndpoint("switch.coffee")
+	coffee := e.mustEndpoint("switch.coffee")
 	mark := len(e.ha.Calls())
-	if _, err := fabrictest.Invoke(e.ctx, e.pair, light, onoffdef.OffRequest{}); err != nil {
+	if _, err := fabrictest.Invoke(e.ctx, e.pair, coffee, onoffdef.OnRequest{}); err != nil {
 		t.Fatal(err)
 	}
-	<-g.held // the light's call is running
-	if _, err := fabrictest.Invoke(e.ctx, e.pair, coffee, onoffdef.OnRequest{}); err != nil {
+	<-g.held // the switch's first call is running
+	if _, err := fabrictest.Invoke(e.ctx, e.pair, coffee, onoffdef.OffRequest{}); err != nil {
 		t.Fatal(err)
 	}
 	e.ha.SetExposed("switch.coffee", false)
@@ -208,9 +209,43 @@ func TestQueuedCommandOfUnexposedEntity(t *testing.T) {
 		t.Fatal("the switch is still served")
 	}
 	close(g.hold)
-	e.nextCall(mark, "light.kitchen")
-	e.noCall(mark, "switch.coffee")
+	if call := e.nextCall(mark, "switch.coffee"); call.Service != "turn_on" {
+		t.Fatalf("the running call: %+v", call)
+	}
 	e.eventually("the dropped command is counted", func() bool { return e.br.Status().CommandErrs == 1 })
+	if calls := e.callsOn(mark, "switch.coffee"); len(calls) != 1 {
+		t.Fatalf("the queued command was sent: %v", calls)
+	}
+}
+
+// TestCallWithoutEffectShowsHomeAssistantsState: a service call that Home
+// Assistant answers with success and that leaves the entity as it was does
+// not leave the controller's value on the endpoint.
+func TestCallWithoutEffectShowsHomeAssistantsState(t *testing.T) {
+	e := newEnv(t, expose.Rule{Assist: true}, func(s *setup) { bridge.SetConfirm(&s.Options, 300*time.Millisecond) })
+	e.commission()
+	ep := e.mustEndpoint("switch.coffee")
+	if e.onOff(ep) {
+		t.Fatal("switch.coffee reads on before the command")
+	}
+	if _, err := fabrictest.Invoke(e.ctx, e.pair, ep, onoffdef.OnRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	e.waitCall("switch.coffee", "turn_on")
+	if !e.onOff(ep) {
+		t.Fatal("the controller's value went before the entity had time to report")
+	}
+	e.eventually("OnOff at Home Assistant's off", func() bool { return !e.onOff(ep) })
+	// One that changed keeps its new state.
+	e.ha.OnCall = func(sc ha.ServiceCall) { e.ha.SetState(sc.EntityID, "on", nil) }
+	if _, err := fabrictest.Invoke(e.ctx, e.pair, ep, onoffdef.OnRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	e.eventually("Home Assistant's on", func() bool { return e.ha.State("switch.coffee")["state"] == "on" })
+	time.Sleep(500 * time.Millisecond)
+	if !e.onOff(ep) {
+		t.Fatal("OnOff reads off while Home Assistant's state is on")
+	}
 }
 
 // TestExcludeLabelRenamed: an exclude label configured by its name keeps

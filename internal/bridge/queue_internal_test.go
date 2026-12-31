@@ -195,7 +195,7 @@ func rangeBridge(t *testing.T) (*Bridge, *fakeUp) {
 	}
 	b := New(nil, up, Options{Logger: slog.New(slog.DiscardHandler), Input: func() plan.Input { return plan.Input{} }})
 	b.states["climate.a"] = &ha.State{EntityID: "climate.a", State: "heat_cool", Attributes: map[string]any{"target_temp_low": 18.0, "target_temp_high": 24.0}}
-	b.serving = map[string]bool{"climate.a": true}
+	b.serving = map[string]string{"climate.a": ""}
 	// served: the bridge keeps a served entity's states only.
 	b.owner["climate.a"] = &group{Group: &plan.Group{Key: "a"}}
 	return b, up
@@ -213,7 +213,7 @@ func rangeCalls(t *testing.T, b *Bridge, up *fakeUp, cmds ...model.Command) []ha
 	var out []ha.ServiceCall
 	for i := range cmds {
 		c := &cmds[i]
-		b.command(t.Context(), *c)
+		RunCommand(t.Context(), b, *c)
 		select {
 		case sc := <-up.calls:
 			out = append(out, sc)

@@ -6,7 +6,9 @@ package bridge_test
 import (
 	"context"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	hamapping "sukramj.dev/go-hamapping"
 	"sukramj.dev/go-hamqtt/model"
@@ -89,15 +91,17 @@ func (h *holdFirst) CallService(ctx context.Context, sc ha.ServiceCall) error {
 	return h.Upstream.CallService(ctx, sc)
 }
 
-// TestDroppedCommandAttributeBack: a controller's On that the full command
-// queue drops does not leave the plug's OnOff at the controller's on: it
-// reads Home Assistant's off again.
+// TestDroppedCommandAttributeBack: more commands of a plug than may wait
+// drop the oldest and keep the newest, and in the end the plug's OnOff reads
+// Home Assistant's off, not the controller's on.
 func TestDroppedCommandAttributeBack(t *testing.T) {
 	h := &holdFirst{entity: "switch.coffee", held: make(chan struct{}, 1), release: make(chan struct{})}
 	e := newEnv(t, expose.Rule{Assist: true}, func(s *setup) {
 		s.wrap = func(up bridge.Upstream) bridge.Upstream { h.Upstream = up; return h }
+		bridge.SetConfirm(&s.Options, 50*time.Millisecond)
 	})
-	t.Cleanup(func() { close(h.release) })
+	release := sync.OnceFunc(func() { close(h.release) })
+	t.Cleanup(release)
 	e.commission()
 	ep := e.mustEndpoint("switch.coffee")
 	if e.onOff(ep) {
@@ -110,20 +114,21 @@ func TestDroppedCommandAttributeBack(t *testing.T) {
 	if err := invoke(onoffdef.OnRequest{}); err != nil {
 		t.Fatal(err)
 	}
-	<-h.held // the command loop waits on the first call
-	// The queue full behind it: commands of an entity no longer served,
-	// dropped once the loop runs again.
-	gone := adapt.Entity(adapt.Input{EntityID: "switch.gone", Device: adapt.OwnDevice("switch.gone", "Gone")})
-	bridge.FillCommands(t.Context(), e.br, model.Command{Entity: gone, Method: hamapping.MethodTurnOn})
-	// Off, then On (an On on an on plug is no command): both dropped.
-	errs := e.br.Status().CommandErrs
-	for _, req := range []spec.RequestPayload{onoffdef.OffRequest{}, onoffdef.OnRequest{}} {
+	<-h.held // the plug's further commands wait behind the first call
+	errs, mark := e.br.Status().CommandErrs, len(e.ha.Calls())
+	for i := range bridge.MaxWaiting + 1 {
+		var req spec.RequestPayload = onoffdef.OffRequest{}
+		if i%2 == 1 {
+			req = onoffdef.OnRequest{}
+		}
 		if err := invoke(req); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if st := e.br.Status(); st.CommandErrs != errs+2 || st.LastCommand != "queue full" {
-		t.Fatalf("the commands were not dropped: %+v", st)
+	if st := e.br.Status(); st.CommandErrs != errs+1 || st.LastCommand != "queue full" {
+		t.Fatalf("not one command was dropped: %+v", st)
 	}
+	release()
+	e.eventually("the first call and the newest commands sent", func() bool { return len(e.callsOn(mark, "switch.coffee")) == 1+bridge.MaxWaiting })
 	e.eventually("OnOff back at Home Assistant's off", func() bool { return !e.onOff(ep) })
 }

@@ -487,13 +487,14 @@ The lines to know:
 | `bridge.synced` | info | A sync: candidates, devices, endpoints added, replaced, removed. |
 | `bridge.sync_failed` | error | A sync could not read Home Assistant (`error`); the endpoints stay as the last sync left them. A batch go-fabric refused in part (`bridge.batch`) counts as a failed sync too. While Home Assistant stays connected it is tried again after 5 seconds, doubling to 5 minutes, until a sync succeeds; from the second failure in a row the status page shows `sync_failed`. |
 | `bridge.queue_full` | error | Home Assistant sent events faster than the bridge applies them; a re-sync follows once the queue is drained. One line at the first dropped event, then one every 10 seconds with the count (`dropped`) while events keep being dropped. |
-| `bridge.command_dropped` | error | The command queue was full; the command was not sent and the device shows Home Assistant's state again. Logged as `bridge.queue_full` is: the first (`entity`), then a count every 10 seconds. |
+| `bridge.command_dropped` | error | More than 16 commands of one entity (`entity`) were waiting; the oldest was dropped for the newest (Commands). Logged as `bridge.queue_full` is: the first (`entity`), then a count every 10 seconds. |
 | `ha2fabric.bridge_stop_overrun` | warn | A node's bridge did not end within a stop's or an erase's budget (a camera session whose controller went away); the node is stopped without waiting for it. |
 | `bridge.upstream_unusable` | warn | Home Assistant is away; every endpoint is unreachable. |
 | `bridge.build_refused` | warn | go-fabric refused one entity's declarations (`entity`, on the endpoint of `endpoint`: the entity itself, or the primary it rides on); that entity is unmappable with the refusal as its reason, and the device's other entities, its endpoint's primary and other riders included, are built without it. |
 | `bridge.build_failed` | warn | go-fabric refused a device go-hamapping planned and named no entity; its entities have no endpoint (the plan says why). |
 | `bridge.call_service_failed` | warn | A controller's command failed in Home Assistant; the entity's state goes back onto its endpoint. |
-| `bridge.command_unserved` | warn | A controller's command waited in the queue while a sync took its entity off the bridge; it was dropped and counted as a command error. |
+| `bridge.command_unserved` | warn | A controller's command was not sent (`reason`): its entity left the bridge while it waited, the entity id went to another entity, or Home Assistant was not read again yet after an outage (Commands). Counted as a command error; the device shows Home Assistant's state again. |
+| `bridge.command_expired` | warn | A controller's command had waited too long to be sent (`call`, `waited`, `max`; Commands). Counted as a command error; the device shows Home Assistant's state again. |
 | `bridge.batch` | error | go-fabric refused part of a sync's batch (the operation and the key); the batch's other operations are applied (a batch is not a transaction). It counts as a failed sync: what it refused is tried again with `bridge.sync_failed`'s back-off, and the status shows it as `sync_error` until a sync succeeds (`sync_failed` from the second in a row). |
 | `bridge.command_unmapped` | warn | A command the daemon's service table has no service for; the device shows Home Assistant's state again. |
 | `bridge.command_discarded` | info | A controller's command the entity has no action for (`entity`, `cluster`, `command`): an Off or OffWithEffect on a scene's, script's, automation's or button's plug. It was answered with success and nothing was called — the controller's "done" changed nothing. Counted as `discards` in the status JSON (`counters`) and on the status page, over every node (Health). |
@@ -550,6 +551,13 @@ A served `script`, `scene` or `automation` appears as a plug
 (go-hamapping `docs/by_design.md`, "A script, scene or automation is a
 plug-in unit that always reads off").
 
+An automation's plug calls `automation.trigger` without data, and Home
+Assistant then **skips the automation's conditions**
+(`automation/services.py:70-79` at 2026.12.2,
+`skip_condition` true by default): a condition such as "only when somebody is
+at home" does not hold back a controller. Put such a check into the
+automation's actions, or do not expose the automation.
+
 Switching it off does nothing: the command is answered with success,
 logged `bridge.command_discarded` and counted as `discards` (Logs,
 Health). Observed on an Alexa fabric (go-ha2fabric#51, 2026-11-09): since
@@ -559,10 +567,42 @@ commanded, so tapping it sends Off again and lands in the discard path —
 about a second apart, counted twice. Voice "turn on" is the control that
 works there.
 
+## Commands
+
+A controller has its success as soon as the daemon took the command, before
+Home Assistant ran the service. So the daemon holds a command to what the
+controller meant when it sent it:
+
+- **One entity does not hold up another.** The commands of one entity run
+  one after the other, in their order; those of different entities run side
+  by side. A script or a device whose service hangs — a call may take 30
+  seconds — delays its own next commands only. At most 16 commands of an
+  entity wait; a further one takes the place of the oldest
+  (`bridge.command_dropped`).
+- **A command that waited too long is not sent** (`bridge.command_expired`).
+  The time counts from the controller's request: 10 seconds for a lock, a
+  cover, a valve, a button, a script, a scene and an automation, 30 seconds
+  for everything else. Locking, closing a valve and stopping a cover have no
+  limit: late, they still leave the entity as the controller was told it is.
+  A cover's closing has one, since it moves. Neither Matter nor Home Assistant
+  names such a time; the figures are this daemon's judgement. Once a call is
+  sent, Home Assistant decides when it runs.
+- **A command goes to the entity it was meant for.** One that waited while
+  its entity left the bridge is not sent, nor is one whose entity id was
+  renamed, removed or given to another entity meanwhile. After an outage of
+  Home Assistant no command is sent until the daemon has read it again,
+  because what is exposed may have changed (`bridge.command_unserved`).
+- **Home Assistant's state wins.** Whenever a command was not sent or
+  failed, the device shows Home Assistant's state again. A call can also
+  succeed and change nothing, when the device did not react; Home Assistant
+  reports no change then. Ten seconds after a call that succeeded the device
+  therefore takes Home Assistant's state once more. An entity that needs
+  longer to report shows its earlier state in between.
+
 ## Locks with a code
 
-The daemon calls `lock.lock`, `lock.unlock` and `lock.open` without a
-`code`. A lock whose integration requires one is driven through Home
+The daemon calls `lock.lock` and `lock.unlock` without a `code`; it never
+calls `lock.open`. A lock whose integration requires one is driven through Home
 Assistant's own setting: open the lock entity's settings in Home
 Assistant and enter the default code; Home Assistant stores it in the
 entity registry's lock options and inserts it into every call that
@@ -840,7 +880,7 @@ Each node's reports carry two host sections besides go-fabric's own:
   entities), the last eight commands the daemon handed Home Assistant —
   the service (`call.N.command`, never its data; the command's method
   when no call was made), the result (`done`, `failed`, `unmapped`,
-  `unserved`, `queue-full`), the failure's class (`call.N.code`: Home
+  `unserved`, `unread`, `expired`, `queue-full`), the failure's class (`call.N.code`: Home
   Assistant's error code such as `service_validation_error`, or
   `timeout`, `not-connected`, `no-service`, `error`) and how long the call
   ran. Home Assistant's error message and an unmappable command's payload

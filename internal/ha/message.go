@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -402,6 +403,9 @@ type ServiceCall struct {
 	Service  string
 	Data     map[string]any
 	EntityID string
+	// NotAfter, when set, is the time after which the call is not sent any
+	// more and fails with ErrExpired.
+	NotAfter time.Time
 }
 
 func (s ServiceCall) String() string { return s.Domain + "." + s.Service + " " + s.EntityID }

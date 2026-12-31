@@ -243,3 +243,19 @@ func TestClientNotConnected(t *testing.T) {
 		t.Fatalf("GetStates before Run: %v", err)
 	}
 }
+
+// TestCallServiceNotAfter: a service call whose time is over is not sent;
+// one whose time is not over is.
+func TestCallServiceNotAfter(t *testing.T) {
+	srv := hatest.New(t)
+	c, r, _ := start(t, ha.Options{URL: srv.URL(), Token: hatest.Token, Logger: slog.New(slog.DiscardHandler)})
+	r.wait(t, "connected")
+	sc := ha.ServiceCall{Domain: "lock", Service: "unlock", EntityID: "lock.front", NotAfter: time.Now().Add(-time.Millisecond)}
+	if err := c.CallService(t.Context(), sc); !errors.Is(err, ha.ErrExpired) || len(srv.Calls()) != 0 {
+		t.Fatalf("a call after its time: %v, %v", err, srv.Calls())
+	}
+	sc.NotAfter = time.Now().Add(time.Minute)
+	if err := c.CallService(t.Context(), sc); err != nil || len(srv.Calls()) != 1 {
+		t.Fatalf("a call in time: %v, %v", err, srv.Calls())
+	}
+}

@@ -114,7 +114,7 @@ func TestCancelledCommandIsNoFailure(t *testing.T) {
 	b, up := rangeBridge(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	up.call = func(ha.ServiceCall) error { cancel(); return context.Canceled }
-	b.command(ctx, rangeCmd("temperature_range", `{"target_temp_low":19,"target_temp_high":24}`))
+	RunCommand(ctx, b, rangeCmd("temperature_range", `{"target_temp_low":19,"target_temp_high":24}`))
 	if s := b.Status(); s.CommandErrs != 0 || s.LastCommand != "" {
 		t.Fatalf("a cancelled call_service counted as a failure: %+v", s)
 	}
@@ -196,21 +196,11 @@ func TestOneEventOneSnapshot(t *testing.T) {
 	}
 }
 
-// TestDroppedCommandRestoresTheState: a controller's command that never
-// reaches call_service (the queue full, or the command not mappable)
+// TestUnsentCommandRestoresTheState: a controller's command that never
+// reaches call_service (the command not mappable)
 // carries Home Assistant's state onto the device again, as a failed
 // call_service does: the controller already saw its value applied.
-func TestDroppedCommandRestoresTheState(t *testing.T) {
-	t.Run("queue full", func(t *testing.T) {
-		b, _ := rangeBridge(t)
-		for range cap(b.cmds) {
-			b.cmds <- queuedCommand{ctx: t.Context(), c: rangeCmd("temperature_range", `{"target_temp_low":19,"target_temp_high":24}`)}
-		}
-		b.onCommand(t.Context(), rangeCmd("temperature_range", `{"target_temp_low":20,"target_temp_high":24}`))
-		if len(b.work) == 0 && !b.owed.Load() {
-			t.Fatal("a dropped command leaves the device at the controller's value: no re-apply and no sync owed")
-		}
-	})
+func TestUnsentCommandRestoresTheState(t *testing.T) {
 	// go-hamapping hands an On or Off out before the device stores its value
 	// (docs/by_design.md, "On and Off reach a switch and a light also where
 	// nothing changes"), so the state applied at once can be stored over.
@@ -221,7 +211,7 @@ func TestDroppedCommandRestoresTheState(t *testing.T) {
 	})
 	t.Run("unmapped", func(t *testing.T) {
 		b, _ := rangeBridge(t)
-		b.command(context.Background(), rangeCmd("no_such_method", "1"))
+		RunCommand(context.Background(), b, rangeCmd("no_such_method", "1"))
 		if len(b.work) == 0 && !b.owed.Load() {
 			t.Fatalf("an unmapped command leaves the device at the controller's value: no re-apply (status %q)", b.Status().LastCommand)
 		}
@@ -274,8 +264,8 @@ func TestCommandDroppedLogsASummary(t *testing.T) {
 	rec := &records{}
 	b.log = slog.New(rec)
 	b.drops.cmds.log, b.drops.cmds.every = b.log, 30*time.Millisecond
-	for range cap(b.cmds) + 10 {
-		b.onCommand(t.Context(), rangeCmd("temperature_range", `{"target_temp_low":19,"target_temp_high":24}`))
+	for range maxWaiting + 10 {
+		b.onCommand(nil)(t.Context(), rangeCmd("temperature_range", `{"target_temp_low":19,"target_temp_high":24}`))
 	}
 	if recs := rec.named("bridge.command_dropped"); len(recs) != 1 {
 		t.Fatalf("10 dropped commands wrote %d command_dropped lines", len(recs))

@@ -43,6 +43,8 @@ var (
 	// ErrDisconnected is a command whose connection dropped before its
 	// result arrived.
 	ErrDisconnected = errors.New("ha: connection dropped")
+	// ErrExpired is a service call that was not sent before its NotAfter.
+	ErrExpired = errors.New("ha: the call came too late to be sent")
 	// ErrReadLimit is a message of Home Assistant over the read limit:
 	// Options.ReadLimit, or that of a proxy between (the Supervisor's), which
 	// ends the connection. A command whose result was over Options.ReadLimit
@@ -565,7 +567,7 @@ func (s *session) fail(err error) {
 // before the command is sent, so no event that follows its result is
 // dropped.
 func (s *session) call(ctx context.Context, cmd map[string]any, sub bool) (Message, error) {
-	return s.callWith(ctx, cmd, sub, nil)
+	return s.callWith(ctx, cmd, sub, nil, time.Time{})
 }
 
 // callWith is call that registers stream, when not nil, as the receiver
@@ -574,7 +576,8 @@ func (s *session) call(ctx context.Context, cmd map[string]any, sub bool) (Messa
 // ctx bounds the wait for the result, not the write: coder/websocket
 // closes the connection when a write's context ends mid-frame, and the
 // connection is every node's. The write runs on ctx's values bounded by
-// the session's timeout; a ctx that has ended sends nothing.
+// the session's timeout; a ctx that has ended sends nothing, nor does a
+// notAfter that has passed (ErrExpired; zero is none).
 //
 // A stream whose ctx ends after the command was written may still be
 // taken by Home Assistant, which registers the subscription's teardown
@@ -582,12 +585,21 @@ func (s *session) call(ctx context.Context, cmd map[string]any, sub bool) (Messa
 // runs it only on unsubscribe_events or when the connection closes
 // (websocket_api/connection.py:332-352): the late result is awaited and
 // a successful one unsubscribed (unsubscribeLate).
-func (s *session) callWith(ctx context.Context, cmd map[string]any, sub bool, stream *Subscription) (Message, error) {
+func (s *session) callWith(ctx context.Context, cmd map[string]any, sub bool, stream *Subscription, notAfter time.Time) (Message, error) {
 	if err := ctx.Err(); err != nil {
 		return Message{}, err
 	}
 	ch := make(chan Message, 1)
 	s.writeMu.Lock()
+	// The wait for the lock is as long as the write before took.
+	err := ctx.Err()
+	if err == nil && !notAfter.IsZero() && time.Now().After(notAfter) {
+		err = ErrExpired
+	}
+	if err != nil {
+		s.writeMu.Unlock()
+		return Message{}, err
+	}
 	s.nextID++
 	id := s.nextID
 	cmd["id"] = id
@@ -700,6 +712,11 @@ func (c *Client) subscribe(ctx context.Context, s *session, eventType string) er
 // on the current connection and decodes its result into out (nil
 // discards it).
 func (c *Client) Call(ctx context.Context, cmd map[string]any, out any) error {
+	return c.callBefore(ctx, cmd, out, time.Time{})
+}
+
+// callBefore is Call that sends the command by notAfter or not at all.
+func (c *Client) callBefore(ctx context.Context, cmd map[string]any, out any, notAfter time.Time) error {
 	c.mu.Lock()
 	s := c.cur
 	c.mu.Unlock()
@@ -711,7 +728,7 @@ func (c *Client) Call(ctx context.Context, cmd map[string]any, out any) error {
 		ctx, cancel = context.WithTimeout(ctx, c.opts.CallTimeout)
 		defer cancel()
 	}
-	m, err := s.call(ctx, cmd, false)
+	m, err := s.callWith(ctx, cmd, false, nil, notAfter)
 	if err != nil {
 		return err
 	}
@@ -819,7 +836,8 @@ func (c *Client) ListExposed(ctx context.Context) (Exposed, error) {
 
 // CallService is call_service with target.entity_id; Home Assistant runs
 // the service blocking and answers when it has run
-// (websocket_api/commands.py:345-374 at 2026.12.2).
+// (websocket_api/commands.py:345-374 at 2026.12.2). It is not sent after
+// sc.NotAfter.
 func (c *Client) CallService(ctx context.Context, sc ServiceCall) error {
 	cmd := map[string]any{"type": "call_service", "domain": sc.Domain, "service": sc.Service}
 	if sc.EntityID != "" {
@@ -828,7 +846,7 @@ func (c *Client) CallService(ctx context.Context, sc ServiceCall) error {
 	if len(sc.Data) > 0 {
 		cmd["service_data"] = sc.Data
 	}
-	return c.Call(ctx, cmd, nil)
+	return c.callBefore(ctx, cmd, nil, sc.NotAfter)
 }
 
 // SkippedError is a registry list some of whose entries did not decode;

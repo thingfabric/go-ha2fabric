@@ -42,11 +42,17 @@ const (
 	resultFailed = "failed"
 	// resultUnmapped: the command has no service call (adapt.Service).
 	resultUnmapped = "unmapped"
-	// resultUnserved: the entity left the bridge while its command was
-	// queued.
+	// resultUnserved: the entity left the bridge, or its id went to another
+	// entity, while its command was queued.
 	resultUnserved = "unserved"
-	// resultQueueFull: the command queue was full; the command was
-	// dropped.
+	// resultUnread: Home Assistant was back after an outage and not read
+	// again yet; no call was made.
+	resultUnread = "unread"
+	// resultExpired: the command waited longer than it may (maxAge); no
+	// call was made.
+	resultExpired = "expired"
+	// resultQueueFull: too many commands of the entity were waiting; the
+	// oldest was dropped.
 	resultQueueFull = "queue-full"
 )
 
@@ -112,7 +118,7 @@ func (b *Bridge) note(id string, o outcome) {
 	if len(b.outcomes) > len(b.serving)+maxOutcomes {
 		// Bounded by the entities served: the record of an entity that
 		// left the bridge goes.
-		maps.DeleteFunc(b.outcomes, func(k string, _ []outcome) bool { return !b.serving[k] })
+		maps.DeleteFunc(b.outcomes, func(k string, _ []outcome) bool { _, ok := b.serving[k]; return !ok })
 	}
 	l := b.outcomes[id]
 	if len(l) == maxOutcomes {

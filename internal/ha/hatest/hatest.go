@@ -357,19 +357,24 @@ func (s *Server) command(ctx context.Context, c *conn, id int64, cmd map[string]
 		case s.callCh <- sc:
 		default:
 		}
-		if fail != nil {
-			if e := fail(sc); e != nil {
-				c.send(ctx, map[string]any{"id": id, "type": "result", "success": false, "error": e})
-				return
+		// Beside the connection's further commands, as Home Assistant runs a
+		// service in a task of its own (websocket_api/decorators.py:31-51 at
+		// 2026.12.2).
+		go func() {
+			if fail != nil {
+				if e := fail(sc); e != nil {
+					c.send(ctx, map[string]any{"id": id, "type": "result", "success": false, "error": e})
+					return
+				}
 			}
-		}
-		if onCall != nil {
-			onCall(sc)
-		}
-		c.send(ctx, map[string]any{
-			"id": id, "type": "result", "success": true,
-			"result": map[string]any{"context": map[string]any{"id": "01JBCALL", "parent_id": nil, "user_id": nil}},
-		})
+			if onCall != nil {
+				onCall(sc)
+			}
+			c.send(ctx, map[string]any{
+				"id": id, "type": "result", "success": true,
+				"result": map[string]any{"context": map[string]any{"id": "01JBCALL", "parent_id": nil, "user_id": nil}},
+			})
+		}()
 		return
 	default:
 		s.mu.Unlock()
