@@ -51,8 +51,12 @@ when asked: `ha2fabric --backup snapshot --backup-socket <socket>`
 writes them, `ha2fabric --backup remove --backup-socket <socket>` deletes
 them. The copy of `ha2fabric.db` is `ha2fabric.db.snapshot`, of a web UI
 node's `ha2fabric-<key>.db` `ha2fabric-<key>.db.snapshot`. The socket is
-a Unix socket, created mode 0600 in a directory of mode 0700, and removed
-at the stop; the commands need neither the Home Assistant URL nor its token.
+a Unix socket of mode 0600, removed at the stop. Its directory is created
+with mode 0700; one that is there must belong to the daemon's user (or root)
+and be writable for no one else, so `/tmp` is refused, and a socket another
+daemon answers on is not taken over: in either case the log says so
+(`ha2fabric.backup`), and the daemon runs without the hot backup. The
+commands need neither the Home Assistant URL nor its token.
 This is go-fabric's recipe (`docs/guides/persistence.md`, "Hot backup of a
 running node", at v0.51.0):
 

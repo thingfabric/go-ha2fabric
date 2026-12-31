@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"syscall"
@@ -278,17 +279,31 @@ type backupReply struct {
 	Files []string `json:"files"`
 }
 
-// listenBackup binds the hot backup's socket at path: its directory made
-// 0700, a socket a former run left removed (any other file there is an
-// error), the socket 0600. Only a process inside the container reaches
-// it; the add-on's host networking does not apply to a file socket.
+// listenBackup binds the hot backup's socket at path, mode 0600. Its
+// directory is made 0700 when it is not there; one that is there must be
+// private (privateDir). A socket a former run left is removed; one that
+// something answers on is another daemon's and an error, as is any other
+// file there. Only a process inside the container reaches it; the add-on's
+// host networking does not apply to a file socket.
 func listenBackup(ctx context.Context, path string) (net.Listener, error) {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	if err := privateDir(dir); err != nil {
 		return nil, err
 	}
 	if st, err := os.Lstat(path); err == nil {
 		if st.Mode()&fs.ModeSocket == 0 {
 			return nil, fmt.Errorf("%s is there and is not a socket", path)
+		}
+		var d net.Dialer
+		switch c, err := d.DialContext(ctx, "unix", path); {
+		case err == nil:
+			_ = c.Close()
+			return nil, fmt.Errorf("%s is in use: another daemon listens on it", path)
+		case !unreached(err):
+			return nil, err
 		}
 		if err := os.Remove(path); err != nil {
 			return nil, err
@@ -304,6 +319,26 @@ func listenBackup(ctx context.Context, path string) (net.Listener, error) {
 		return nil, err
 	}
 	return l, nil
+}
+
+// privateDir refuses a directory in which anyone but the daemon's user and
+// root could put a socket of their own in the place of the daemon's: the
+// backup hook would take its answer for the daemon's.
+func privateDir(dir string) error {
+	if runtime.GOOS == "windows" {
+		return nil // no POSIX modes; the directory's ACL is the service's concern
+	}
+	st, err := os.Stat(dir)
+	if err != nil {
+		return err
+	}
+	if uid, ok := fileOwner(st); ok && uid != os.Geteuid() && uid != 0 {
+		return fmt.Errorf("the socket's directory %s belongs to another user (uid %d); BACKUP_SOCKET needs one of the daemon's user", dir, uid)
+	}
+	if st.Mode().Perm()&0o022 != 0 {
+		return fmt.Errorf("the socket's directory %s is writable for group or others (%s); BACKUP_SOCKET needs one that only the daemon's user writes, such as a directory of its own", dir, st.Mode().Perm())
+	}
+	return nil
 }
 
 // serveBackup serves b on l until ctx ends, then removes the socket.

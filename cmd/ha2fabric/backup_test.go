@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -401,6 +402,76 @@ func TestListenBackupRefusesAFile(t *testing.T) {
 	if !exists(sock) {
 		t.Fatal("the file was removed")
 	}
+}
+
+// TestListenBackupDirectory: the socket's directory is the daemon's user's
+// and no one else may write it, or the socket could be replaced; one the
+// daemon makes is 0700.
+func TestListenBackupDirectory(t *testing.T) {
+	sock := backupSocket(t)
+	dir := filepath.Dir(sock)
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []os.FileMode{0o777, 0o770, 0o702, 0o777 | os.ModeSticky} {
+		if err := os.Chmod(dir, mode); err != nil {
+			t.Fatal(err)
+		}
+		if l, err := listenBackup(context.Background(), sock); err == nil {
+			_ = l.Close()
+			t.Errorf("listened in a directory of mode %v", mode)
+		} else if !strings.Contains(err.Error(), dir) {
+			t.Errorf("mode %v: %v does not name the directory", mode, err)
+		}
+	}
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	l, err := listenBackup(context.Background(), sock)
+	if err != nil {
+		t.Fatalf("a directory only its user writes: %v", err)
+	}
+	_ = l.Close()
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	if l, err = listenBackup(context.Background(), sock); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = l.Close() }()
+	if st, err := os.Stat(dir); err != nil || st.Mode().Perm() != 0o700 {
+		t.Fatalf("%v %v", st, err)
+	}
+}
+
+// TestListenBackupSocketInUse: a socket another daemon answers on stays;
+// one a killed daemon left is replaced.
+func TestListenBackupSocketInUse(t *testing.T) {
+	sock := backupSocket(t)
+	first, err := listenBackup(context.Background(), sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l, err := listenBackup(context.Background(), sock); err == nil {
+		_ = l.Close()
+		t.Fatal("took a socket that is in use")
+	}
+	c, err := net.Dial("unix", sock)
+	if err != nil {
+		t.Fatalf("the socket in use is gone: %v", err)
+	}
+	_ = c.Close()
+	// Closed without its file removed, as a killed process leaves it.
+	first.(*net.UnixListener).SetUnlinkOnClose(false)
+	_ = first.Close()
+	if !exists(sock) {
+		t.Fatal("no socket left")
+	}
+	second, err := listenBackup(context.Background(), sock)
+	if err != nil {
+		t.Fatalf("a socket nobody listens on: %v", err)
+	}
+	_ = second.Close()
 }
 
 // TestHotBackupRefusals: the route's answers when a snapshot cannot be
