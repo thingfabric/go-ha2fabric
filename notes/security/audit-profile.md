@@ -54,14 +54,14 @@ side and is a Matter bridge on the other.
 | Matter over TCP | off; on with `CAMERA`, same port | as above | `internal/config/node.go` |
 | mDNS | on, every multicast interface unless `MDNS_INTERFACES` names some | go-fabric's parser | `internal/config/node.go` |
 | Commissioning window | closed until an administrator opens it, in the add-on and with `WEB_ADMIN`; otherwise open while no fabric is paired; `WINDOW_WHILE_UNPAIRED` off | random passcode per installation, kept in `passcode.json`; trivial codes refused | `Config.WindowOnDemand`; `ConfiguredPasscode` in `internal/nodes/`; `logPairing` |
-| Commands and writes of a controller | on for each exposed entity | go-hamapping's mapping, a fixed service table, one target entity per call, a check that the entity is still served, queue of 256 | `onCommand`, `commandLoop` in `internal/bridge/command.go`; `Service` in `internal/adapt/command.go` |
+| Commands and writes of a controller | on for each exposed entity | go-hamapping's mapping, a fixed service table, one target entity per call, a check that the entity is still the one meant, a maximum age, at most 16 waiting for each entity | `onCommand`, `commandLoop` in `internal/bridge/command.go`; `Service` in `internal/adapt/command.go` |
 | Camera sessions and stills | off (`CAMERA`) | bounds on sessions, candidates and still size; signalling only, no media through the daemon | `internal/camera/camera.go`, `internal/bridge/camera.go`, `internal/ha/camera.go` |
-| Messages from Home Assistant | on | 64 MiB a message, 256 KiB a state, decoding entry by entry, names cleaned of control characters | `internal/ha/`, `internal/text/`, `internal/adapt/adapt.go` |
-| Exposure rule | on, `EXPOSE_ASSIST=true` | fixed order: disabled, hidden, web UI choice, exclude, include, Assist | `Rule.Decide` in `internal/expose/`; `internal/plan/` |
-| Selection and names from the web UI | administrator | entity id pattern, name bounded and without control characters | `internal/exposure/`, `Store.Set` in `internal/selection/` |
+| Messages from Home Assistant | on | 64 MiB a message, 256 KiB a state, 16 MiB of waiting changes for a node, decoding entry by entry, names cleaned of control characters | `internal/ha/`, `internal/text/`, `internal/adapt/adapt.go` |
+| Exposure rule | on, `EXPOSE_ASSIST=true` | fixed order: disabled, hidden, web UI choice, exclude, include, Assist; the Assist list is read again every 15 s | `Rule.Decide` in `internal/expose/`; `internal/plan/` |
+| Selection and names from the web UI | administrator | a choice belongs to the registry entry, or to the entity id without one; name bounded and without control characters | `internal/exposure/`, `Store.Set` in `internal/selection/` |
 | Create, rename, delete, erase a node | administrator; `NODE_LIMIT` 8, at most 32 | checked label, generated key, port and passcode | `cmd/ha2fabric/nodes.go`, `internal/nodes/` |
-| Hot backup socket | off; in the add-on `/run/ha2fabric/backup.sock` | Unix socket with mode 0600, no other authentication; writes and removes snapshots at fixed places | `listenBackup`, `hotBackup` in `cmd/ha2fabric/backup.go` |
-| Data files at start | on | selection, node list, passcode and store snapshots; an unreadable selection or node list is moved aside | `internal/selection/`, `internal/nodes/`, `adoptSnapshots` in `cmd/ha2fabric/backup.go` |
+| Hot backup socket | off; in the add-on `/run/ha2fabric/backup.sock` | Unix socket with mode 0600 in a directory of its own, no other authentication; writes and removes snapshots at fixed places | `listenBackup`, `hotBackup` in `cmd/ha2fabric/backup.go` |
+| Data files at start | on | selection, node list, passcode and store snapshots; an unreadable selection or node list is moved aside; wider modes are set to 0600; a snapshot stays beside a damaged store | `internal/selection/`, `internal/nodes/`, `internal/datadir/`, `cmd/ha2fabric/stores.go` |
 | Environment, flags, add-on options | operator | validated together; the token only from the environment | `Load` in `internal/config/config.go`, `addon/config.yaml` |
 | Diagnostic report | administrator | no service data; the public variant hashes identifiers | `internal/bridge/diagnostics.go` |
 
@@ -116,6 +116,7 @@ relies on without checking it itself.
 | --- | --- | --- |
 | `gosec` through golangci-lint | `cmd/`, `internal/`, `script/` | tests; rule G104 |
 | CodeQL | Go and workflows, also weekly | shell, Dockerfiles |
+| actionlint and zizmor | the workflows | the shared workflows of the organisation |
 | `govulncheck`, `go-licenses`, `gitleaks` | known vulnerabilities in modules, licences, secrets in the history; on push and pull request | operating system packages of the images |
 | Fuzzing, a short run in CI | Home Assistant messages, configuration, selection and node files, camera candidates and stills, services, planning, text | HTTP routes, the backup socket |
 | Race tests on three systems, coverage floors | the whole module | |
@@ -147,6 +148,7 @@ Not findings. An audit may question a decision, and then says so.
 | No lock code is passed on; Home Assistant uses its stored default code | `docs/operations.md`, "Locks with a code" |
 | Scripts, scenes and automations are plugs that a controller starts; Off is answered with success | `docs/operations.md`, "Scripts, scenes and automations" |
 | An unknown state keeps the last value, except for binary sensors | `docs/by_design.md`, "Unknown state" |
+| A controller cannot mute a camera's microphone; the write is refused | `docs/by_design.md` |
 | Cameras are opt-in and signalling only | `docs/by_design.md`, "Cameras behind an option", "Signalling only" |
 | Names of one or two characters may stay in a public report's text | `docs/operations.md`, "Diagnostic reports" |
 | Patch updates of modules outside the family merge by themselves once the required checks pass | `.github/dependabot.yml` |
