@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.22.0] - 2027-01-01
+
+go-fabric v0.52.0, go-hamapping v0.21.0 and go-fabric-ui v0.37.0. Commands of
+different entities no longer wait for each other, a choice in the web UI follows a
+renamed entity, and the daemon keeps and restores its stores more strictly. The
+store keeps its schema; `selection.json` is version 2.
+
 ### Added
 
 - `make workflow-lint` and the CI job "workflow lint": actionlint and zizmor over the workflows. `make test-scripts`: the release gate against a stub.
