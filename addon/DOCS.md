@@ -178,6 +178,8 @@ leaves access to whoever has the socket's directory mounted (Supervisor
 unprivileged user could not reach the Supervisor or Home Assistant once
 the token is gone. Dropping privileges needs an answer to that socket
 question first. The confinement is the AppArmor profile and the watchdog.
+If the add-on stops or a function fails with `permission denied` in the
+add-on's log, report it with that log; the host's log may not show the denial.
 
 ## Watchdog
 
