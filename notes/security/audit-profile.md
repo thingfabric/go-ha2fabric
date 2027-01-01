@@ -123,7 +123,8 @@ relies on without checking it itself.
 | `TestAdminTable`, `TestRights`, `TestIngressAdmin` | who may use which web route; the administrator routes are read from go-fabric-ui's contract | a real Supervisor |
 | `internal/arch` | imports, packages without input or output, where the environment is read, the list of fuzz targets | |
 
-AppArmor enforcement is not testable in CI; `addon/apparmor.txt` says so.
+AppArmor enforcement is not testable in CI; `addon/apparmor.txt` says so, and where a denial shows. Both the
+profile and a control with a rule left out were run on Home Assistant OS 19.0.rc1, Supervisor 2026.12.5, amd64.
 
 ## Accepted by decision
 
