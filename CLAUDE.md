@@ -24,7 +24,8 @@ its overrides, the diff as batch operations; no node, no goroutines),
 `internal/bridge` (the reconciler on go-fabric's node and go-hamapping's
 plans), `internal/exposure` (the web UI's exposure provider and warnings
 on the bridge's read model), `internal/config` (with each node's
-`node.Config`),
+`node.Config`), `internal/surface` (the surface policies of every node and
+device, the Matter version among them: the one place that names it),
 `internal/nodes` (the node registry: the nodes the web UI creates beside
 the configured one, in `nodes.json` beside the store; `cmd/ha2fabric/nodes.go`
 starts and stops them), `internal/web` (go-fabric-ui's handler behind the
