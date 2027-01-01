@@ -5,6 +5,28 @@ tracks the project release; the project's
 [changelog.md](https://github.com/thingfabric/go-ha2fabric/blob/main/changelog.md)
 has the details.
 
+## 0.22.0
+
+- **Changed:** a class negated with `!` in `include` or `exclude` (`[!a]`) stops
+  the start; write `[^a]`. Both lists are read in either case, and an `exclude`
+  entry that matches no entity is named in the log.
+- A choice in the web UI follows an entity whose id is renamed. After the update,
+  look through the selection page if you renamed entities while the add-on was
+  stopped.
+- A light that a controller dims to off stays off.
+- A command that hangs delays its own entity only. One that waited too long is
+  not sent any more; locking, closing a valve and stopping a cover always are.
+- An entity whose state is gone shows as unreachable at once.
+- Ten seconds after a command the device shows Home Assistant's state again, so a
+  command without effect does not leave a wrong value.
+- A controller can no longer set a camera's microphone to muted: the add-on cannot
+  mute the camera, and now says so.
+- The add-on runs under a stricter AppArmor profile. If it stops or a function
+  fails with `permission denied` in its log, report it with that log.
+- "Sign out" in the web UI ends the session; what only an administrator may read
+  leaves the page with the right.
+- Updated libraries (go-fabric 0.52.0, go-hamapping 0.21.0, go-fabric-ui 0.37.0).
+
 ## 0.21.0
 
 - **Changed:** a binary sensor whose state is `unknown` shows as unreachable
