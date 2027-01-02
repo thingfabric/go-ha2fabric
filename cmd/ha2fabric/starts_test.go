@@ -15,6 +15,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -426,4 +427,104 @@ func TestLocalSocketFails(t *testing.T) {
 		t.Errorf("health %q", h)
 	}
 	d.stop()
+}
+
+// TestDeleteDoesNotHoldTheStop: a delete whose node does not stop holds
+// neither the status pages nor the other nodes' stop, and the daemon's stop
+// ends it inside the budget.
+func TestDeleteDoesNotHoldTheStop(t *testing.T) {
+	restoreSeams(t)
+	stopBudget = 8 * time.Second // the web server waits 5 s for the delete's request
+	t.Cleanup(func() { stopBudget = defaultStopBudget })
+	m, web := startsEnv(t, nil)
+	d := startDaemon(t, config.MapEnv(m), web)
+	d.want(http.MethodPost, "/api/v1/nodes", `{"label":"Alexa"}`, http.StatusCreated)
+	d.want(http.MethodPost, "/api/v1/nodes", `{"label":"Echo"}`, http.StatusCreated)
+	entered := make(chan struct{})
+	var mu sync.Mutex
+	var held *node.Node
+	var gaveUp time.Time
+	stopped := map[*node.Node]time.Time{}
+	stopNode = func(n *node.Node, ctx context.Context) error {
+		mu.Lock()
+		first := held == nil
+		if first {
+			held = n
+		}
+		mu.Unlock()
+		if first { // a stop that uses its context up, as Node.Stop may
+			close(entered)
+			<-ctx.Done()
+			mu.Lock()
+			gaveUp = time.Now()
+			mu.Unlock()
+			return ctx.Err()
+		}
+		err := n.Stop(ctx)
+		mu.Lock()
+		stopped[n] = time.Now()
+		mu.Unlock()
+		return err
+	}
+	go func() { _, _, _ = d.do(http.MethodDelete, "/api/v1/nodes/alexa", "") }()
+	<-entered
+	cl := &http.Client{Timeout: 3 * time.Second}
+	for _, p := range []string{"/livez", "/healthz", "/api/v1/nodes", "/api/v1/node/status", "/api/v1/nodes/echo/status"} {
+		res, err := cl.Get("http://" + web + p) //nolint:noctx // bounded by the client
+		if err != nil {
+			t.Errorf("GET %s while alexa is deleted: %v", p, err)
+			continue
+		}
+		_ = res.Body.Close()
+	}
+	began := time.Now()
+	d.cancel()
+	d.cancel = nil
+	code := <-d.done
+	took := time.Since(began)
+	mu.Lock()
+	defer mu.Unlock()
+	if code != 0 || took > stopBudget+2*stopMargin {
+		t.Errorf("exit %d after %v, budget %v", code, took, stopBudget)
+	}
+	if len(stopped) != 3 {
+		t.Errorf("%d of 3 nodes stopped\n%s", len(stopped), d.logs.String())
+	}
+	early := 0
+	for _, at := range stopped {
+		if at.Before(gaveUp) {
+			early++
+		}
+	}
+	if early < 2 {
+		t.Errorf("%d nodes stopped before the delete ended, want the two it does not work on", early)
+	}
+}
+
+// TestStopThatOutlastsItsContext: a node's stop that does not end with its
+// context is not waited for, so what follows the nodes' stop, the snapshots,
+// comes before the add-on's kill.
+func TestStopThatOutlastsItsContext(t *testing.T) {
+	restoreSeams(t)
+	stopBudget = time.Second
+	t.Cleanup(func() { stopBudget = defaultStopBudget })
+	m, web := startsEnv(t, map[string]string{"SNAPSHOT_ON_STOP": "true"})
+	d := startDaemon(t, config.MapEnv(m), web)
+	release, ended := make(chan struct{}), make(chan struct{})
+	stopNode = func(n *node.Node, _ context.Context) error {
+		defer close(ended)
+		<-release
+		return n.Stop(context.Background())
+	}
+	t.Cleanup(func() { close(release); <-ended })
+	began := time.Now()
+	d.cancel()
+	d.cancel = nil
+	code := <-d.done
+	if took := time.Since(began); code != 0 || took > stopBudget+stopMargin+3*time.Second {
+		t.Errorf("exit %d after %v, budget %v", code, took, stopBudget)
+	}
+	if out := d.logs.String(); !strings.Contains(out, "ha2fabric.stop_overrun") || !strings.Contains(out, "stop_snapshot") {
+		t.Errorf("no overrun line or no snapshot after it\n%s", out)
+	}
 }

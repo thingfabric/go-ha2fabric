@@ -1003,22 +1003,31 @@ func (s *served) close(ctx context.Context) error {
 		s.cur.enter(phaseEnded)
 	}
 	s.ph.Unlock()
+	// The status pages read under s.mu, so the join and the stops are
+	// outside it.
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	n, stale := s.n, s.stale
+	var done <-chan struct{}
+	if n != nil && !retry {
+		done = s.leave()
+	}
+	s.mu.Unlock()
 	var errs []error
-	if s.stale != nil {
-		if err := stopNode(s.stale, ctx); err != nil {
+	if stale != nil {
+		if err := stopNode(stale, ctx); err != nil {
 			errs = append(errs, err)
 			s.unstopped = true
 		} else {
+			s.mu.Lock()
 			s.stale = nil
+			s.mu.Unlock()
 		}
 	}
-	if s.n != nil {
-		if !retry {
-			s.join(ctx, s.leave())
-		}
-		if err := stopNode(s.n, ctx); err != nil {
+	if done != nil {
+		s.join(ctx, done)
+	}
+	if n != nil {
+		if err := stopNode(n, ctx); err != nil {
 			errs = append(errs, err)
 			s.unstopped = true
 		}
@@ -1332,7 +1341,8 @@ func (f *fleet) Rename(ctx context.Context, key, label string) error {
 // selection and record are removed. A node whose stop fails, or a file
 // that cannot be removed, leaves the record, listed as not enabled, for a
 // second Delete: a node that did not stop keeps its files and its place in
-// the fleet, whose Close stops it again.
+// the fleet, whose Close stops it again. A stop of the daemon gives a delete
+// under way eraseGrace, as an erase.
 func (f *fleet) Delete(ctx context.Context, key string) error {
 	f.op.Lock()
 	defer f.op.Unlock()
@@ -1344,6 +1354,9 @@ func (f *fleet) Delete(ctx context.Context, key string) error {
 		return fmt.Errorf("%w: %s", nodes.ErrNotFound, key)
 	}
 	defer f.work(m.rec.StoreFile())()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	defer graceful(f.base, cancel)() //nolint:contextcheck // the daemon's stop starts the grace
 	left := 0
 	if s := m.s; s != nil {
 		// Only a running node leaves its fabrics: a pending one never
@@ -1473,32 +1486,42 @@ func (f *fleet) down() []string {
 // (graceful); the others do not wait for it. base has ended, so no further
 // operation begins.
 func (f *fleet) Close(ctx context.Context) {
-	if !lockBy(ctx, &f.op) {
-		f.log.Warn("ha2fabric.node_stop", slog.String("error", "a create, rename, erase or delete still runs: "+ctx.Err().Error()))
-		return
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	closed := map[*served]bool{}
+	stop := func(s *served, attrs ...any) {
+		if s == nil || closed[s] {
+			return
+		}
+		closed[s] = true
+		wg.Go(func() {
+			if err := s.close(ctx); err != nil {
+				f.log.Warn("ha2fabric.node_stop", append(attrs, slog.String("error", err.Error()))...)
+			}
+		})
+	}
+	members := func(but string) {
+		f.mu.RLock()
+		defer f.mu.RUnlock()
+		for _, m := range f.members {
+			if but == "" || m.rec.StoreFile() != but {
+				stop(m.s, slog.String("node", m.rec.Key))
+			}
+		}
+	}
+	if !f.op.TryLock() {
+		if busy := f.working(); busy != "" {
+			members(busy)
+		}
+		if !lockBy(ctx, &f.op) {
+			f.log.Warn("ha2fabric.node_stop", slog.String("error", "a create, rename, erase or delete still runs: "+ctx.Err().Error()))
+			return
+		}
 	}
 	defer f.op.Unlock()
 	f.closed = true
-	f.mu.RLock()
-	members := slices.Clone(f.members)
-	f.mu.RUnlock()
-	var wg sync.WaitGroup
-	for _, m := range members {
-		if m.s == nil {
-			continue
-		}
-		wg.Go(func() {
-			if err := m.s.close(ctx); err != nil {
-				f.log.Warn("ha2fabric.node_stop", slog.String("node", m.rec.Key), slog.String("error", err.Error()))
-			}
-		})
-	}
+	members("")
 	for _, s := range f.orphans {
-		wg.Go(func() {
-			if err := s.close(ctx); err != nil {
-				f.log.Warn("ha2fabric.node_stop", slog.String("error", err.Error()))
-			}
-		})
+		stop(s)
 	}
-	wg.Wait()
 }

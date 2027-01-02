@@ -67,6 +67,10 @@ const defaultStopBudget = 25 * time.Second
 
 var stopBudget = defaultStopBudget
 
+// stopMargin is how long the nodes' stops may outlast the budget, for what they
+// log of it: a stop that does not end with its context is not waited for.
+const stopMargin = time.Second
+
 // events are the subscriptions the bridge reads.
 var events = []string{ha.EventStateChanged, ha.EventEntityRegistryUpdated, ha.EventDeviceRegistryUpdated, ha.EventLabelRegistryUpdated}
 
@@ -291,7 +295,20 @@ func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.W
 			logger.Warn("ha2fabric.node_stop", slog.String("error", err.Error()))
 		}
 	})
-	stopping.Wait()
+	nodesDone := make(chan struct{})
+	go func() {
+		stopping.Wait()
+		close(nodesDone)
+	}()
+	deadline, _ := sctx.Deadline()
+	over := time.NewTimer(time.Until(deadline) + stopMargin)
+	defer over.Stop()
+	select {
+	case <-nodesDone:
+	case <-over.C:
+		logger.Warn("ha2fabric.stop_overrun", slog.Duration("budget", stopBudget),
+			slog.String("hint", "a node's stop did not end with its budget; the daemon ends without waiting for it"))
+	}
 	if cfg.SnapshotOnStop {
 		hb.atStop(context.WithoutCancel(ctx))
 	}

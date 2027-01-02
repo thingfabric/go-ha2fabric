@@ -528,6 +528,7 @@ The lines to know:
 | `ha2fabric.backup.adopted` | warn | At start: a snapshot without its store became the store, as after a restore; the controllers paired when it was written have access (Hot backup). |
 | `nodes.mode_tightened` | warn | `nodes.json` or `passcode.json` (`file`) had a mode wider than 0600 (`was`) and was set to 0600 (Files). |
 | `ha2fabric.stop_budget` | warn | At stop: the web server or the Home Assistant connection did not end within the budget; the nodes stop anyway (Erase and factory reset). |
+| `ha2fabric.stop_overrun` | warn | At stop: a node's stop did not end with its budget; the daemon writes its snapshots (`SNAPSHOT_ON_STOP`) and ends without waiting for it. |
 | `ha2fabric.listener_stop` | warn | At stop: the `listener` was not closed cleanly (`error`), e.g. a request still open at its deadline. |
 | `ha2fabric.node_lost` | error | The node did not come back after an erase (`node=<key>` for a registry node). The daemon keeps running; the status page shows `node_erase_failed`. See Erase and factory reset. |
 | `ha2fabric.mdns_interface` | warn | At start, with `MDNS_INTERFACES` set: go-fabric's diagnosis of the list (`code`: `interface_not_found`, `interface_filtered`, `interface_no_addresses`; `node=<key>` for a registry node). See mDNS. |
@@ -1227,9 +1228,10 @@ at once. An erase in progress is let finish its reset for up to 20 of
 those seconds and does not bring the node back; one the stop interrupts
 nonetheless (`ha2fabric.node_erased` at warn) may have removed the
 fabrics without resetting the store, and must be repeated after the next
-start. A create, rename or delete still running is not waited for beyond
-the budget, nor is a node's bridge that does not end in it
-(`ha2fabric.bridge_stop_overrun`): a camera's sessions end together
+start. A delete in progress has the same 20 seconds, and the other nodes do not
+wait for either. A create, rename or delete still running is not waited for
+beyond the budget, nor is a node's stop (`ha2fabric.stop_overrun`) or its bridge
+(`ha2fabric.bridge_stop_overrun`) that does not end in it: a camera's sessions end together
 within the budget, each in at most 10 seconds (`camera.close_overrun`
 when some do not). The add-on's
 manifest gives the stop 30 seconds before the Supervisor kills it, and
