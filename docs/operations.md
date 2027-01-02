@@ -26,7 +26,7 @@ beside them holds the configured node's random passcode.
 | --- | --- |
 | Add-on | `/data/ha2fabric.db`, the add-on's persistent data directory (`script/run.sh`) |
 | Daemon image | `/data/ha2fabric.db`, the image's volume (`Dockerfile`) |
-| Stand-alone | `ha2fabric.db` in the working directory, unless `STORE_PATH` says otherwise |
+| Stand-alone | `ha2fabric.db` in the working directory, unless `STORE_PATH` says otherwise; started from another directory the daemon finds no store and is a new bridge. `ha2fabric.start` logs the whole path (`store`); As a service, below, sets it |
 
 The store holds the fabrics with their operational keys, the access control
 lists, the subscriptions to re-establish and the endpoint numbers of the
@@ -297,6 +297,67 @@ is fixed or `PASSCODE` set.
 The daemon stores nothing else: not the token, not Home Assistant's
 registry, not the states. Everything it knows about Home Assistant it reads
 again on every connection.
+
+## As a service
+
+What starts the daemon again after a crash or a reboot is the host's: the
+Supervisor for the add-on (Health), a restart policy for a container, a unit for
+the release binary.
+
+**A container** needs `--restart unless-stopped` and `--stop-timeout 30`, as in
+the [README](../README.md#stand-alone), or for Compose:
+
+```yaml
+services:
+  ha2fabric:
+    image: ghcr.io/thingfabric/go-ha2fabric
+    network_mode: host
+    restart: unless-stopped
+    stop_grace_period: 30s
+    volumes:
+      - ha2fabric:/data
+    environment:
+      HA_URL: ws://homeassistant.local:8123/api/websocket
+      HA_TOKEN: ${HA_TOKEN}
+volumes:
+  ha2fabric:
+```
+
+To update it, pull the image, stop and remove the container and create it again
+with the same command (`docker compose pull && docker compose up -d`): what the
+bridge is lies in the volume. Copy the volume before an update whose changelog
+entry calls it one-way. A directory of the host in place of the volume must
+belong to the image's user, uid and gid 65532 (`sudo chown 65532:65532
+<directory>`); otherwise the store does not open (`permission denied`) and the
+daemon exits 1.
+
+**The release binary** under systemd, in
+`/etc/systemd/system/ha2fabric.service`:
+
+```ini
+[Unit]
+Description=go-ha2fabric
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/ha2fabric
+# HA_URL, HA_TOKEN and what else is set; mode 0600.
+EnvironmentFile=/etc/ha2fabric.env
+DynamicUser=yes
+StateDirectory=ha2fabric
+Environment=STORE_PATH=/var/lib/ha2fabric/ha2fabric.db
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target
+```
+
+`STORE_PATH` is absolute, since the default is a file in the working directory.
+To keep the store of a daemon run by hand, stop it and copy its files (Files)
+there before the first start.
 
 ## Ports and addresses
 
@@ -1222,7 +1283,8 @@ keep answering. A registry node that failed for good is listed as not enabled,
 without an Erase: restart the daemon or delete the node; its Delete stops it first, and is
 refused (500) while it cannot be stopped.
 
-A stop (SIGTERM, the add-on's stop) has one budget of 25 seconds: the web
+A stop (SIGTERM, SIGINT, SIGHUP — unless the daemon was started with it
+ignored, as by `nohup` —, the add-on's stop) has one budget of 25 seconds: the web
 server and the Home Assistant connection end first, then every node stops
 at once. An erase in progress is let finish its reset for up to 20 of
 those seconds and does not bring the node back; one the stop interrupts

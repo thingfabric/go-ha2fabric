@@ -98,6 +98,35 @@ func TestAddonLiveness(t *testing.T) {
 	}
 }
 
+// TestDocumentedContainerRestarts: every documented command that leaves the
+// daemon running in a container has it started again after a crash or a reboot,
+// and stopped with time for its nodes.
+func TestDocumentedContainerRestarts(t *testing.T) {
+	found := 0
+	for _, p := range []string{"README.md", "Dockerfile", "docs/operations.md"} {
+		b, err := os.ReadFile("../../" + p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := strings.ReplaceAll(string(b), "\\\n#", "")
+		text = strings.ReplaceAll(text, "\\\n", "")
+		for line := range strings.Lines(text) {
+			if !strings.Contains(line, "docker run ") {
+				continue
+			}
+			found++
+			for _, want := range []string{" -d ", " --name ", " --restart unless-stopped ", " --stop-timeout 30 "} {
+				if !strings.Contains(line, want) {
+					t.Errorf("%s: no%sin: %s", p, want, line)
+				}
+			}
+		}
+	}
+	if found < 2 {
+		t.Errorf("%d commands read, want README.md's and the Dockerfile's", found)
+	}
+}
+
 // instructions are a Dockerfile's instructions with their continuation
 // lines joined and the comments left out.
 func instructions(dockerfile string) []string {

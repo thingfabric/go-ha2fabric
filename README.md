@@ -124,11 +124,16 @@ Create a long-lived access token for an administrator (the user's profile,
 host networking:
 
 ```sh
-docker run --network host --stop-timeout 30 -v ha2fabric:/data \
+docker run -d --name ha2fabric --restart unless-stopped --stop-timeout 30 \
+  --network host -v ha2fabric:/data \
   -e HA_URL=ws://homeassistant.local:8123/api/websocket \
   -e HA_TOKEN=<token> -e PASSCODE=<8 digits> \
   ghcr.io/thingfabric/go-ha2fabric
 ```
+
+`docker logs ha2fabric` has the pairing code. The same for Compose, how to
+update it, and what a directory of the host in place of the volume needs:
+[`docs/operations.md`](docs/operations.md), As a service.
 
 The images moved with 0.7.0: `ghcr.io/sukramj/go-ha2fabric` and
 `ghcr.io/sukramj/go-ha2fabric-addon-<arch>` stay at 0.6.3 and receive no
@@ -158,6 +163,10 @@ or the release binary:
 HA_URL=ws://homeassistant.local:8123/api/websocket HA_TOKEN=<token> ./ha2fabric
 ./ha2fabric --dump-plan     # what would be served, and why
 ```
+
+The binary keeps its store in the directory it is started from, and nothing
+starts it again after a reboot: [`docs/operations.md`](docs/operations.md),
+As a service, has a systemd unit for both.
 
 Without `WEB_ADMIN` the node's pairing window is open until the first
 controller pairs, and the pairing code is in the log (`ha2fabric.pairing`).

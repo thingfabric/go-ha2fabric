@@ -48,7 +48,7 @@ import (
 )
 
 func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(context.Background(), stopSignals()...)
 	// The first signal starts the stop; a second one ends the process
 	// at once (the default action), also while the stop runs.
 	go func() {
@@ -58,6 +58,18 @@ func main() {
 	code := run(ctx, os.Args[1:], config.OSEnv, os.Stdout, os.Stderr)
 	stop()
 	os.Exit(code)
+}
+
+// stopSignals are the signals of an orderly stop. SIGHUP is one: a terminal
+// that closes sends it to a daemon in the foreground, and its default action
+// ends the process before any node stopped. A daemon started with SIGHUP
+// ignored, as nohup does, keeps ignoring it.
+func stopSignals() []os.Signal {
+	sig := []os.Signal{os.Interrupt, syscall.SIGTERM}
+	if !signal.Ignored(syscall.SIGHUP) {
+		sig = append(sig, syscall.SIGHUP)
+	}
+	return sig
 }
 
 // defaultStopBudget bounds the whole stop, below the add-on's stop
@@ -114,7 +126,7 @@ func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.W
 	if cfg.DumpPlan {
 		return dumpPlan(ctx, client, input, stdout, logger)
 	}
-	logger.Info("ha2fabric.start", slog.String("version", version.String()), slog.String("ha_url", ha.LogURL(cfg.HAURL)), slog.Bool("addon", cfg.Addon), slog.Bool("camera", cfg.Camera))
+	logger.Info("ha2fabric.start", slog.String("version", version.String()), slog.String("ha_url", ha.LogURL(cfg.HAURL)), slog.Bool("addon", cfg.Addon), slog.Bool("camera", cfg.Camera), slog.String("store", absolute(cfg.StorePath)))
 	startup := startWarnings(cfg, logger, started)
 	// In the add-on the web UI has an administrator only on a Supervisor
 	// that names the Ingress user's groups (supervisorGate).
@@ -313,6 +325,15 @@ func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.W
 		hb.atStop(context.WithoutCancel(ctx))
 	}
 	return code
+}
+
+// absolute is path from the root, so the log names the store wherever the
+// daemon was started; path itself when the working directory is unknown.
+func absolute(path string) string {
+	if abs, err := filepath.Abs(path); err == nil {
+		return abs
+	}
+	return path
 }
 
 // vacate moves the registry nodes that stand on the configured node's address,
