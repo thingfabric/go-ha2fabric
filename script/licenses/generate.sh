@@ -75,7 +75,8 @@ generate() {
 		done
 		if [ -d "$dir/licenses" ]; then
 			(cd "$dir" && find licenses -type f) | LC_ALL=C sort | while read -r f; do
-				install -D -m 0644 "$dir/$f" "$dst/$f"
+				mkdir -p "$(dirname "$dst/$f")"
+				install -m 0644 "$dir/$f" "$dst/$f"
 			done
 			n=$((n + 1))
 		fi

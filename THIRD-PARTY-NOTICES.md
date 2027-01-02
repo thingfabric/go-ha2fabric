@@ -41,7 +41,7 @@ in-process controller (`fabrictest`).
 The table: which Home Assistant entity becomes which device type and
 cluster, and which controller command becomes which entity command.
 
-- Source: <https://github.com/SukramJ/go-hamapping>, module `sukramj.dev/go-hamapping`, pinned `v0.21.0`.
+- Source: <https://github.com/SukramJ/go-hamapping>, module `sukramj.dev/go-hamapping`, pinned `v0.23.0`.
 - Copyright (C) 2026 The go-hamapping Authors. Apache License 2.0.
 - Reason: the mapping is go-hamapping's (CONCEPT.md, Shape).
 
@@ -62,7 +62,7 @@ in this build).
 The vocabulary go-hamapping reads: `model.Device`, `model.Entity`,
 `model.State`, `model.Command`.
 
-- Source: <https://github.com/SukramJ/go-hamqtt>, module `sukramj.dev/go-hamqtt`, pinned `v0.46.0`.
+- Source: <https://github.com/SukramJ/go-hamqtt>, module `sukramj.dev/go-hamqtt`, pinned `v0.47.0`.
 - Copyright (c) 2026 SukramJ. MIT License. The portions of other projects in it
   and their licences are in
   [`licenses/modules/sukramj.dev/go-hamqtt/`](licenses/modules/sukramj.dev/go-hamqtt/).
@@ -72,7 +72,7 @@ The vocabulary go-hamapping reads: `model.Device`, `model.Entity`,
 Home Assistant's tables; the daemon reads the MQTT schema's payload
 defaults the table's commands render.
 
-- Source: <https://github.com/SukramJ/go-ha-catalog>, module `sukramj.dev/go-ha-catalog`, pinned `v0.6.2`.
+- Source: <https://github.com/SukramJ/go-ha-catalog>, module `sukramj.dev/go-ha-catalog`, pinned `v0.6.3`.
 - Copyright (c) 2026 SukramJ. MIT License; the tables derived from Home
   Assistant Core are under the Apache License 2.0, see
   [`licenses/modules/sukramj.dev/go-ha-catalog/`](licenses/modules/sukramj.dev/go-ha-catalog/).
