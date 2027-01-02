@@ -41,15 +41,16 @@ func (f *failing) GetConfig(context.Context) (ha.Config, error)           { retu
 
 func (f *failing) ListExposed(context.Context) (ha.Exposed, error) { return ha.Exposed{}, f.read() }
 
-// TestReadSnapshot: each read's failure names its command, the states are
-// read before the registries (an entity registered between the two reads
+// TestReadSnapshot: each read's failure names its command, the configuration
+// is read first (a list read before Home Assistant was ready must not pass
+// for a ready one's), the states are read before the registries (an entity registered between the two reads
 // has no state yet and stays out until its state_changed, rather than
 // being planned once as unregistered), and the exposure list is read only
 // for a rule that follows Assist.
 func TestReadSnapshot(t *testing.T) {
 	for i, cmd := range []string{
-		"get_states", "config/entity_registry/list", "config/device_registry/list", "config/area_registry/list",
-		"config/label_registry/list", "get_config", "homeassistant/expose_entity/list",
+		"get_config", "get_states", "config/entity_registry/list", "config/device_registry/list", "config/area_registry/list",
+		"config/label_registry/list", "homeassistant/expose_entity/list",
 	} {
 		_, err := ha.ReadSnapshot(context.Background(), &failing{fail: i + 1}, true)
 		if !errors.Is(err, errRead) || !strings.HasPrefix(err.Error(), cmd+": ") {
@@ -59,6 +60,42 @@ func TestReadSnapshot(t *testing.T) {
 	src := &failing{fail: 7}
 	if s, err := ha.ReadSnapshot(context.Background(), src, false); err != nil || s == nil || src.reads != 6 {
 		t.Fatalf("without Assist: %v, %d reads", err, src.reads)
+	}
+}
+
+// configured is a Source with a configuration; its lists are empty.
+type configured struct {
+	failing
+	config ha.Config
+}
+
+func (c *configured) GetConfig(context.Context) (ha.Config, error) { return c.config, c.read() }
+
+// TestReadSnapshotNotReady: of a Home Assistant that has not started, or is
+// in recovery mode, nothing but the configuration is read; one that states no
+// state is a running one.
+func TestReadSnapshotNotReady(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		config ha.Config
+		ready  bool
+	}{
+		{"no state", ha.Config{}, true},
+		{"running", ha.Config{State: "RUNNING"}, true},
+		{"not running", ha.Config{State: "NOT_RUNNING"}, false},
+		{"starting", ha.Config{State: "STARTING"}, false},
+		{"stopping", ha.Config{State: "STOPPING"}, false},
+		{"recovery mode", ha.Config{State: "RUNNING", RecoveryMode: true}, false},
+	} {
+		src := &configured{config: c.config}
+		_, err := ha.ReadSnapshot(t.Context(), src, true)
+		nr, notReady := errors.AsType[*ha.NotReadyError](err)
+		if notReady == c.ready || c.ready && err != nil {
+			t.Errorf("%s: %v", c.name, err)
+		}
+		if notReady && (src.reads != 1 || nr.RecoveryMode != c.config.RecoveryMode || nr.State != c.config.State) {
+			t.Errorf("%s: %+v after %d reads", c.name, nr, src.reads)
+		}
 	}
 }
 

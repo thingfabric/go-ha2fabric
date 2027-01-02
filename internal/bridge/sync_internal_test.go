@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	hamapping "sukramj.dev/go-hamapping"
+
 	"thingfabric.dev/go-ha2fabric/internal/camera"
 	"thingfabric.dev/go-ha2fabric/internal/ha"
 
@@ -265,7 +267,7 @@ func TestCommandDroppedLogsASummary(t *testing.T) {
 	b.log = slog.New(rec)
 	b.drops.cmds.log, b.drops.cmds.every = b.log, 30*time.Millisecond
 	for range maxWaiting + 10 {
-		b.onCommand(nil)(t.Context(), rangeCmd("temperature_range", `{"target_temp_low":19,"target_temp_high":24}`))
+		b.onCommand(nil)(t.Context(), method("climate.a", hamapping.MethodToggle, "TOGGLE"))
 	}
 	if recs := rec.named("bridge.command_dropped"); len(recs) != 1 {
 		t.Fatalf("10 dropped commands wrote %d command_dropped lines", len(recs))
@@ -306,4 +308,26 @@ func TestCameraCloseOffTheSync(t *testing.T) {
 	}
 	close(release)
 	<-ran
+}
+
+// TestUndecodedStateIsLoggedOnce: an entity whose states do not decode is at
+// Warn once and then at Debug.
+func TestUndecodedStateIsLoggedOnce(t *testing.T) {
+	up := &fakeUp{}
+	up.connected.Store(true)
+	rec := &records{}
+	b := syncBridge(t, up, func(o *Options) { o.Logger = slog.New(rec) })
+	for range 3 {
+		b.Event(ha.Event{EventType: ha.EventStateChanged, Data: []byte(`{"entity_id":"light.a","new_state":{"entity_id":"light.a","state":7}}`)})
+	}
+	waitFor(t, "three lines", func() bool { return len(rec.named("bridge.event_refused")) == 3 })
+	for i, r := range rec.named("bridge.event_refused") {
+		want := slog.LevelDebug
+		if i == 0 {
+			want = slog.LevelWarn
+		}
+		if r.Level != want {
+			t.Errorf("line %d at %v, want %v", i, r.Level, want)
+		}
+	}
 }

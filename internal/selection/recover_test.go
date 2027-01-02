@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"thingfabric.dev/go-ha2fabric/internal/datadir"
 )
 
 func writeFile(t *testing.T, path, body string) {
@@ -78,7 +80,7 @@ func TestCorruptFallsBackToLastGood(t *testing.T) {
 		t.Fatalf("entries %v", got)
 	}
 	r, ok := s.Recovered()
-	if !ok || r.MovedTo == "" || r.Restored != path+BackupSuffix || !strings.Contains(r.Message(), "last change") {
+	if !ok || r.MovedTo == "" || r.Restored != path+datadir.CopySuffix || !strings.Contains(r.Message(), "last change") {
 		t.Fatalf("recovered %+v %v: %s", r, ok, r.Message())
 	}
 	if !strings.Contains(log.String(), "selection.corrupt") {
@@ -124,7 +126,7 @@ func TestRestoreLastsPastOneStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	r, ok := s3.Recovered()
-	if got := s3.Entries(); len(got) != 1 || !ok || r.Restored != path+BackupSuffix || !strings.Contains(r.Message(), "missing") {
+	if got := s3.Entries(); len(got) != 1 || !ok || r.Restored != path+datadir.CopySuffix || !strings.Contains(r.Message(), "missing") {
 		t.Fatalf("missing file: entries %v, recovered %+v %v: %q", got, r, ok, r.Message())
 	}
 	if _, err := os.Stat(path); err != nil {
@@ -168,7 +170,7 @@ func TestCorruptBackupIsNotKept(t *testing.T) {
 	if err := s.Set(nil, map[string]Entry{"light.hall": {Enabled: true}}, nil); err != nil {
 		t.Fatal(err)
 	}
-	b, err := os.ReadFile(path + BackupSuffix)
+	b, err := os.ReadFile(path + datadir.CopySuffix)
 	if err != nil || !strings.Contains(string(b), "lock.front_door") {
 		t.Fatalf("backup %q %v", b, err)
 	}
@@ -180,7 +182,7 @@ func TestCorruptBackupIsNotKept(t *testing.T) {
 func TestNothingToRecoverWarns(t *testing.T) {
 	path := filepath.Join(t.TempDir(), fileName)
 	writeFile(t, path, `{not json`)
-	writeFile(t, path+BackupSuffix, `also not`)
+	writeFile(t, path+datadir.CopySuffix, `also not`)
 	s, err := Open(path, quietLog)
 	if err != nil {
 		t.Fatal(err)

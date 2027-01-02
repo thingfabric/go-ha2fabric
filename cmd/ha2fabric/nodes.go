@@ -55,17 +55,21 @@ type served struct {
 	// store is the node's store file (ncfg's node.StorePath), whose
 	// hot-backup snapshot an erase deletes.
 	store string
-	// fatal, when set, is told when the first run's Start fails after its
-	// pending: the configured node's, which ends the daemon (exit 1). A
-	// registry node's run becomes failed instead, and a come-back's is
-	// lost.
-	fatal func(error)
+	// built is a registry node's, called with each node built for it, before
+	// anything else uses that node; nil for the configured node. A registry
+	// node is listed not enabled once it failed, so the web UI offers it a
+	// Delete and no Erase, which the configured node keeps.
+	built func(*node.Node)
 
-	// op serialises erase and close; closed is set by close, unstopped when a
-	// stop of close failed, so a second close retries it.
+	// op serialises erase, rebuild and close; closed is set by close,
+	// unstopped when a stop of close failed, so a second close retries it.
 	op        sync.Mutex
 	closed    bool
 	unstopped bool
+	// builds counts the runs begun: a rebuild belongs to the one that was not
+	// built, and does nothing once another began. unbuilt are the tries in a
+	// row that built no node. op guards both.
+	builds, unbuilt int
 
 	// mu guards the current run's parts; nil without a run.
 	mu     sync.RWMutex
@@ -77,12 +81,15 @@ type served struct {
 	// either): it keeps its port and store, so it is kept — the next
 	// erase resets it again, close stops it.
 	stale *node.Node
+	// erased is the node the last erase reset, which the switch reads when the
+	// come-back fails for good; op guards it.
+	erased *node.Node
 	// discarded is the discards of the runs an erase ended, so Discards
 	// counts since the daemon started (go-fabric-ui contract 0.8.0,
 	// Counter.Value).
 	discarded uint64
 
-	// ph guards the current run's phase and the last failure. It is a
+	// ph guards the current run's phase and the start's trouble. It is a
 	// lock of its own: close holds mu while it waits for the worker, and
 	// the worker's primed takes ph, so the two never wait on each other.
 	ph sync.Mutex
@@ -92,12 +99,9 @@ type served struct {
 	// shut is set by close: the switch is no registry node's Source
 	// from then on.
 	shut bool
-	// lost is the last run's failure — a Start that failed, a come-back
-	// whose node was not built — at lostAt; lostCode is its warning
-	// (node_start_failed, node_erase_failed). The next run clears it.
-	lost     error
-	lostAt   time.Time
-	lostCode string
+	// trouble is what the last run's start ran into, or the building of its
+	// node; the next run that is built, and one that starts, clear it.
+	trouble trouble
 }
 
 // newNode is node.New; startNode, factoryReset and stopNode are the
@@ -141,20 +145,42 @@ func rollbackContext(ctx context.Context) (context.Context, context.CancelFunc) 
 // inside it.
 func eraseGrace() time.Duration { return stopBudget * 4 / 5 }
 
+// graceful calls cancel eraseGrace after base ends, until the returned func
+// runs: an erase or a delete under way hears the daemon's stop and leaves it
+// time for the node.
+func graceful(base context.Context, cancel context.CancelFunc) (done func()) {
+	ended := make(chan struct{})
+	stop := context.AfterFunc(base, func() {
+		t := time.NewTimer(eraseGrace())
+		defer t.Stop()
+		select {
+		case <-t.C:
+			cancel()
+		case <-ended:
+		}
+	})
+	return func() {
+		stop()
+		close(ended)
+	}
+}
+
 // serve builds the owner of a node and begins its first run on base,
 // pending until the bridge applied Home Assistant's first list. in is the
 // node's plan input, the bridge's and the provider's; sel its overrides
-// store, which the provider writes; fatal is told when that run's Start
-// fails (served.fatal). Only building the node is an error here.
-func serve(base context.Context, client *ha.Client, fan *ha.Fanout, ncfg node.Config, in func() plan.Input, sel *selection.Store, log *slog.Logger, fatal func(error)) (*served, error) {
-	s := &served{base: base, client: client, fan: fan, ncfg: ncfg, in: in, sel: sel, log: log, events: fabricui.NewEvents(), fatal: fatal}
+// store, which the provider writes; built is served.built. Only
+// building the node is an error here: the owner is returned with it, without
+// a run, for a caller that lets it try again (served.notBuilt).
+func serve(base context.Context, client *ha.Client, fan *ha.Fanout, ncfg node.Config, in func() plan.Input, sel *selection.Store, log *slog.Logger, built func(*node.Node)) (*served, error) {
+	s := &served{base: base, client: client, fan: fan, ncfg: ncfg, in: in, sel: sel, log: log, events: fabricui.NewEvents(), built: built}
+	s.sw = fabricui.NewPendingNodeSwitch(fabricui.NodePending{Reason: "the node is being built"})
 	if sp, ok := ncfg.Store.(node.StorePath); ok {
 		s.store = sp.Path
 	}
 	s.prov = exposure.New(s, exposure.Options{Input: in, Selection: sel, Logger: log})
 	r, err := s.prepare(false)
 	if err != nil {
-		return nil, err
+		return s, err
 	}
 	s.install(r)
 	return s, nil
@@ -170,14 +196,16 @@ const (
 	phasePending runPhase = iota
 	// phaseRunning: the node started after the first batch.
 	phaseRunning
-	// phaseFailed: the node's Start failed; it is stopped.
+	// phaseFailed: the node's Start failed for good; it is stopped.
 	phaseFailed
 	// phaseEnded: an erase took the run out, or close stopped it.
 	phaseEnded
 )
 
-// nodeRun is one node and its bridge's worker. phase is served.ph's; left
-// is closed when the run leaves pending, for whichever phase.
+// nodeRun is one node and its bridge's worker. served.ph guards phase,
+// reason and answered. left is closed when the run leaves pending, for
+// whichever phase; tried already when its first Start failed, also for a
+// reason that can pass and leaves the run pending.
 type nodeRun struct {
 	n        *node.Node
 	br       *bridge.Bridge
@@ -188,12 +216,27 @@ type nodeRun struct {
 	comeback bool
 	phase    runPhase
 	left     chan struct{}
+	tried    chan struct{}
+	answered bool
+	// reason is why the run is pending, as the switch shows it.
+	reason string
+	// failures counts the Starts that failed; the worker's.
+	failures int
+}
+
+// answer closes r.tried; s.ph is held.
+func (r *nodeRun) answer() {
+	if !r.answered {
+		r.answered = true
+		close(r.tried)
+	}
 }
 
 // enter moves r to p; s.ph is held.
 func (r *nodeRun) enter(p runPhase) {
 	if r.phase == phasePending && p != phasePending {
 		close(r.left)
+		r.answer()
 	}
 	r.phase = p
 }
@@ -204,13 +247,16 @@ func (r *nodeRun) enter(p runPhase) {
 // Start re-establishes the controllers' former subscriptions, whose priming
 // reports read the tree present then — a node started before its first batch
 // tells every controller that the bridge has no devices, #99). comeback marks
-// an erase's. It touches none of s's state, so it needs no lock.
+// an erase's. Only s.ncfg of s's state can change; s.op guards it.
 func (s *served) prepare(comeback bool) (*nodeRun, error) {
 	n, err := newNode(s.base, s.ncfg)
 	if err != nil {
 		return nil, fmt.Errorf("node: %w", err)
 	}
-	r := &nodeRun{n: n, comeback: comeback, left: make(chan struct{})}
+	if s.built != nil {
+		s.built(n)
+	}
+	r := &nodeRun{n: n, comeback: comeback, left: make(chan struct{}), tried: make(chan struct{})}
 	// The web UI's event stream observes the node itself (Node.Observe,
 	// go-fabric-ui v0.1.2); s.events carries the bridge's own.
 	r.br = bridge.New(n, s.client, bridge.Options{
@@ -223,7 +269,7 @@ func (s *served) prepare(comeback bool) (*nodeRun, error) {
 				s.events.Publish(ctx, fabricui.Event{Type: fabricui.EventEndpointsChanged, Data: struct{}{}})
 			}
 		},
-		Primed: func(ctx context.Context) { s.primed(ctx, r) },
+		Primed: func(ctx context.Context) time.Duration { return s.primed(ctx, r) },
 	})
 	// The node's diagnostic reports carry the mapping's and the bridge's
 	// sections; they live as long as the node.
@@ -241,33 +287,30 @@ func (s *served) install(r *nodeRun) {
 	r.ctx, r.cancel = context.WithCancel(s.base)
 	r.done = make(chan struct{})
 	r.began = time.Now()
-	reason := s.pendingReason(r.br)
+	r.reason = s.pendingReason(r.br)
 	// The watcher ends with the worker's context and is joined with the
 	// worker, so a run's done covers every goroutine of it.
 	go func() {
 		defer close(r.done)
 		var wg sync.WaitGroup
-		wg.Go(func() { s.watchPending(r, reason) })
+		wg.Go(func() { s.watchPending(r) })
 		_ = r.br.Run(r.ctx)
 		wg.Wait()
 	}()
 	s.n, s.br, s.cancel, s.done = r.n, r.br, r.cancel, r.done
-	p := fabricui.NodePending{Reason: reason, Since: r.began}
 	s.ph.Lock()
-	s.cur, s.lost, s.lostAt, s.lostCode = r, nil, time.Time{}, ""
-	if s.sw == nil {
-		s.sw = fabricui.NewPendingNodeSwitch(p)
-	} else {
-		s.sw.SetPending(p)
-	}
+	s.cur, s.trouble = r, trouble{}
+	s.sw.SetPending(fabricui.NodePending{Reason: r.reason, Since: r.began})
+	reason := r.reason
 	s.ph.Unlock()
 	s.log.Info("ha2fabric.node_pending", slog.String("reason", reason))
 	s.fan.Add(r.br)
 }
 
 // pendingReason is why a pending run of br has not started, as the web
-// UI shows it: the token refused, Home Assistant not connected, its list
-// not read for a while (the bridge's SyncFailure), or the read under way.
+// UI shows it: the token refused, Home Assistant not connected or not ready
+// (the bridge's Waiting), its list not read for a while (its SyncFailure), or
+// the read under way.
 func (s *served) pendingReason(br *bridge.Bridge) string {
 	_, refused := s.client.TokenRefused()
 	return pendingText(refused, s.client.Connected(), br.View())
@@ -281,6 +324,8 @@ func pendingText(refused, connected bool, v bridge.View) string {
 		return "Home Assistant refuses the access token" + then
 	case !connected:
 		return "waiting for Home Assistant, which is not connected" + then
+	case v.Waiting != nil:
+		return v.Waiting.Message + then
 	case v.SyncFailure != nil:
 		// The fact only: this reason is shown to a user without rights too, and
 		// the error's text is Home Assistant's.
@@ -292,8 +337,9 @@ func pendingText(refused, connected bool, v bridge.View) string {
 // watchPending follows a pending run until it leaves pending or ends: it
 // reads the reason again every pendingPoll and hands a changed one to the
 // switch, and once the run is pending for pendingNotice it logs so at
-// warn.
-func (s *served) watchPending(r *nodeRun, reason string) {
+// warn. A run whose Start failed and is tried again shows that reason, which
+// is startLater's.
+func (s *served) watchPending(r *nodeRun) {
 	poll := time.NewTicker(pendingPoll)
 	defer poll.Stop()
 	notice := time.NewTimer(pendingNotice)
@@ -305,69 +351,152 @@ func (s *served) watchPending(r *nodeRun, reason string) {
 		case <-r.left:
 			return
 		case <-notice.C:
-			s.log.Warn("ha2fabric.node_pending", slog.String("reason", reason), slog.Duration("waited", time.Since(r.began).Round(time.Second)),
-				slog.String("hint", "the node stays offline until Home Assistant's device list is applied, so no controller is told the bridge has no devices (#99); the web UI's status page shows the reason"))
-		case <-poll.C:
-			next := s.pendingReason(r.br)
-			if next == reason {
-				continue
-			}
-			reason = next
 			s.ph.Lock()
-			if s.cur == r && r.phase == phasePending {
-				s.sw.SetPending(fabricui.NodePending{Reason: reason, Since: r.began})
+			reason, waits := r.reason, s.trouble.state != startRetrying
+			s.ph.Unlock()
+			if waits {
+				s.log.Warn("ha2fabric.node_pending", slog.String("reason", reason), slog.Duration("waited", time.Since(r.began).Round(time.Second)),
+					slog.String("hint", "the node stays offline until Home Assistant's device list is applied, so no controller is told the bridge has no devices (#99); the web UI's status page shows the reason"))
+			}
+		case <-poll.C:
+			reason := s.pendingReason(r.br)
+			s.ph.Lock()
+			if s.cur == r && s.trouble.state != startRetrying {
+				s.show(r, reason)
 			}
 			s.ph.Unlock()
 		}
 	}
 }
 
+// show gives the switch r's reason when it is another than the one shown: each
+// SetPending ends the open event streams. s.ph is held.
+func (s *served) show(r *nodeRun, reason string) {
+	if r.phase != phasePending || r.reason == reason {
+		return
+	}
+	r.reason = reason
+	s.sw.SetPending(fabricui.NodePending{Reason: reason, Since: r.began})
+}
+
 // primed is the run's bridge.Options.Primed: on the worker, after the
 // first batch, so no batch runs beside Start. It starts the node and makes
 // the run running — the switch on the node, the fabrics, the pairing codes
-// and the mDNS findings to the log — or failed. A run that is no longer
-// the current pending one, or whose worker ends, does not start; a stop
+// and the mDNS findings to the log — or failed. A Start that failed for a
+// reason that can pass leaves the node startable (go-fabric
+// node/node.go:1650-1655 at v0.52.0), so the run stays pending and primed
+// answers when the worker calls it again; the batches in between only change
+// the set. One that is incomplete runs (node/node.go:57-67 at v0.52.0). A run that is no
+// longer the current pending one, or whose worker ends, does not start; a stop
 // that overtakes a Start under way (its context, go-fabric's ErrStopped)
 // is a stop, and its stopper stops the node.
-func (s *served) primed(ctx context.Context, r *nodeRun) {
+func (s *served) primed(ctx context.Context, r *nodeRun) (again time.Duration) {
 	s.ph.Lock()
 	pending := s.cur == r && r.phase == phasePending
 	s.ph.Unlock()
 	if !pending || ctx.Err() != nil {
-		return
+		return 0
 	}
+	s.stopStale(ctx)
 	err := startNode(r.n, ctx)
-	if err != nil && (ctx.Err() != nil || errors.Is(err, node.ErrStopped)) {
-		return
-	}
-	if err != nil {
-		s.startFailed(ctx, r, err)
-		return
+	incomplete := errors.Is(err, node.ErrStartIncomplete)
+	switch {
+	case err == nil || incomplete:
+	case ctx.Err() != nil || errors.Is(err, node.ErrStopped):
+		return 0
+	case passing(err):
+		return s.startLater(r, fmt.Errorf("node start: %w", err))
+	default:
+		s.startFailed(ctx, r, fmt.Errorf("node start: %w", err))
+		return 0
 	}
 	// The start's lines before the switch: a node the web UI shows
 	// running has written them.
 	s.log.Info("ha2fabric.node_started", slog.Duration("waited", time.Since(r.began).Round(time.Millisecond)))
+	if incomplete {
+		s.log.Warn("ha2fabric.node_start_incomplete", slog.String("error", err.Error()),
+			slog.String("hint", "the node runs, without what the error names; a restart of the daemon tries it again"))
+	}
 	fabrics := logFabrics(ctx, r.n, s.log)
 	logPairing(r.n, fabrics, s.ncfg.Commissioning.WindowOnDemand, s.log)
-	logMDNSInterfaces(r.n, mdnsInterfaces(s.ncfg), s.log)
+	logMDNSInterfaces(r.n, mdnsInterfaces(s.ncfg.Network), s.log)
 	s.ph.Lock()
 	defer s.ph.Unlock()
 	if s.cur != r || r.phase != phasePending {
-		return
+		return 0
+	}
+	s.trouble = trouble{}
+	if incomplete {
+		s.trouble, _ = s.trouble.next(startIncomplete, err, r.comeback)
 	}
 	r.enter(phaseRunning)
 	s.sw.Set(r.n)
+	return 0
 }
 
-// startFailed undoes a run whose Start failed, on its worker: the bridge
-// leaves the connection, the worker ends after primed returns, the node
-// stops. The run is failed: a come-back's is lost (node_erase_failed), the
-// configured node's first one ends the daemon (fatal), a registry node's
-// is listed not enabled (node_start_failed). The switch leaves pending
-// for the stopped node, as after a come-back whose node was not built:
-// the pages read what a stopped node answers (go-fabric-ui
-// fabricui/nodeswitch.go:22-29 at v0.37.0), and the configured node's
-// Erase, the way back, is not refused as a pending node's.
+// stopStale stops a node an erase kept (stale), which holds the port and the
+// store the run's node needs. It does not wait for an erase or a close, which
+// see to the stale node themselves and may wait for this worker.
+func (s *served) stopStale(ctx context.Context) {
+	if !s.op.TryLock() {
+		return
+	}
+	defer s.op.Unlock()
+	s.mu.RLock()
+	stale := s.stale
+	s.mu.RUnlock()
+	if stale == nil {
+		return
+	}
+	sctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if err := stopNode(stale, sctx); err != nil {
+		s.log.Warn("ha2fabric.node_stop", slog.String("error", err.Error()),
+			slog.String("hint", "a node an erase could not stop still holds the port; it is stopped again before the next try"))
+		return
+	}
+	s.mu.Lock()
+	s.stale = nil
+	s.mu.Unlock()
+}
+
+// startLater keeps a run pending whose Start failed for a reason that can
+// pass, and answers the pause before the next one.
+func (s *served) startLater(r *nodeRun, err error) time.Duration {
+	pause := retryPause(r.failures)
+	r.failures++
+	s.ph.Lock()
+	if s.cur != r || r.phase != phasePending {
+		s.ph.Unlock()
+		return 0
+	}
+	t, fresh := s.trouble.next(startRetrying, err, r.comeback)
+	s.trouble = t
+	s.show(r, retryReason(err))
+	r.answer()
+	s.ph.Unlock()
+	if fresh {
+		s.logRetry(err)
+	}
+	return pause
+}
+
+// retryReason is why a node is pending whose start is tried again.
+func retryReason(err error) string {
+	return "the node does not start: " + err.Error() + "; " + retryHint
+}
+
+func (s *served) logRetry(err error) {
+	s.log.Warn("ha2fabric.node_retry", slog.String("listen", s.ncfg.Network.Listen), slog.String("error", err.Error()), slog.String("hint", retryHint))
+}
+
+// startFailed undoes a run whose Start failed for good, on its worker: the
+// bridge leaves the connection, the worker ends after primed returns, the node
+// stops. The switch leaves pending for the stopped node, as after a come-back
+// whose node was not built: the pages read what a stopped node answers
+// (go-fabric-ui fabricui/nodeswitch.go:22-29 at v0.37.0), and the configured
+// node's Erase, the way back, is not refused as a pending node's. The daemon
+// and the other nodes go on.
 func (s *served) startFailed(ctx context.Context, r *nodeRun, err error) {
 	s.fan.Remove(r.br)
 	r.cancel()
@@ -378,33 +507,107 @@ func (s *served) startFailed(ctx context.Context, r *nodeRun, err error) {
 		err = errors.Join(err, fmt.Errorf("stop: %w", serr))
 	}
 	cancel()
-	err = fmt.Errorf("node start: %w", err)
-	code := warningNodeStartFailed
-	if r.comeback {
-		code = exposure.WarningNodeEraseFailed
-	}
 	s.ph.Lock()
 	current := s.cur == r && r.phase == phasePending
 	if current {
 		r.enter(phaseFailed)
-		s.lost, s.lostAt, s.lostCode = err, time.Now(), code
+		s.trouble, _ = s.trouble.next(startFailed, err, r.comeback)
 		s.sw.Set(r.n)
 	}
 	s.ph.Unlock()
-	switch {
-	case !current:
-	case r.comeback:
-		s.log.Error("ha2fabric.node_lost", slog.String("error", err.Error()),
-			slog.String("hint", "the node did not come back after the erase; the daemon keeps running: Erase again, or restart the daemon, which comes up on the erased store"))
-	case s.fatal != nil:
-		s.fatal(err)
-	default:
-		s.log.Error("ha2fabric.node_start", slog.String("listen", s.ncfg.Network.Listen), slog.String("error", err.Error()),
-			slog.String("hint", "the node did not start once Home Assistant's device list was applied; it is listed not enabled: fix the cause and restart the daemon"))
+	if current {
+		s.logFailed(err, r.comeback)
 	}
 }
 
-// awaitStart waits until the current run left pending or ctx ends.
+// notBuilt records that no run began because its node was not built. A reason
+// that can pass keeps the node pending and builds it again after a growing
+// pause; any other leaves it off. s.op is held, or s is not shared yet.
+func (s *served) notBuilt(err error, comeback bool) {
+	again := passing(err)
+	state := startFailed
+	if again {
+		state = startRetrying
+	}
+	s.ph.Lock()
+	t, fresh := s.trouble.next(state, err, comeback)
+	s.trouble = t
+	switch {
+	case !fresh:
+	case again:
+		s.sw.SetPending(fabricui.NodePending{Reason: retryReason(err), Since: t.since})
+	case s.erased != nil:
+		s.sw.Set(s.erased)
+	}
+	s.ph.Unlock()
+	if !again {
+		s.logFailed(err, comeback)
+		return
+	}
+	if fresh {
+		s.logRetry(err)
+	}
+	build, pause := s.builds, retryPause(s.unbuilt)
+	s.unbuilt++
+	// Last: the rebuild may run before this returns, and a caller that has not
+	// shared s yet holds no lock.
+	time.AfterFunc(pause, func() { s.rebuild(build, comeback) })
+}
+
+// rebuild tries again to begin the run that notBuilt recorded, unless an erase
+// began another one meanwhile or the node was closed.
+func (s *served) rebuild(build int, comeback bool) {
+	if !lockBy(s.base, &s.op) {
+		return
+	}
+	defer s.op.Unlock()
+	if s.closed || s.base.Err() != nil || s.builds != build {
+		return
+	}
+	if err := s.begin(comeback); err != nil && s.base.Err() == nil {
+		s.notBuilt(err, comeback)
+	}
+}
+
+// begin builds a run and makes it s's; s.op is held.
+func (s *served) begin(comeback bool) error {
+	s.builds++
+	r, err := s.prepare(comeback)
+	if err != nil {
+		return err
+	}
+	s.unbuilt, s.erased = 0, nil
+	s.mu.Lock()
+	s.install(r)
+	s.mu.Unlock()
+	return nil
+}
+
+func (s *served) logFailed(err error, comeback bool) {
+	if comeback {
+		s.log.Error("ha2fabric.node_lost", slog.String("error", err.Error()),
+			slog.String("hint", "the node did not come back after the erase; the daemon and its other nodes keep running: "+s.wayBack(err, comeback)))
+		return
+	}
+	s.log.Error("ha2fabric.node_start", slog.String("listen", s.ncfg.Network.Listen), slog.String("error", err.Error()),
+		slog.String("hint", "the node is off; the daemon and its other nodes keep running: "+s.wayBack(err, comeback)))
+}
+
+// wayBack is what to do about a node that failed for good. After an erase the
+// configured node's page still offers one, which begins the node again; a
+// registry node is listed not enabled, whose Erase is refused.
+func (s *served) wayBack(err error, comeback bool) string {
+	switch {
+	case !comeback:
+		return wayOut(err)
+	case s.built != nil:
+		return wayOut(err) + ", which comes up on the erased store, or delete the node"
+	}
+	return "Erase again, or restart the daemon, which comes up on the erased store"
+}
+
+// awaitStart waits until the current run's first Start was answered or ctx
+// ends.
 func (s *served) awaitStart(ctx context.Context) {
 	s.ph.Lock()
 	r := s.cur
@@ -413,25 +616,33 @@ func (s *served) awaitStart(ctx context.Context) {
 		return
 	}
 	select {
-	case <-r.left:
+	case <-r.tried:
 	case <-ctx.Done():
 	}
 }
 
-// failure is the last run's failure, nil while none failed.
+// failure is why the last run does not run, nil while nothing failed.
 func (s *served) failure() error {
+	if t := s.start(); t.down() != "" {
+		return t.err
+	}
+	return nil
+}
+
+// start is what the last run's start ran into.
+func (s *served) start() trouble {
 	s.ph.Lock()
 	defer s.ph.Unlock()
-	return s.lost
+	return s.trouble
 }
 
 // listed reports whether the registry lists s's switch as the node's
-// Source: pending, running and during an erase; not after a failed Start
-// or come-back, nor after close.
+// Source: pending, running and during an erase; not after a start or a
+// come-back that failed for good, nor after close.
 func (s *served) listed() bool {
 	s.ph.Lock()
 	defer s.ph.Unlock()
-	return !s.shut && s.lost == nil
+	return !s.shut && s.trouble.state != startFailed
 }
 
 // runningNode is the current run's node while it runs, nil otherwise.
@@ -472,17 +683,10 @@ func (s *served) snapshotNode() *node.Node {
 // an erase and its come-back, or after a come-back that failed.
 var errNotRunning = errors.New("the node is not running; its next start applies the selection")
 
-// errPending is an erase's answer while the node is pending: it has not
-// started, so it holds nothing a controller could lose, and go-fabric's
-// FactoryReset is not read for an unstarted node.
+// errPending is an erase's answer while the node is pending: its fabrics, which
+// a node paired before the restart holds, leave only from a started node, and
+// go-fabric's FactoryReset is not read for an unstarted one.
 var errPending = errors.New("the node has not started yet: it waits for Home Assistant's device list; erase it once it runs")
-
-// stopRun takes the bridge off the connection and ends its worker, or
-// stops waiting for it when ctx ends; the node is the caller's to stop or
-// reset. s.mu is held and a run exists.
-func (s *served) stopRun(ctx context.Context) {
-	s.join(ctx, s.leave())
-}
 
 // leave takes the bridge off the connection and cancels its worker, and
 // returns the worker's end. s.mu is held and a run exists.
@@ -517,14 +721,36 @@ func (s *served) View() bridge.View {
 
 // Resync is the web UI's reassemble on the current bridge. Without a run
 // there is nothing to rebuild, and it says so: the next run's first sync
-// applies the stored selection.
+// applies the stored selection. It waits for Home Assistant outside s.mu, so an
+// erase does not wait for it; a bridge that leaves meanwhile ends it.
 func (s *served) Resync(ctx context.Context) error {
 	s.mu.RLock()
-	defer s.mu.RUnlock()
-	if s.br == nil {
+	br := s.br
+	s.mu.RUnlock()
+	if br == nil {
 		return errNotRunning
 	}
-	return s.br.Resync(ctx)
+	return br.Resync(ctx)
+}
+
+// errNoNode is a rename's answer while no node is built.
+var errNoNode = errors.New("the node is not built")
+
+// rename hands label to the node (Node.SetNodeLabel, go-fabric
+// node/node_label.go:39 at v0.52.0: a host write, persisted, reported to the
+// controllers' subscriptions) and to every node built after it, whose store an
+// erase emptied.
+func (s *served) rename(ctx context.Context, label string) error {
+	if !lockBy(ctx, &s.op) {
+		return fmt.Errorf("an erase or a delete still runs: %w", ctx.Err())
+	}
+	defer s.op.Unlock()
+	s.ncfg.BasicInformation.NodeLabel = label
+	n := s.node()
+	if n == nil {
+		return errNoNode
+	}
+	return n.SetNodeLabel(ctx, label)
 }
 
 // node is the current node, nil without a run.
@@ -547,23 +773,28 @@ func (s *served) Discards() uint64 {
 	return n
 }
 
-// Warnings are the provider's and, while the last run failed, its
-// failure: node_erase_failed for a come-back, node_start_failed for a
-// registry node's Start. A pending run is the status's own state, not a
-// warning.
+// Warnings are the provider's and what the last run's start ran into. A run
+// that waits for Home Assistant is the status's own state, not a warning.
 func (s *served) Warnings(ctx context.Context) []fabricui.Warning {
 	out := s.prov.Warnings(ctx)
-	s.ph.Lock()
-	lost, at, code := s.lost, s.lostAt, s.lostCode
-	s.ph.Unlock()
-	if lost == nil {
+	t := s.start()
+	w := fabricui.Warning{Since: t.since}
+	switch {
+	case t.state == startFine:
 		return out
+	case t.state == startIncomplete:
+		w.Code = warningNodeStartIncomplete
+		w.Message = "the node runs, but its start was incomplete: " + t.err.Error() + "; a restart of the daemon tries it again"
+	case t.state == startRetrying:
+		w.Code, w.Message = warningNodeStartRetrying, retryReason(t.err)
+	case t.comeback:
+		w.Code = exposure.WarningNodeEraseFailed
+		w.Message = "the node did not come back after the erase: " + t.err.Error() + "; " + s.wayBack(t.err, true)
+	default:
+		w.Code = warningNodeStartFailed
+		w.Message = "the node did not start: " + t.err.Error() + "; " + s.wayBack(t.err, false)
 	}
-	msg := "the node did not come back after the erase: " + lost.Error() + "; Erase again or restart the daemon"
-	if code == warningNodeStartFailed {
-		msg = "the node did not start once Home Assistant's device list was applied: " + lost.Error() + "; fix the cause and restart the daemon"
-	}
-	return append(out, fabricui.Warning{Code: code, Message: msg, Since: at})
+	return append(out, w)
 }
 
 // erase is the web UI's Erase (go-fabric-ui contract 0.7.0): the run's bridge
@@ -578,8 +809,9 @@ func (s *served) Warnings(ctx context.Context) []fabricui.Warning {
 // an earlier reset did not stop (stale). A reset that fails may leave the node
 // running (go-fabric node/factory_reset.go:55-59 at v0.52.0: "the node is not
 // stopped and keeps its store"): it is stopped before the come-back, and kept
-// as stale when that fails too. A come-back whose node is not built leaves s
-// without a run and the switch on the stopped node; the daemon keeps running.
+// as stale when that fails too: the come-back stops it before its Start
+// (stopStale). A come-back whose node is not built leaves s without a run
+// (notBuilt); the daemon keeps running.
 // It runs detached from the request, bounded by eraseTimeout. A stop of the
 // daemon (s.base ends) does not cut the reset at once — one cut between its
 // fabrics' removal and the store's reset leaves the erase half done — but
@@ -600,16 +832,7 @@ func (s *served) erase(context.Context) error { //nolint:contextcheck // detache
 	// base on purpose (contextcheck below).
 	ectx, cancel := context.WithTimeout(context.WithoutCancel(s.base), eraseTimeout)
 	defer cancel()
-	grace := eraseGrace()
-	defer context.AfterFunc(s.base, func() { //nolint:contextcheck // the daemon's stop starts the grace
-		t := time.NewTimer(grace)
-		defer t.Stop()
-		select {
-		case <-t.C:
-			cancel()
-		case <-ectx.Done():
-		}
-	})()
+	defer graceful(s.base, cancel)() //nolint:contextcheck // the daemon's stop starts the grace
 	s.mu.Lock()
 	if s.n != nil && s.stale != nil {
 		// A node an earlier erase kept: stopped before this run is reset, so the
@@ -657,6 +880,7 @@ func (s *served) erase(context.Context) error { //nolint:contextcheck // detache
 			removed = len(infos)
 		}
 		rerr = factoryReset(n, ectx) //nolint:contextcheck // the daemon's base, above
+		s.erased = n
 		var stale *node.Node
 		switch {
 		case rerr != nil && s.base.Err() != nil:
@@ -693,21 +917,10 @@ func (s *served) erase(context.Context) error { //nolint:contextcheck // detache
 		return errors.Join(rerr, errStopping)
 	}
 	// The new run lives on the daemon's base, as the first one, and is
-	// pending when the erase returns; a Start that fails later is lost too
-	// (startFailed).
-	r, serr := s.prepare(true)
-	s.mu.Lock()
-	if serr == nil {
-		s.install(r)
-	} else {
-		s.ph.Lock()
-		s.lost, s.lostAt, s.lostCode = serr, time.Now(), exposure.WarningNodeEraseFailed
-		s.ph.Unlock()
-	}
-	s.mu.Unlock()
+	// pending when the erase returns.
+	serr := s.begin(true)
 	if serr != nil {
-		s.log.Error("ha2fabric.node_lost", slog.String("error", serr.Error()),
-			slog.String("hint", "the node did not come back after the erase; the daemon keeps running: Erase again, or restart the daemon, which comes up on the erased store"))
+		s.notBuilt(serr, true)
 	}
 	return errors.Join(rerr, serr)
 }
@@ -738,8 +951,8 @@ func logFabrics(ctx context.Context, n *node.Node, logger *slog.Logger) int {
 // mdnsInterfaces are the interfaces the node's own responder is restricted
 // to: config.Node configures a node.MDNSResponder; any other variant names
 // none.
-func mdnsInterfaces(c node.Config) []string {
-	r, _ := c.Network.MDNS.(node.MDNSResponder)
+func mdnsInterfaces(c node.Network) []string {
+	r, _ := c.MDNS.(node.MDNSResponder)
 	return r.Interfaces
 }
 
@@ -821,22 +1034,31 @@ func (s *served) close(ctx context.Context) error {
 		s.cur.enter(phaseEnded)
 	}
 	s.ph.Unlock()
+	// The status pages read under s.mu, so the join and the stops are
+	// outside it.
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	n, stale := s.n, s.stale
+	var done <-chan struct{}
+	if n != nil && !retry {
+		done = s.leave()
+	}
+	s.mu.Unlock()
 	var errs []error
-	if s.stale != nil {
-		if err := stopNode(s.stale, ctx); err != nil {
+	if stale != nil {
+		if err := stopNode(stale, ctx); err != nil {
 			errs = append(errs, err)
 			s.unstopped = true
 		} else {
+			s.mu.Lock()
 			s.stale = nil
+			s.mu.Unlock()
 		}
 	}
-	if s.n != nil {
-		if !retry {
-			s.stopRun(ctx)
-		}
-		if err := stopNode(s.n, ctx); err != nil {
+	if done != nil {
+		s.join(ctx, done)
+	}
+	if n != nil {
+		if err := stopNode(n, ctx); err != nil {
 			errs = append(errs, err)
 			s.unstopped = true
 		}
@@ -859,11 +1081,24 @@ func lockBy(ctx context.Context, mu *sync.Mutex) bool {
 	return true
 }
 
-// member is one registry node: its record and its served node (nil when
-// it failed to start; without a run when its erase did not come back).
+// member is one registry node: its record and its served node, which is
+// without a run while its node is not built; nil when its selection could not
+// be read, for the reason in trouble, and once a delete stopped it. undeleted
+// is why the delete of a node did not end, which the web UI or the next start
+// repeats.
 type member struct {
-	rec nodes.Node
-	s   *served
+	rec       nodes.Node
+	s         *served
+	trouble   trouble
+	undeleted trouble
+}
+
+// start is what the node's start ran into.
+func (m *member) start() trouble {
+	if m.s == nil {
+		return m.trouble
+	}
+	return m.s.start()
 }
 
 // fleet is the daemon's [fabricui.NodeRegistry] (go-fabric-ui contract 0.6.0):
@@ -871,7 +1106,10 @@ type member struct {
 // store, selection and bridge, all on the daemon's one Home Assistant
 // connection. A registry node begins with the daemon and in Create, pending
 // until its first batch; Erase resets it and starts it again on its erased
-// store; Delete stops it, removes its fabrics, its files and its record.
+// store; Delete stops it, removes its fabrics, its files and its record. The
+// record is written before the first file and goes after the last one, and says
+// what is under way (nodes.State), so the next start finishes what a power
+// failure or a kill cut short.
 //
 // A registry node's exposure is its selection alone: its rule exposes
 // nothing by itself (no Assist, no lists), so a new node serves nothing
@@ -891,9 +1129,6 @@ type fleet struct {
 	mu      sync.RWMutex
 	members []*member
 	closed  bool
-	// orphans are nodes a Create started and could not record nor stop: Close
-	// stops them; op guards them.
-	orphans []*served
 	// busy is the store file a Create, Erase or Delete under way works on,
 	// for the stop, which does not wait for op past its budget (working).
 	busy atomic.Pointer[string]
@@ -919,28 +1154,54 @@ func (f *fleet) working() string {
 // Close gave up waiting. f.op is held.
 func (f *fleet) ending() bool { return f.closed || f.base.Err() != nil }
 
-// newFleet begins every node of reg on base, pending, without waiting; a
-// node that is not built is logged and listed as not enabled. NODE_LIMIT bounds what the web UI
-// creates: more nodes in the registry than it allows all start, with a
-// warning.
+// newFleet ends the deletes that were cut short and begins every other node of
+// reg on base, pending, without waiting; a node that is not built is tried
+// again or off (served.notBuilt), and its reason is on the status pages.
+// NODE_LIMIT bounds what the web UI creates: more nodes in the registry than it
+// allows all start, with a warning.
 func newFleet(base context.Context, cfg *config.Config, client *ha.Client, fan *ha.Fanout, reg *nodes.Registry, log *slog.Logger) *fleet {
 	f := &fleet{base: base, cfg: cfg, client: client, fan: fan, reg: reg, log: log}
+	for _, rec := range reg.Nodes() {
+		m := &member{rec: rec}
+		if rec.State != nodes.Deleting || f.finish(m) != nil {
+			f.members = append(f.members, m)
+		}
+	}
 	if n := reg.Len(); n > cfg.NodeLimit {
 		log.Warn("ha2fabric.node_limit", slog.Int("nodes", n), slog.Int("limit", cfg.NodeLimit),
 			slog.String("hint", "nodes.json holds more nodes than NODE_LIMIT allows; all of them start, and the web UI creates no more until enough are deleted"))
 	}
-	for _, rec := range reg.Nodes() {
-		s, err := f.start(&rec)
-		if err != nil && base.Err() != nil {
+	for _, m := range f.members {
+		rec := &m.rec
+		if rec.State == nodes.Deleting {
+			continue
+		}
+		s, err := f.start(rec)
+		m.s = s
+		switch {
+		case err == nil:
+		case base.Err() != nil:
 			// A stop during the start: Close stops the members that
 			// began.
 			log.Info("ha2fabric.stopping", slog.String("during", "start"), slog.String("node", rec.Key), slog.String("error", err.Error()))
-		} else if err != nil {
-			log.Error("ha2fabric.node_start", slog.String("node", rec.Key), slog.String("listen", rec.Listen), slog.String("error", err.Error()))
+		default:
+			f.notBegun(m, err)
 		}
-		f.members = append(f.members, &member{rec: rec, s: s})
 	}
 	return f
+}
+
+// notBegun records that start began no run for m: a node that was not built is
+// tried again or off (served.notBuilt), one without a selection is off. m is not
+// shared yet.
+func (f *fleet) notBegun(m *member, err error) {
+	if m.s != nil {
+		m.s.notBuilt(err, false)
+		return
+	}
+	m.trouble, _ = m.trouble.next(startFailed, err, false)
+	f.log.Error("ha2fabric.node_start", slog.String("node", m.rec.Key), slog.String("listen", m.rec.Listen), slog.String("error", err.Error()),
+		slog.String("hint", "the node is off; the daemon and its other nodes keep running: "+wayOut(err)))
 }
 
 // nodeLabel is a registry label as the node's NodeLabel: at most 32 bytes
@@ -957,7 +1218,8 @@ func nodeLabel(label string) string {
 
 // start serves rec: the daemon's configuration with the node's listen
 // address, commissioning values, label and store, its selection file. Its
-// run is pending when it returns (serve).
+// run is pending when it returns; one whose node was not built is returned
+// with the error (serve), one whose selection could not be read is nil.
 func (f *fleet) start(rec *nodes.Node) (*served, error) {
 	c := *f.cfg
 	c.Listen, c.Passcode, c.Discriminator = rec.Listen, rec.Passcode, rec.Discriminator
@@ -969,7 +1231,33 @@ func (f *fleet) start(rec *nodes.Node) (*served, error) {
 		return nil, err
 	}
 	in := func() plan.Input { return plan.Effective(expose.Rule{}, sel, c.Camera, camera.DryPorts) }
-	return serve(f.base, f.client, f.fan, c.Node(log), in, sel, log, nil)
+	ncfg := c.Node(log)
+	ncfg.BasicInformation.SerialNumber = rec.Serial
+	key := rec.Key
+	return serve(f.base, f.client, f.fan, ncfg, in, sel, log, func(n *node.Node) { f.built(key, n) })
+}
+
+// built brings a node that was just built and its record together: the label it
+// has not taken yet is handed over, and a record that is being created holds a
+// store from now on. What fails is logged and done at the next build.
+func (f *fleet) built(key string, n *node.Node) {
+	rec, ok := f.reg.Node(key)
+	if !ok {
+		return
+	}
+	var err error
+	if rec.LabelPending {
+		if err = n.SetNodeLabel(f.base, nodeLabel(rec.Label)); err == nil {
+			err = f.reg.Labelled(key, rec.Label)
+		}
+	}
+	if rec.State == nodes.Creating {
+		err = errors.Join(err, f.reg.Created(key))
+	}
+	if err != nil {
+		f.log.Warn("ha2fabric.node_record", slog.String("node", key), slog.String("error", err.Error()),
+			slog.String("hint", "the node runs; its label or its record is brought up to date when it is built next"))
+	}
 }
 
 // List implements [fabricui.NodeRegistry]: from memory.
@@ -1017,10 +1305,14 @@ func (f *fleet) entry(m *member) fabricui.NodeEntry {
 // errStopping answers a write while the daemon stops.
 var errStopping = errors.New("the daemon is stopping")
 
-// Create implements [fabricui.NodeRegistry]: allocate, begin, wait up to
-// createWait for the node to run, persist. A node still pending then —
+// Create implements [fabricui.NodeRegistry]: allocate, record, begin, wait up
+// to createWait for the node to run. A node still pending then —
 // Home Assistant away or slow — is answered pending, never started
-// without its first batch; a Start that failed in that time rolls back.
+// without its first batch; a first Start that failed in that time rolls back,
+// also for a reason that can pass: the port was free a moment ago, and whoever
+// creates the node is there to try again. The record comes before the node's
+// first file, so a create cut short leaves a listed node that the next start
+// begins. A rollback is a delete; one that does not end leaves the node listed.
 func (f *fleet) Create(ctx context.Context, spec fabricui.NodeSpec) (fabricui.NodeEntry, error) {
 	f.op.Lock()
 	defer f.op.Unlock()
@@ -1035,35 +1327,35 @@ func (f *fleet) Create(ctx context.Context, spec fabricui.NodeSpec) (fabricui.No
 		return fabricui.NodeEntry{}, err
 	}
 	defer f.work(rec.StoreFile())()
-	s, err := f.start(&rec)
-	if err != nil {
-		_ = f.reg.RemoveFiles(&rec)
-		return fabricui.NodeEntry{}, fmt.Errorf("node %s: %w", rec.Key, err)
-	}
-	wctx, wcancel := context.WithTimeout(ctx, createWait)
-	s.awaitStart(wctx)
-	wcancel()
-	if err = s.failure(); err != nil {
-		err = fmt.Errorf("node %s: %w", rec.Key, err)
-	} else {
-		err = f.reg.Add(rec)
-	}
-	if err != nil {
-		rctx, cancel := rollbackContext(ctx)
-		cerr := s.close(rctx)
-		cancel()
-		if cerr != nil {
-			// The node runs on: its files stay with it, and the daemon's stop stops it
-			// again.
-			f.orphans = append(f.orphans, s)
-			f.log.Warn("ha2fabric.node_stop", slog.String("node", rec.Key), slog.String("error", cerr.Error()),
-				slog.String("hint", "the node did not stop after its start or its record failed; the daemon's stop stops it, its files stay"))
-			return fabricui.NodeEntry{}, errors.Join(err, cerr)
-		}
-		_ = f.reg.RemoveFiles(&rec)
+	if err := f.reg.Add(rec); err != nil {
 		return fabricui.NodeEntry{}, err
 	}
-	m := &member{rec: rec, s: s}
+	m := &member{rec: rec}
+	m.s, err = f.start(&rec)
+	begun := err == nil
+	if begun {
+		wctx, wcancel := context.WithTimeout(ctx, createWait)
+		m.s.awaitStart(wctx)
+		wcancel()
+		err = m.s.failure()
+	}
+	if err != nil {
+		err = fmt.Errorf("node %s: %w", rec.Key, err)
+		rctx, cancel := rollbackContext(ctx)
+		defer cancel()
+		if _, derr := f.remove(rctx, m); derr != nil {
+			if !begun && m.undeleted.err == nil {
+				// Not even the delete is recorded: the node is there, as after a
+				// restart.
+				f.notBegun(m, err)
+			}
+			f.mu.Lock()
+			f.members = append(f.members, m)
+			f.mu.Unlock()
+			return fabricui.NodeEntry{}, errors.Join(err, derr)
+		}
+		return fabricui.NodeEntry{}, err
+	}
 	f.mu.Lock()
 	f.members = append(f.members, m)
 	e := f.entry(m)
@@ -1082,13 +1374,11 @@ func (f *fleet) find(key string) *member {
 }
 
 // Rename implements [fabricui.NodeRegistry]: the label in the registry
-// and the selector, then the running node's own NodeLabel
-// (Node.SetNodeLabel, go-fabric node/node_label.go:39 at v0.52.0: a host
-// write, persisted, reported to the controllers' subscriptions), cut as
-// at start (nodeLabel). The node's error is logged and leaves the
-// registry's rename standing; a node without a run takes the label from
-// its record at its next start, unless its store holds one written since
-// (go-fabric restores a persisted label over the configured one).
+// and the selector, then the node's own NodeLabel (served.rename), cut as
+// at start (nodeLabel). A node that does not take it — it is off, or refuses —
+// leaves the registry's rename standing: the record says that the label is
+// still to be handed over, which the node's next build does (built). A label a
+// controller writes after the node took this one stays.
 func (f *fleet) Rename(ctx context.Context, key, label string) error {
 	f.op.Lock()
 	defer f.op.Unlock()
@@ -1104,29 +1394,31 @@ func (f *fleet) Rename(ctx context.Context, key, label string) error {
 		m.rec.Label = label
 	}
 	f.mu.Unlock()
-	var n *node.Node
+	err := errNoNode
 	if m != nil && m.s != nil {
-		n = m.s.node()
+		err = m.s.rename(ctx, nodeLabel(label))
 	}
-	if n == nil {
-		f.log.Info("ha2fabric.node_renamed", slog.String("node", key))
+	if err == nil {
+		err = f.reg.Labelled(key, label)
+	}
+	if err != nil {
+		f.log.Warn("ha2fabric.node_renamed", slog.String("node", key), slog.String("error", err.Error()),
+			slog.String("hint", "the web UI has the new name; the node gets it when it starts next"))
 		return nil
 	}
-	if err := n.SetNodeLabel(ctx, nodeLabel(label)); err != nil {
-		f.log.Warn("ha2fabric.node_renamed", slog.String("node", key), slog.String("error", err.Error()))
-		return nil
-	}
-	f.log.Info("ha2fabric.node_renamed", slog.String("node", key), slog.Bool("node_label", true))
+	f.log.Info("ha2fabric.node_renamed", slog.String("node", key))
 	return nil
 }
 
-// Delete implements [fabricui.NodeRegistry], finally: the node leaves
-// every fabric it holds (node.RemoveFabric: the Leave event, the sessions
-// and subscriptions go, so the controllers lose it), stops, and its store,
-// selection and record are removed. A node whose stop fails, or a file
-// that cannot be removed, leaves the record, listed as not enabled, for a
-// second Delete: a node that did not stop keeps its files and its place in
-// the fleet, whose Close stops it again.
+// Delete implements [fabricui.NodeRegistry], finally: the record says that the
+// node leaves, then a running node leaves every fabric it holds
+// (node.RemoveFabric: the Leave event, the sessions and subscriptions go, so
+// the controllers lose it), stops, and its store, selection and record are
+// removed. Without the first write nothing of the node changes. A node whose
+// stop fails, or a file that cannot be removed, leaves the node listed, not
+// enabled, for a second Delete or the next start: a node that did not stop
+// keeps its files and its place in the fleet, whose Close stops it again. A stop
+// of the daemon gives a delete under way eraseGrace, as an erase.
 func (f *fleet) Delete(ctx context.Context, key string) error {
 	f.op.Lock()
 	defer f.op.Unlock()
@@ -1138,18 +1430,38 @@ func (f *fleet) Delete(ctx context.Context, key string) error {
 		return fmt.Errorf("%w: %s", nodes.ErrNotFound, key)
 	}
 	defer f.work(m.rec.StoreFile())()
-	left := 0
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	defer graceful(f.base, cancel)() //nolint:contextcheck // the daemon's stop starts the grace
+	left, err := f.remove(ctx, m)
+	if err != nil {
+		return fmt.Errorf("node %s: %w", key, err)
+	}
+	f.mu.Lock()
+	f.members = slices.DeleteFunc(f.members, func(x *member) bool { return x == m })
+	f.mu.Unlock()
+	f.log.Info("ha2fabric.node_deleted", slog.String("node", key), slog.Int("fabrics_removed", left))
+	return nil
+}
+
+// remove takes m away, its record first and last, and answers how many fabrics
+// it left. f.op is held.
+func (f *fleet) remove(ctx context.Context, m *member) (left int, err error) {
+	if err := f.reg.Delete(m.rec.Key); err != nil {
+		return 0, err
+	}
 	if s := m.s; s != nil {
-		// Only a running node leaves its fabrics: a pending one never
-		// served them, and go-fabric's RemoveFabric is not read for an
-		// unstarted node; a failed one is stopped.
+		// A node that does not run cannot tell its controllers: they keep a
+		// bridge that no longer answers.
 		if n := s.runningNode(); n != nil {
-			left = leave(ctx, n, f.log.With(slog.String("node", key)))
+			left = leave(ctx, n, f.log.With(slog.String("node", m.rec.Key)))
 		}
 		if err := s.close(ctx); err != nil {
-			f.log.Warn("ha2fabric.node_stop", slog.String("node", key), slog.String("error", err.Error()),
+			f.log.Warn("ha2fabric.node_stop", slog.String("node", m.rec.Key), slog.String("error", err.Error()),
 				slog.String("hint", "the node is kept, listed not enabled; delete it again"))
-			return fmt.Errorf("node %s: stop: %w", key, err)
+			err = fmt.Errorf("stop: %w", err)
+			f.stays(m, err)
+			return left, err
 		}
 		// An exposure apply that took the node before the delete writes no
 		// selection file after its removal.
@@ -1158,18 +1470,42 @@ func (f *fleet) Delete(ctx context.Context, key string) error {
 		m.s = nil
 		f.mu.Unlock()
 	}
-	if err := f.reg.RemoveFiles(&m.rec); err != nil {
-		return fmt.Errorf("node %s: %w", key, err)
+	return left, f.clear(m)
+}
+
+// clear removes the files of a node that does not run, and its record.
+func (f *fleet) clear(m *member) error {
+	err := f.reg.RemoveFiles(&m.rec)
+	if err == nil {
+		err = f.reg.Remove(m.rec.Key)
 	}
-	if err := f.reg.Remove(key); err != nil {
+	if err != nil {
+		f.stays(m, err)
+	}
+	return err
+}
+
+// stays records why m's delete did not end.
+func (f *fleet) stays(m *member, err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	m.undeleted, _ = m.undeleted.next(startFailed, err, false)
+}
+
+// finish ends, at the start, the delete of m that was cut short.
+func (f *fleet) finish(m *member) error {
+	if err := f.clear(m); err != nil {
+		f.log.Error("ha2fabric.node_delete", slog.String("node", m.rec.Key), slog.String("error", err.Error()),
+			slog.String("hint", "the node was being deleted and something of it stays; it does not start: "+undeletedHint))
 		return err
 	}
-	f.mu.Lock()
-	f.members = slices.DeleteFunc(f.members, func(x *member) bool { return x == m })
-	f.mu.Unlock()
-	f.log.Info("ha2fabric.node_deleted", slog.String("node", key), slog.Int("fabrics_removed", left))
+	f.log.Warn("ha2fabric.node_deleted", slog.String("node", m.rec.Key),
+		slog.String("hint", "its delete was cut short and is finished now; a controller that still lists the bridge has to remove it there"))
 	return nil
 }
+
+// undeletedHint is what to do about a delete that did not end.
+const undeletedHint = "delete it again in the web UI, or restart the daemon, which tries it again"
 
 // Erase is a registry node's Erase (fabricui.NodeEntry.Erase): served's
 // erase on the member of key.
@@ -1201,10 +1537,15 @@ func (f *fleet) Warnings(ctx context.Context) []fabricui.Warning {
 	defer f.mu.RUnlock()
 	var out []fabricui.Warning
 	for _, m := range f.members {
-		if m.s == nil {
-			continue
+		var of []fabricui.Warning
+		if t := m.undeleted; t.err != nil {
+			of = []fabricui.Warning{{Code: warningNodeDeleteUnfinished, Message: "the node was not deleted completely: " + t.err.Error() + "; " + undeletedHint, Since: t.since}}
+		} else if m.s != nil {
+			of = m.s.Warnings(ctx)
+		} else if t := m.trouble; t.err != nil {
+			of = []fabricui.Warning{{Code: warningNodeStartFailed, Message: "the node did not start: " + t.err.Error() + "; " + wayOut(t.err), Since: t.since}}
 		}
-		for _, w := range m.s.Warnings(ctx) {
+		for _, w := range of {
 			w.Message = "node " + m.rec.Key + ": " + w.Message
 			out = append(out, w)
 		}
@@ -1244,36 +1585,59 @@ func leave(ctx context.Context, n *node.Node, log *slog.Logger) int {
 	return removed
 }
 
+// down names the registry nodes that do not run, for /healthz.
+func (f *fleet) down() []string {
+	f.mu.RLock()
+	defer f.mu.RUnlock()
+	var out []string
+	for _, m := range f.members {
+		t := m.start()
+		if d := t.down(); d != "" {
+			out = append(out, "node "+m.rec.Key+": "+d)
+		}
+	}
+	return out
+}
+
 // Close stops every registry node, in parallel, until ctx ends; Create,
-// Rename and Delete fail after it. A Create, Rename or Delete still
-// running when ctx ends is not waited for further.
+// Rename and Delete fail after it. The node a Create, Erase or Delete under
+// way works on is stopped once that ends, which the daemon's stop cuts short
+// (graceful); the others do not wait for it. base has ended, so no further
+// operation begins.
 func (f *fleet) Close(ctx context.Context) {
-	if !lockBy(ctx, &f.op) {
-		f.log.Warn("ha2fabric.node_stop", slog.String("error", "a create, rename, erase or delete still runs: "+ctx.Err().Error()))
-		return
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	closed := map[*served]bool{}
+	stop := func(s *served, attrs ...any) {
+		if s == nil || closed[s] {
+			return
+		}
+		closed[s] = true
+		wg.Go(func() {
+			if err := s.close(ctx); err != nil {
+				f.log.Warn("ha2fabric.node_stop", append(attrs, slog.String("error", err.Error()))...)
+			}
+		})
+	}
+	members := func(but string) {
+		f.mu.RLock()
+		defer f.mu.RUnlock()
+		for _, m := range f.members {
+			if but == "" || m.rec.StoreFile() != but {
+				stop(m.s, slog.String("node", m.rec.Key))
+			}
+		}
+	}
+	if !f.op.TryLock() {
+		if busy := f.working(); busy != "" {
+			members(busy)
+		}
+		if !lockBy(ctx, &f.op) {
+			f.log.Warn("ha2fabric.node_stop", slog.String("error", "a create, rename, erase or delete still runs: "+ctx.Err().Error()))
+			return
+		}
 	}
 	defer f.op.Unlock()
 	f.closed = true
-	f.mu.RLock()
-	members := slices.Clone(f.members)
-	f.mu.RUnlock()
-	var wg sync.WaitGroup
-	for _, m := range members {
-		if m.s == nil {
-			continue
-		}
-		wg.Go(func() {
-			if err := m.s.close(ctx); err != nil {
-				f.log.Warn("ha2fabric.node_stop", slog.String("node", m.rec.Key), slog.String("error", err.Error()))
-			}
-		})
-	}
-	for _, s := range f.orphans {
-		wg.Go(func() {
-			if err := s.close(ctx); err != nil {
-				f.log.Warn("ha2fabric.node_stop", slog.String("error", err.Error()))
-			}
-		})
-	}
-	wg.Wait()
+	members("")
 }

@@ -91,10 +91,10 @@ func (h *holdFirst) CallService(ctx context.Context, sc ha.ServiceCall) error {
 	return h.Upstream.CallService(ctx, sc)
 }
 
-// TestDroppedCommandAttributeBack: more commands of a plug than may wait
-// drop the oldest and keep the newest, and in the end the plug's OnOff reads
-// Home Assistant's off, not the controller's on.
-func TestDroppedCommandAttributeBack(t *testing.T) {
+// TestReplacedCommandAttributeBack: of the commands of a plug that wait for a
+// slow call the newest is sent, none counts as failed, and in the end the
+// plug's OnOff reads Home Assistant's off, not the controller's on.
+func TestReplacedCommandAttributeBack(t *testing.T) {
 	h := &holdFirst{entity: "switch.coffee", held: make(chan struct{}, 1), release: make(chan struct{})}
 	e := newEnv(t, expose.Rule{Assist: true}, func(s *setup) {
 		s.wrap = func(up bridge.Upstream) bridge.Upstream { h.Upstream = up; return h }
@@ -116,7 +116,7 @@ func TestDroppedCommandAttributeBack(t *testing.T) {
 	}
 	<-h.held // the plug's further commands wait behind the first call
 	errs, mark := e.br.Status().CommandErrs, len(e.ha.Calls())
-	for i := range bridge.MaxWaiting + 1 {
+	for i := range bridge.MaxWaiting + 2 {
 		var req spec.RequestPayload = onoffdef.OffRequest{}
 		if i%2 == 1 {
 			req = onoffdef.OnRequest{}
@@ -125,10 +125,13 @@ func TestDroppedCommandAttributeBack(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if st := e.br.Status(); st.CommandErrs != errs+1 || st.LastCommand != "queue full" {
-		t.Fatalf("not one command was dropped: %+v", st)
+	if st := e.br.Status(); st.CommandErrs != errs {
+		t.Fatalf("a replaced command counts as failed: %+v", st)
 	}
 	release()
-	e.eventually("the first call and the newest commands sent", func() bool { return len(e.callsOn(mark, "switch.coffee")) == 1+bridge.MaxWaiting })
+	e.eventually("the first call and the newest command sent", func() bool { return len(e.callsOn(mark, "switch.coffee")) == 2 })
+	if got := e.callsOn(mark, "switch.coffee"); got[1].Service != "turn_on" {
+		t.Fatalf("the last call %+v, want turn_on", got[1])
+	}
 	e.eventually("OnOff back at Home Assistant's off", func() bool { return !e.onOff(ep) })
 }

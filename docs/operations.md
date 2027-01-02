@@ -20,13 +20,19 @@ store, `STORE_PATH`, and beside it `selection.json`, the web UI's
 per-entity overrides. Each node created in the web UI (Nodes, below) adds
 its pair in the same directory, `ha2fabric-<key>.db` and
 `selection-<key>.json`, and `nodes.json` lists those nodes. Without `PASSCODE`, `passcode.json`
-beside them holds the configured node's random passcode.
+beside them holds the configured node's random passcode. `ha2fabric.db.daemon.lock`
+beside the store is the running daemon's lock: a second daemon on the same
+store ends with exit 1 before it changes a file (`ha2fabric.in_use`). The
+file stays after a stop and holds nothing; a daemon that was killed leaves no lock.
+Give each daemon a data directory of its own: two with different stores in one
+directory both start, and then share the selection, the node list and the
+passcode, which each of them writes as if it were alone.
 
 | Where | Path |
 | --- | --- |
 | Add-on | `/data/ha2fabric.db`, the add-on's persistent data directory (`script/run.sh`) |
 | Daemon image | `/data/ha2fabric.db`, the image's volume (`Dockerfile`) |
-| Stand-alone | `ha2fabric.db` in the working directory, unless `STORE_PATH` says otherwise |
+| Stand-alone | `ha2fabric.db` in the working directory, unless `STORE_PATH` says otherwise; started from another directory the daemon finds no store and is a new bridge. `ha2fabric.start` logs the whole path (`store`); As a service, below, sets it |
 
 The store holds the fabrics with their operational keys, the access control
 lists, the subscriptions to re-establish and the endpoint numbers of the
@@ -55,7 +61,7 @@ a Unix socket of mode 0600, removed at the stop. Its directory is created
 with mode 0700; one that is there must belong to the daemon's user (or root)
 and be writable for no one else, so `/tmp` is refused, and a socket another
 daemon answers on is not taken over: in either case the log says so
-(`ha2fabric.backup`), and the daemon runs without the hot backup. The
+(`ha2fabric.listener`), and the daemon runs without the socket. The
 commands need neither the Home Assistant URL nor its token.
 This is go-fabric's recipe (`docs/guides/persistence.md`, "Hot backup of a
 running node", at v0.52.0):
@@ -184,21 +190,34 @@ warn once more when it is still pending after two minutes, and
 page and `GET /api/v1/nodes` show `state: pending` and since when, and to an
 administrator the reason: Home Assistant refuses the token, is not
 connected, its list could not be read — retrying; the error is in the log
-only, `bridge.sync_failed` —, or the list is being read. The node's other
+only, `bridge.sync_failed` —, or the list is being read. A Home Assistant
+that is connected and still starting, or in recovery mode, is waited for in
+the same way (What the daemon reads and writes). The node's other
 routes answer `503 node_pending`. A node created in the web UI is answered
 within 10 seconds, pending if Home Assistant has not answered by then; an
-erased node's come-back is pending when the erase returns. A node whose
-start fails once its list is applied (its port taken meanwhile, say): the
-configured node ends the daemon with exit 1, a registry node is listed not
-enabled with the status warning `node_start_failed`
-(`ha2fabric.node_start`). A stop while a node is pending is an ordinary
-stop.
+erased node's come-back is pending when the erase returns. A stop while a node is
+pending is an ordinary stop.
+
+**A start that fails** ends neither the daemon nor the other nodes. A reason
+that can pass by itself — the port taken, the address not there yet, a full or
+read-only disk, a store that is busy — leaves the node pending with that
+reason and the status warning `node_start_retrying`, and it is tried again
+after a pause that grows from a second to a minute (`ha2fabric.node_retry`,
+once for each reason). Any other leaves the node off with `node_start_failed`
+and what to do about it (`ha2fabric.node_start`). A start that go-fabric calls
+incomplete runs the node, and `node_start_incomplete` names what is missing. A
+node created in the web UI is not created when its first start fails. The web
+UI's listener and the local socket follow the same rule
+(`ha2fabric.listener_retry`, `ha2fabric.listener`; the warnings
+`listener_retrying` and `listener_failed`). Only what the configured node
+cannot be built without still ends the daemon at its start, with exit 1: its
+store, `selection.json`, `nodes.json`, and a refused setting.
 
 `selection.json` is `{"version": 2, "entities": {"<entity_id>": {"enabled":
 true, "name": "…", "id": "<registry entry id>"}}}`, written atomically
-and synced, the directory too, with mode 0600, and read at start; before each
-write the file it replaces is kept as `selection.json.bak`, the last-good copy,
-and a temporary file (`selection.json.tmp-*`, `selection.json.bak.tmp-*`) that
+and synced, the directory too, with mode 0600, and read at start. Its
+last-good copy is `selection.json.bak`: before each write the file it replaces
+is kept there, and at each start the file that was read. A temporary file (`selection.json.tmp-*`, `selection.json.bak.tmp-*`) that
 a killed write left is removed. A file system that does not sync a directory is
 logged (`selection.not_synced`) and otherwise accepted. A file or copy that is
 there with a wider mode is set to 0600 at start (`selection.mode_tightened`).
@@ -220,7 +239,8 @@ Which entity a choice is for:
 - **A file of version 1** (go-ha2fabric up to 0.21.0; also as `.bak`, or
   restored from an older backup) knows entity ids only. The first sync after
   the start binds each choice to the entry its entity id has then
-  (`selection.taken_over`) and keeps the old file as the last-good copy.
+  (`selection.taken_over`); the old file is the last-good copy until the next
+  write or start.
   Entity ids without a registry entry are named once in the log
   (`selection.no_registry_entry`); their choices are kept as those of entities
   without an entry, so none of them exposes a registered entity. After an
@@ -250,18 +270,49 @@ its selection alone, so without overrides it exposes nothing. Keys that are
 neither entity ids nor their entry's `id` are ignored and names longer than 256 bytes cut. The
 add-on's backup holds the file with the store.
 
-`nodes.json` is the node registry, `{"nodes": [{"key", "label",
-"listen", "discriminator", "passcode", "created_at"}]}`: written
+`nodes.json` is the node registry, `{"version": 2, "nodes": [{"key", "label",
+"listen", "discriminator", "passcode", "created_at", "serial", "state",
+"label_pending"}]}`: written
 atomically and synced, the directory too, with mode 0600 — it holds the
 nodes' passcodes, protect it like the store — and read at start, which also
 removes a temporary file (`nodes.json.tmp-*`, `passcode.json.tmp-*`) that a
 killed write left. A file system that does not sync a directory is logged
-(`nodes.not_synced`) and otherwise accepted. A file that does not parse, or holds a node
-whose key, address, discriminator or passcode is unusable, is renamed to
-`nodes.json.corrupt-<unix seconds>`, logged (`nodes.corrupt`), and the
-daemon starts with its configured node only; the nodes' files stay, and no
-new node takes a key whose files exist, so restoring the file brings them
-back. A `nodes.json` or `passcode.json` that is there with a wider mode —
+(`nodes.not_synced`) and otherwise accepted.
+
+- **What is under way** is in the record. `state` is `creating` from before
+  the node's first file until its store exists, and `deleting` from before the
+  node leaves its fabrics until its last file is gone; `label_pending` is a name
+  the node has not taken yet. So a create, a delete or a rename that a power
+  failure or a kill cut short is finished at the next start: the node comes up, is
+  removed (`ha2fabric.node_deleted` at warn), or gets its name.
+- **`serial`** is a random serial number the node shows its controllers
+  (BasicInformation's SerialNumber), so two nodes of one name no longer
+  share a UniqueID. A node created by a version up to 0.22.0 has none and keeps the
+  identity it has.
+- **A damaged file** — it does not parse, or holds a node whose key, address,
+  discriminator, passcode or serial number is unusable — is renamed to
+  `nodes.json.corrupt-<unix seconds>` and logged (`nodes.corrupt`), and the
+  last-good copy `nodes.json.bak`, kept as `selection.json`'s is, is read
+  instead and written back; a missing file beside a copy is restored the same way
+  (`nodes.missing`). The copy can lack the last change: the status warning
+  `nodes_corrupt` says so until the next start. A node that was being deleted
+  by the copy's word and whose store is there is kept (`nodes.delete_undone`).
+  Without a usable copy the daemon starts with its configured node only.
+- **A store that no node has** is never removed. The log
+  (`ha2fabric.store_unlisted`) and the status page (`store_unlisted`) name
+  each `ha2fabric-*.db` beside the store at every start, and no new node takes
+  its key: restore `nodes.json` from a backup that lists it, with the daemon
+  stopped, or move the store away. To start without any of these nodes, delete
+  them in the web UI; deleting `nodes.json` alone restores the copy.
+- **A file without a version** (go-ha2fabric up to 0.22.0) is read as it is and
+  rewritten at the next change to a node. **A downgrade** to such a version
+  reads this file and runs every node in it, also one whose delete was not
+  finished — delete it again there; its next write drops the added fields,
+  which a later upgrade does without. There a node shows no serial number, keeps
+  its UniqueID and its pairings, and `nodes.json.bak` is not renewed. A file of a later version is read as far
+  as this one understands it (`nodes.version`, and the status page).
+
+A `nodes.json`, its copy or `passcode.json` that is there with a wider mode —
 restored from a backup, copied from another host — is set to 0600 when it
 is read, and so is one moved aside as corrupt (`nodes.mode_tightened`).
 A node label in `nodes.json` with a control or bidirectional control character —
@@ -275,7 +326,8 @@ concern.
 (atomically, 0600) on the first start without `PASSCODE`. One that does not
 parse or holds an invalid passcode is renamed to
 `passcode.json.corrupt-<unix seconds>`, logged (`nodes.passcode_corrupt`),
-and a new one is drawn; a paired node keeps its fabrics, since the passcode
+and a new one is drawn, which the status warning `passcode_replaced` says: the
+codes noted before no longer pair the node; a paired node keeps its fabrics, since the passcode
 opens only the node's own window (`WINDOW_WHILE_UNPAIRED`). One that
 cannot be read, moved aside or written does not stop the daemon: the node
 runs on a random passcode for that start only, logged at error
@@ -287,12 +339,73 @@ The daemon stores nothing else: not the token, not Home Assistant's
 registry, not the states. Everything it knows about Home Assistant it reads
 again on every connection.
 
+## As a service
+
+What starts the daemon again after a crash or a reboot is the host's: the
+Supervisor for the add-on (Health), a restart policy for a container, a unit for
+the release binary.
+
+**A container** needs `--restart unless-stopped` and `--stop-timeout 30`, as in
+the [README](../README.md#stand-alone), or for Compose:
+
+```yaml
+services:
+  ha2fabric:
+    image: ghcr.io/thingfabric/go-ha2fabric
+    network_mode: host
+    restart: unless-stopped
+    stop_grace_period: 30s
+    volumes:
+      - ha2fabric:/data
+    environment:
+      HA_URL: ws://homeassistant.local:8123/api/websocket
+      HA_TOKEN: ${HA_TOKEN}
+volumes:
+  ha2fabric:
+```
+
+To update it, pull the image, stop and remove the container and create it again
+with the same command (`docker compose pull && docker compose up -d`): what the
+bridge is lies in the volume. Copy the volume before an update whose changelog
+entry calls it one-way. A directory of the host in place of the volume must
+belong to the image's user, uid and gid 65532 (`sudo chown 65532:65532
+<directory>`); otherwise the store does not open (`permission denied`) and the
+daemon exits 1.
+
+**The release binary** under systemd, in
+`/etc/systemd/system/ha2fabric.service`:
+
+```ini
+[Unit]
+Description=go-ha2fabric
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/ha2fabric
+# HA_URL, HA_TOKEN and what else is set; mode 0600.
+EnvironmentFile=/etc/ha2fabric.env
+DynamicUser=yes
+StateDirectory=ha2fabric
+Environment=STORE_PATH=/var/lib/ha2fabric/ha2fabric.db
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target
+```
+
+`STORE_PATH` is absolute, since the default is a file in the working directory.
+To keep the store of a daemon run by hand, stop it and copy its files (Files)
+there before the first start.
+
 ## Ports and addresses
 
 | What | Default | Notes |
 | --- | --- | --- |
 | UDP `LISTEN` | `:5540` | Every Matter message. The add-on's `port` option sets it; change it when another Matter node on the same host uses 5540. |
-| UDP each node's `listen` | the next free port above `LISTEN`'s | A node created in the web UI (Nodes, below); the add-on's host networking needs no mapping. |
+| UDP each node's `listen` | the next free port above `LISTEN`'s | A node created in the web UI (Nodes, below); the add-on's host networking needs no mapping. It stays the node's, unless `LISTEN` is set to it: then the node gets the next free one, written to `nodes.json`, and `ha2fabric.node_port_moved` and the status warning `node_port_moved` name both. Its controllers find it there over mDNS. |
 | TCP `LISTEN` | off; on with `CAMERA` | Matter over TCP on the same port, for a camera's signals (Cameras, below; go-fabric `docs/guides/operations.md:73, 77` at v0.52.0). |
 | UDP 5353, `224.0.0.251`, `ff02::fb` | — | mDNS, below. |
 | IPv6 on the LAN | required | Matter's operational network is IPv6. |
@@ -312,10 +425,11 @@ or `SUPERVISOR_TOKEN` set; The token, below) the daemon holds that itself:
 `WEB_ALLOW` defaults to `172.30.32.2`, and any other value is refused at start.
 The add-on also binds the web UI to the address the Supervisor gives it
 (`ip_address` of `GET /addons/self/info`, the Supervisor network's gateway,
-where the Ingress proxy connects), read at start (`ha2fabric.web_listen` in
-Logs); when it cannot read it, the web UI listens on every interface as before,
-with that line at warn. The bind takes the listener off the addresses the LAN
-reaches; the client filter stays either way. Stand-alone, `WEB_ALLOW` takes any
+where the Ingress proxy connects; `ha2fabric.web_listen` in Logs). While it
+cannot be read, after five seconds, the web UI listens on every interface, with
+that line at warn and the status warning `addon_address_unknown`; the daemon
+goes on asking and moves the listener once it knows. The bind takes the
+listener off the addresses the LAN reaches; the client filter stays either way. Stand-alone, `WEB_ALLOW` takes any
 list of client addresses. A peer on the LAN that forges the source address
 `172.30.32.2` cannot complete a connection: that address is on the Supervisor's
 internal network (`172.30.32.0/23`), so the host sends its answer there and not
@@ -421,9 +535,10 @@ set the variable (`-v /path/ca.pem:/ca.pem:ro -e SSL_CERT_FILE=/ca.pem`).
 | Command | When | Home Assistant core at 2026.12.2 |
 | --- | --- | --- |
 | `auth` | each connection | `websocket_api/auth.py:25-46` |
-| `subscribe_events` `state_changed`, `entity_registry_updated`, `device_registry_updated`, `label_registry_updated` | each connection | `websocket_api/commands.py:192-231`; `helpers/label_registry.py:23-26` |
-| `config/entity_registry/list`, `config/device_registry/list`, `config/area_registry/list`, `config/label_registry/list`, `get_states`, `get_config`, `homeassistant/expose_entity/list` | each connection and each registry change, one read shared by every node on the connection; a sync that failed is retried after 5 s, doubling to 5 minutes | `config/entity_registry.py:43-68`, `config/device_registry.py:75-101`, `config/area_registry.py:23-37`, `config/label_registry.py:26-40`, `websocket_api/commands.py:463-479, 752-760`, `homeassistant/exposed_entities.py:585-610` |
+| `subscribe_events` `state_changed`, `entity_registry_updated`, `device_registry_updated`, `label_registry_updated`, `core_config_updated` | each connection | `websocket_api/commands.py:192-231`; `helpers/label_registry.py:23-26`; `core.py:589-591, 626-628` |
+| `config/entity_registry/list`, `config/device_registry/list`, `config/area_registry/list`, `config/label_registry/list`, `get_states`, `get_config`, `homeassistant/expose_entity/list` | each connection and each registry change, one read shared by every node on the connection, `get_config` first; a sync that failed is retried after 5 s, doubling to 5 minutes | `config/entity_registry.py:43-68`, `config/device_registry.py:75-101`, `config/area_registry.py:23-37`, `config/label_registry.py:26-40`, `websocket_api/commands.py:463-479, 752-760`, `homeassistant/exposed_entities.py:585-610` |
 | `entity/source`, `subscribe_entities`, `unsubscribe_events` | in place of `get_states`, once that was too large to arrive (below) | `websocket_api/commands.py:532-625, 947-975, 325-342` |
+| `get_config` | every 30 s as well, while Home Assistant is connected and not ready (below) | `websocket_api/commands.py:752-760`, `core_config.py:712-714` |
 | `homeassistant/expose_entity/list` | every 15 s as well, with `EXPOSE_ASSIST`, one read shared by the nodes (Exposure without a registry entry) | `homeassistant/exposed_entities.py:182-247, 585-610` |
 | `call_service` | a controller's command | `websocket_api/commands.py:345-374` |
 | `ping` | every 30 s | `websocket_api/commands.py:824-830` |
@@ -437,14 +552,35 @@ authenticates and drops at once is not retried every second. A token Home
 Assistant refuses (`auth_invalid`) is retried after five minutes, doubling
 to hourly, and shown as the status warning `ha_token_refused` until an
 authentication succeeds (`ha.token_refused` in the log); the daemon keeps
-running and its nodes serve their last state. After each reconnect the
-daemon reads everything again, the states first. An entry that does not
+running, and every device stays and is unreachable. After each reconnect the
+daemon reads everything again, the states before the registries.
+
+Home Assistant answers before it is ready. While its state is `NOT_RUNNING`, a
+registered entity whose integration is not set up yet has no state (at the start
+event Home Assistant writes `unavailable` for each,
+`helpers/entity_registry.py:3029-3039`); in recovery mode its
+entity, device and label registries are empty
+(`bootstrap.py:492-504`, `helpers/registry.py:91-98`). Read as they are,
+these lists would take every device off the controllers. The bridge
+therefore treats a Home Assistant whose state is not `RUNNING`, or that is in
+recovery mode, as one that is away: every device stays and is unreachable,
+no command is sent to Home Assistant, none is added or removed, and a node that has not
+started waits. It reads again at `core_config_updated`, which Home Assistant
+sends when it has started, and every 30 seconds besides. There is no limit to
+the wait. The log says `bridge.waiting` once; the status page shows
+`ha_recovery_mode` at once and `ha_starting` when the start takes longer than
+five minutes. The two intervals are this daemon's judgement.
+
+An entry that does not
 decode (a field of an unexpected type) costs that entry, not the whole
 list, and `ha.entry_skipped` is logged once per list. A state's entity
 stays out until its next state. An entity registry entry's entity, and
 every entity of a device registry entry, is not exposed while the entry
 does not decode — its hidden and disabled flags and its labels are
-unknown — and the web UI shows why; an entry whose id cannot be read
+unknown — and the web UI shows why. An exposed entity that had no state gets
+its device with its first state; when the states Home Assistant lists do not
+have it then either, the daemon reads again after 5 s at the earliest,
+doubling to 5 minutes. An entry whose id cannot be read
 fails the sync. A label registry entry that does not decode fails the
 sync while `INCLUDE_LABELS` or `EXCLUDE_LABELS` name labels (an exclude
 label would exclude nothing), and is left out otherwise; so is an area.
@@ -493,16 +629,32 @@ The lines to know:
 | `ha2fabric.pairing` | info | At start and after an erase: the manual code and the QR payload while the node has no fabric; a paired node logs only `fabrics=<n>` and that the codes are on the administrator's pairing page. |
 | `ha2fabric.node_pending` | info, warn | A node is pending, offline until its bridge applied Home Assistant's first list (`reason`; `node=<key>` for a registry node); at warn once when it is still pending after two minutes (`waited`). See Files, the start order. |
 | `ha2fabric.node_started` | info | A pending node started after its first list was applied (`waited`; `node=<key>` for a registry node). |
-| `ha2fabric.node_start` | error | A registry node did not start (`error`): its store did not open, or its start failed once its list was applied; it is listed not enabled with the status warning `node_start_failed`. |
-| `ha2fabric.node` | error | The configured node did not start (`error`); the daemon exits 1. |
+| `ha2fabric.node_retry` | warn | A node did not start for a reason that can pass (`error`); it stays pending and is tried again. Once for each reason (Files, A start that fails). |
+| `ha2fabric.node_start` | error | A node did not start for a reason that lasts (`error`; `node=<key>` for a registry node): it is off until the daemon restarts, with the status warning `node_start_failed`; the `hint` says what to do. |
+| `ha2fabric.node_start_incomplete` | warn | A node runs, and something of its start failed (`error`), a fabric that did not load, say; the status warning has the same name. |
+| `ha2fabric.node_port_moved` | warn | At start: a registry node (`node`) had the configured node's address (`from`) and listens on another (`listen`; Ports and addresses). |
+| `ha2fabric.node` | error | The configured node could not be built (`error`): its store did not open, say; the daemon exits 1. |
+| `ha2fabric.listener_retry` | warn | The `listener`, the web UI's or the local socket, is not open for a reason that can pass (`error`), or failed while it served; it is opened again. Once for each reason; `ha2fabric.listener_open` says when it is open again (`waited`). |
+| `ha2fabric.listener` | error | The `listener` cannot be opened for a reason that lasts (`error`); the daemon and its nodes run without it. |
 | `ha2fabric.passcode_created` | info | Without `PASSCODE`, the configured node's random passcode was drawn and written to `passcode.json` (`file`); once, on the first start. |
 | `ha2fabric.passcode_test_value` | warn | `PASSCODE` is the public test value 20202021 (Pairing). |
 | `ha2fabric.token_in_clear` | warn | `HA_URL` is `ws://` to a host that is neither loopback nor the Supervisor (`host`; The token). |
 | `ha2fabric.supervisor` | info, warn | Add-on: the Supervisor's `version` and whether the web UI has an `admin` (2026.10.4 or later; a pre-release of 2026.10.4 counts as older); at warn when it is older; read again every 10 minutes (`recheck_in`), also once it passed: a Supervisor downgraded below 2026.10.4 takes the administrator away again. Logged when the version or the verdict changes. |
 | `ha2fabric.web_listen` | info, warn | Add-on: the web UI's address, the Supervisor's address of the add-on (`listen`); at warn when it was not read (`error`) and the web UI listens on every interface (Ports and addresses). |
+| `web.server_error` | warn | An error of the web server or the local socket's (`error`): an accept that failed, a handler that panicked. One line per minute and kind; `dropped` counts those left out since the last. |
 | `web.connections_refused` | warn | The web server closed connections because too many were open (`clients`: `admitted`, `loopback` or `refused`, those `WEB_ALLOW` does not list; the `last` address; how many since the last line, `refused`). At most one line per minute and kind (The web UI). |
 | `ha2fabric.supervisor_unreadable` | warn, then debug | Add-on: `GET /info` failed (`error`); retried every 30 s, every 10 minutes once a version was read; until a version is read the web UI is the status page only, and a gate that passed stays open. |
 | `ha2fabric.node_erased` | info | A node was erased in the web UI (`node=<key>` for a registry node): `fabrics_removed`, `elapsed`; the node comes back next, with `ha2fabric.fabrics count=0` and `ha2fabric.pairing`. At warn with `error` when the reset failed part-way. |
+| `ha2fabric.in_use` | error | Another daemon runs on this `store`; this one changed nothing and exits 1 (Files). |
+| `ha2fabric.not_locked` | warn | The daemon could not take its lock beside the `store` (`error`), in a directory it cannot write, say; it goes on without (Files). |
+| `ha2fabric.store_unlisted` | warn | At every start: a `store` that no node in `nodes.json` has; its node does not run and the file stays (Files). |
+| `ha2fabric.node_delete` | error | At start: a `node` whose delete was cut short could not be removed completely (`error`); it stays listed, off (Nodes). |
+| `ha2fabric.node_record` | warn | A `node` runs, and its new name or the end of its create could not be recorded or handed over (`error`); done when it is built next (Files). |
+| `nodes.corrupt` | error | `nodes.json` was damaged and was moved aside (`moved_to`); `restored` names the last-good copy read instead, empty when none could be (Files); also on the web UI's status page. |
+| `nodes.missing` | error | `nodes.json` was missing beside its last-good copy or one moved aside; `restored` as above (Files); also on the web UI's status page. |
+| `nodes.version` | warn | `nodes.json` is of a later version (`version`) and was read as far as it is understood (Files); also on the web UI's status page. |
+| `nodes.delete_undone` | warn | The last-good copy says that a `node` was being deleted and its `store` is there: the node is kept (Files). |
+| `nodes.not_moved`, `nodes.restore_failed`, `nodes.backup_failed`, `nodes.temporary_files` | warn | As the `selection.` lines of these names, for `nodes.json`. |
 | `ha2fabric.node_limit` | warn | At start: `nodes.json` holds more nodes (`nodes`) than `NODE_LIMIT` (`limit`) allows; all start, the web UI creates no more (Nodes). |
 | `nodes.label_refused` | warn | A node's label in `nodes.json` (`node`) carries a control or bidirectional control character; the node runs with it cleaned (`label`) until it is renamed in the web UI (Files). |
 | `nodes.not_synced` | warn | The data directory did not sync (`error`) after `nodes.json` or `passcode.json` was written or a deleted node's files were removed: the change is made, but a power failure may undo it (Files). |
@@ -511,7 +663,8 @@ The lines to know:
 | `ha2fabric.backup.adopted` | warn | At start: a snapshot without its store became the store, as after a restore; the controllers paired when it was written have access (Hot backup). |
 | `nodes.mode_tightened` | warn | `nodes.json` or `passcode.json` (`file`) had a mode wider than 0600 (`was`) and was set to 0600 (Files). |
 | `ha2fabric.stop_budget` | warn | At stop: the web server or the Home Assistant connection did not end within the budget; the nodes stop anyway (Erase and factory reset). |
-| `ha2fabric.web_stop` | warn | At stop: the web server's shutdown failed (`error`), e.g. a request still open at its deadline. |
+| `ha2fabric.stop_overrun` | warn | At stop: a node's stop did not end with its budget; the daemon writes its snapshots (`SNAPSHOT_ON_STOP`) and ends without waiting for it. |
+| `ha2fabric.listener_stop` | warn | At stop: the `listener` was not closed cleanly (`error`), e.g. a request still open at its deadline. |
 | `ha2fabric.node_lost` | error | The node did not come back after an erase (`node=<key>` for a registry node). The daemon keeps running; the status page shows `node_erase_failed`. See Erase and factory reset. |
 | `ha2fabric.mdns_interface` | warn | At start, with `MDNS_INTERFACES` set: go-fabric's diagnosis of the list (`code`: `interface_not_found`, `interface_filtered`, `interface_no_addresses`; `node=<key>` for a registry node). See mDNS. |
 | `ha.connected` / `ha.disconnected` | info / warn | The Home Assistant connection. |
@@ -520,23 +673,27 @@ The lines to know:
 | `ha.states_in_parts` | warn | All states together did not fit one message (`error`); they are read in parts from now on (What the daemon reads and writes). |
 | `ha.message_too_large` | warn | A command's result was over 64 MiB and was read past (`max`); the command failed, the connection stays. |
 | `ha.state_oversized` | warn, then debug | A state over 256 KiB, or one with large attributes among states that are too large altogether (`entity_id`, `bytes`, `max`), in `get_states` or a `state_changed`; its attributes were dropped, and the entity is unmappable until a state under the cap (its plan line says so). At warn the first time per entity (a `state_changed` once for each node's bridge). |
-| `bridge.synced` | info | A sync: candidates, devices, endpoints added, replaced, removed. |
+| `bridge.synced` | info, debug | A sync: candidates, devices, endpoints added, replaced, removed. At debug when it changed no endpoint and the one before it succeeded. |
+| `bridge.waiting` | warn | Home Assistant is connected and not ready (`reason`): it is still starting or in recovery mode. Every device stays and is unreachable until it is (What the daemon reads and writes). Logged when the reason changes; the next `bridge.synced` ends it. |
 | `bridge.sync_failed` | error | A sync could not read Home Assistant (`error`); the endpoints stay as the last sync left them. A batch go-fabric refused in part (`bridge.batch`) counts as a failed sync too. While Home Assistant stays connected it is tried again after 5 seconds, doubling to 5 minutes, until a sync succeeds; from the second failure in a row the status page shows `sync_failed`. |
 | `bridge.queue_full` | error | Home Assistant sent events faster than the bridge applies them; a re-sync follows once the queue is drained. One line at the first dropped event, then one every 10 seconds with the count (`dropped`) while events keep being dropped. |
-| `bridge.command_dropped` | error | More than 16 commands of one entity (`entity`) were waiting; the oldest was dropped for the newest (Commands). Logged as `bridge.queue_full` is: the first (`entity`), then a count every 10 seconds. |
+| `bridge.command_dropped` | error | More than 16 commands of one entity (`entity`) were waiting; the oldest that sets no value was dropped (Commands). Logged as `bridge.queue_full` is: the first (`entity`), then a count every 10 seconds. |
 | `ha2fabric.bridge_stop_overrun` | warn | A node's bridge did not end within a stop's or an erase's budget (a camera session whose controller went away); the node is stopped without waiting for it. |
 | `bridge.upstream_unusable` | warn | Home Assistant is away; every endpoint is unreachable. |
 | `bridge.build_refused` | warn | go-fabric refused one entity's declarations (`entity`, on the endpoint of `endpoint`: the entity itself, or the primary it rides on); that entity is unmappable with the refusal as its reason, and the device's other entities, its endpoint's primary and other riders included, are built without it. |
 | `bridge.build_failed` | warn | go-fabric refused a device go-hamapping planned and named no entity; its entities have no endpoint (the plan says why). |
 | `bridge.call_service_failed` | warn | A controller's command failed in Home Assistant; the entity's state goes back onto its endpoint. |
-| `bridge.command_unserved` | warn | A controller's command was not sent (`reason`): its entity left the bridge while it waited, the entity id went to another entity, or Home Assistant was not read again yet after an outage (Commands). Counted as a command error; the device shows Home Assistant's state again. |
-| `bridge.command_expired` | warn | A controller's command had waited too long to be sent (`call`, `waited`, `max`; Commands). Counted as a command error; the device shows Home Assistant's state again. |
+| `bridge.command_refused` | warn | A controller's command was answered with a failure (`reason`): Home Assistant is not connected or was not read again yet after an outage, or the entity is not exposed (Commands). One line at the first, then every 10 seconds the count (`dropped`). Counted as a command error. |
+| `bridge.command_unserved` | warn | A controller's command that waited was not sent (`reason`): meanwhile its entity left the bridge, the entity id went to another entity, or the connection to Home Assistant was lost (Commands). Counted as a command error; the device shows Home Assistant's state again. |
+| `bridge.command_expired` | warn | A controller's command had waited too long to be sent, or Home Assistant did not answer in time (`call`, `waited`, `max`, `error`; Commands). Counted as a command error; the device shows Home Assistant's state again. |
 | `bridge.batch` | error | go-fabric refused part of a sync's batch (the operation and the key); the batch's other operations are applied (a batch is not a transaction). It counts as a failed sync: what it refused is tried again with `bridge.sync_failed`'s back-off, and the status shows it as `sync_error` until a sync succeeds (`sync_failed` from the second in a row). |
+| `bridge.commands_unsent` | warn | The node stopped while commands of an entity waited (`entity`, `commands`, `services`): they were not sent (Commands). |
 | `bridge.command_unmapped` | warn | A command the daemon's service table has no service for; the device shows Home Assistant's state again. |
 | `bridge.command_discarded` | info | A controller's command the entity has no action for (`entity`, `cluster`, `command`): an Off or OffWithEffect on a scene's, script's, automation's or button's plug. It was answered with success and nothing was called — the controller's "done" changed nothing. Counted as `discards` in the status JSON (`counters`) and on the status page, over every node (Health). |
 | `bridge.label_unresolved` | warn | A label of `INCLUDE_LABELS`/`EXCLUDE_LABELS` names no Home Assistant label; it is used as a label id, or follows a renamed label by its id; an exclude label that names no label excludes nothing. Logged when the set changes; also on the web UI's status page. |
 | `bridge.label_ambiguous` | warn | A label of `EXCLUDE_LABELS` can name several Home Assistant labels; each of them excludes (Labels). Also on the web UI's status page. |
 | `bridge.exclude_unmatched` | warn | An entry of `EXCLUDE` matches no entity and excludes nothing: a typo, or an entity that is gone. Also on the web UI's status page (`exclude_unmatched`). |
+| `bridge.pattern_not_negated` | warn | A pattern of `INCLUDE` or `EXCLUDE` has a class such as `[!a]`, which does not negate: it matches the characters it lists, `!` and `a`. Write `[^a]` to match every other character; a pattern that is meant as it reads can list the `!` later in the class (`[a!]`). Also on the web UI's status page (`pattern_not_negated`). |
 | `bridge.selection_applied` | info | The web UI stored overrides. |
 | `bridge.forget` | info | An entity removed from Home Assistant's registry: its endpoint number is forgotten (`entity`, `key`); created again, it gets a fresh one. |
 | `selection.corrupt` | warn | `selection.json` did not parse and was moved aside (`moved_to`); `restored` names the last-good copy read instead, empty when none could be (Files); also on the web UI's status page. |
@@ -545,21 +702,23 @@ The lines to know:
 | `selection.write_failed` | warn | `selection.json` could not be written after a takeover or a rename (`error`); the choices hold, and the next sync tries again. |
 | `selection.version` | warn | `selection.json` is of another version (`version`) and was read leniently (Files); also on the web UI's status page. |
 | `selection.missing` | warn | `selection.json` was missing beside its last-good copy; `restored` names the copy read and written back, empty when it could not be read (Files); also on the web UI's status page. |
+| `selection.not_moved` | warn | A damaged `selection.json` or last-good copy (`file`) could not be moved aside (`error`); it stays as it is, and is not overwritten (Files). |
 | `selection.restore_failed` | warn | The last-good copy read at start could not be written back as `selection.json` (`error`); the next start reads the copy again. |
 | `selection.backup_failed` | warn | The last-good copy could not be written before a change (`error`); the change itself is stored. |
 | `selection.not_synced` | warn | The data directory did not sync (`error`) after `selection.json` or its last-good copy (`file`) was written: the change is made, but a power failure may undo it (Files). |
 | `selection.temporary_files` | warn | A temporary file that a killed write of `selection.json` left could not be removed (`error`). |
 | `selection.mode_tightened` | warn | `selection.json` or its last-good copy (`file`) had a mode wider than 0600 (`was`) and was set to 0600 at start; `selection.mode_wide` when that failed (Files). |
 | `bridge.camera_disabled` | info | Once per start: exposed cameras skipped because `CAMERA` is off (`skipped`). |
-| `camera.session` / `camera.session_ended` | info | A controller opened or ended a camera session (`entity_id`, `session`; `reason` on the end, the end reason's number: 8, OutOfResources, when go-fabric ended it at the bounds, see Cameras). |
+| `camera.session` / `camera.session_ended` | info | A camera session began or ended, one line for each end whoever ended it (`entity_id`, `session`; on the end `cause`, and `reason`, the end reason's number: 8, OutOfResources, when go-fabric ended it at the bounds, see Cameras). |
+| `camera.offer_failed` | warn | Home Assistant did not take a controller's offer (`session`, `error`). Repeated with the same error it is a debug line, until an offer is taken. |
 | `camera.ha_error` | warn | Home Assistant reported an error for a session (`code`, `message`, each cut to 512 bytes, e.g. `go2rtc_webrtc_offer_failed`); the session ends. |
 | `camera.candidates_exceeded` | warn | Home Assistant signalled more than 256 candidates in one session (`session`, `max`); the session ends. |
 | `camera.candidate_refused` | warn | A candidate of Home Assistant's that cannot be carried: over 1 KiB (`bytes`, `max`) or an `sdpMLineIndex` out of range; the session stays. |
 | `camera.close_overrun` | warn | A camera's sessions did not all end within the stop's deadline or `SignalTimeout` (`sessions`); the rest was abandoned. |
+| `camera.streams_dropped` | info | Stored streams of a camera no picture can meet were dropped (`streams`, see Cameras). |
 | `camera.signal_too_large` | error | A signal with an SDP did not fit the controller's UDP session; the session ends. See Cameras. |
 | `camera.signal_failed` | warn | A signal did not reach the controller (`command`, `error`); the session ends. |
-| `camera.snapshot_failed` | warn | A controller's snapshot failed at the camera proxy (`error`: off, refused, too large). |
-| `camera.session_lost` | info | The Home Assistant connection dropped; its camera sessions ended with it. |
+| `camera.snapshot_failed` | warn | A controller's snapshot failed at the camera proxy (`error`: off, refused, too large, no JPEG). Repeated with the same error it is a debug line, until a snapshot succeeds. |
 | `camera.answer_empty` | warn | Home Assistant's answer carried no SDP; the session ends. |
 
 ## Labels
@@ -630,14 +789,27 @@ works there.
 ## Commands
 
 A controller has its success as soon as the daemon took the command, before
-Home Assistant ran the service. So the daemon holds a command to what the
+Home Assistant ran the service; what the daemon cannot send as things stand
+fails at once. So the daemon holds a command to what the
 controller meant when it sent it:
 
 - **One entity does not hold up another.** The commands of one entity run
   one after the other, in their order; those of different entities run side
   by side. A script or a device whose service hangs — a call may take 30
-  seconds — delays its own next commands only. At most 16 commands of an
-  entity wait; a further one takes the place of the oldest
+  seconds — delays its own next commands only.
+- **A stop does not wait.** Some covers' services return late: a template
+  cover's when its script has run, others a fixed time after the command.
+  Stopping a cover goes to Home Assistant at once, beside
+  the call that still runs; the cover's commands that waited are not sent,
+  and what is asked for after the stop follows it.
+- **The newest value counts.** A waiting command goes when the next one sets
+  the same thing: a slider's earlier positions, brightnesses and setpoints,
+  a lock behind a newer unlock, an off behind a newer on. So at most one of them
+  waits behind the call that runs, and the last value is the one sent. A
+  setpoint followed by a mode and another setpoint is sent as all three: the
+  mode decides what the first one meant. Commands that count, toggle
+  or trigger — a volume step, a button, a script — replace nothing. At most
+  16 commands of an entity wait; past that the oldest that sets no value goes
   (`bridge.command_dropped`).
 - **A command that waited too long is not sent** (`bridge.command_expired`).
   The time counts from the controller's request: 10 seconds for a lock, a
@@ -646,12 +818,29 @@ controller meant when it sent it:
   limit: late, they still leave the entity as the controller was told it is.
   A cover's closing has one, since it moves. Neither Matter nor Home Assistant
   names such a time; the figures are this daemon's judgement. Once a call is
-  sent, Home Assistant decides when it runs.
+  sent, Home Assistant decides when it runs. So that an unlock is not
+  delivered minutes later by a connection that lost its way, a command with a
+  limit goes out only when Home Assistant sent something within the last
+  second or answers a ping first; without an answer in time it is not sent.
+  A connection the daemon gives up is reset, so the system drops what it had
+  not delivered. That helps the stand-alone daemon and the container: in the
+  add-on the Supervisor's proxy has taken the command already. What remains
+  is the moment between the answer and the call, since `call_service` carries
+  no time of its own.
+- **Nothing is kept for later.** While Home Assistant is away no command is
+  carried out, locking, closing a valve and stopping included, and none is
+  sent when it is back. The controller is told so: the command fails
+  (`FAILURE`, `bridge.command_refused`). One kind still answers with success: a
+  level of a light that is on or of a speaker, which is applied before the
+  daemon is asked; the device shows Home Assistant's state again. Commands that still wait when the node stops are not
+  sent either (`bridge.commands_unsent`).
 - **A command goes to the entity it was meant for.** One that waited while
   its entity left the bridge is not sent, nor is one whose entity id was
   renamed, removed or given to another entity meanwhile. After an outage of
   Home Assistant no command is sent until the daemon has read it again,
-  because what is exposed may have changed (`bridge.command_unserved`).
+  because what is exposed may have changed: a command that comes in that time
+  fails as during the outage, one that waited is not sent
+  (`bridge.command_unserved`).
 - **Home Assistant's state wins.** Whenever a command was not sent or
   failed, the device shows Home Assistant's state again. A call can also
   succeed and change nothing, when the device did not react; Home Assistant
@@ -737,9 +926,13 @@ Limits:
   streams: an offer with an audio section gets the camera's sound, also when
   the controller allocated video only.
 - The stream declaration is nominal: Home Assistant names no codec,
-  resolution or frame rate (`camera/entity.py:513-536`); the daemon
-  allocates one video, one audio and one snapshot stream and changes
-  nothing on a controller's parameters.
+  resolution or frame rate (`camera/entity.py:513-536`). A request for a
+  video or snapshot stream that an allocated one covers takes that one,
+  which narrows to the request; any other gets a stream of its own, at most
+  8 of each kind (RESOURCE_EXHAUSTED beyond, until a controller deallocates
+  one). There is one audio stream. The allocated streams are stored; one
+  whose smallest value is above its largest, which releases up to 0.22.0
+  could leave behind, is dropped at the start (`camera.streams_dropped`).
 - A still is at most 64000 bytes (go-fabric's large-message bound) and
   Home Assistant scales a JPEG down only, by fixed factors
   (`camera/img_util.py:18-36`): a controller that asks for a large
@@ -786,6 +979,9 @@ Limits:
 - A re-offer whose new Home Assistant session fails ends the session with
   `End` (reason 0); an answer without an SDP ends it the same way
   (`camera.answer_empty`).
+- A camera whose endpoint is replaced, after a change of its name for
+  instance, ends its sessions with `End` (reason 12), as one that leaves the
+  bridge does; the controller opens the view again on the new endpoint.
 
 ## The web UI
 
@@ -889,11 +1085,15 @@ and the deciding layer (`rule:assist`, `rule:include`, `rule:label`,
 `rule:exclude`, `override:on`, `override:off`, `disabled`, `hidden`).
 Preview shows the verdicts a change would bring (go-hamapping's `Map`
 without building); apply stores the overrides in `selection.json` and
-re-plans the bridge before it answers. Turning an entity back to what the
+re-plans the bridge before it answers. While Home Assistant is away the
+choice is stored and shown, and the devices follow once it is back. Turning an entity back to what the
 rule itself decides removes its override; one turned off while it is
 disabled, hidden or without a state keeps the "off" for when it is back. An entity turned off and on again gets
 its endpoint number back — as does one disabled, hidden or left out by the
-rule and then brought back. Only an entity deleted from Home Assistant's
+rule and then brought back, and one whose entity id changes, also while the
+daemon is stopped. An entity without a registry entry — YAML without a
+`unique_id` — is known by its entity id alone, so renamed it is a new device:
+give it a `unique_id`. Only an entity deleted from Home Assistant's
 entity registry loses its number (`bridge.forget`): Home Assistant gives a
 re-created entity its old registry id, but the bridge serves it under a
 fresh number, as a new device. One deleted and re-created within the
@@ -908,17 +1108,26 @@ Assistant's own names, manufacturers, models, versions and serials reach
 the controllers without them. A bridged device names Home Assistant's manufacturer
 as its VendorName and the device's model, else its model id, as its
 ProductName, cut to 32 bytes (go-hamapping `docs/by_design.md` at
-v0.21.0); it states no ProductLabel, VendorID or ProductID. The status page
+v0.23.0); it states no ProductLabel, VendorID or ProductID. The status page
 lists the configuration's warnings: unresolved label values
 (`label_unresolved`), a sync with Home Assistant that keeps failing
-(`sync_failed`, with the error; `bridge.sync_failed` or `bridge.batch` in Logs), an overrides file moved aside at start
+(`sync_failed`, with the error; `bridge.sync_failed` or `bridge.batch` in Logs), a
+pattern whose class only looks negated (`pattern_not_negated`), a Home
+Assistant in recovery mode or one that does not finish its start
+(`ha_recovery_mode`, `ha_starting`; What the daemon reads and writes), an overrides file moved aside at start
 (`selection_corrupt`), the token sent unencrypted (`token_in_clear`,
 The token), the token refused by Home Assistant (`ha_token_refused`,
 What the daemon reads and writes), the public test passcode (`passcode_test_value`, Pairing), a
-passcode that could not be kept (`passcode_not_kept`, Files), a registry
-node whose start failed once its list was applied (`node_start_failed`,
-Files) and,
-in the add-on, a Supervisor too old or not read yet for an administrator
+passcode that could not be kept (`passcode_not_kept`, Files) or was replaced
+(`passcode_replaced`, Files), a node list that was not read as it is
+(`nodes_corrupt`, Files), a store no node has (`store_unlisted`, Files), a
+delete that did not end (`node_delete_unfinished`, Nodes), a node that does
+not start, is tried again or runs incompletely (`node_start_failed`,
+`node_start_retrying`, `node_start_incomplete`, Files), one that got another
+port (`node_port_moved`, Ports and addresses), a listener that is not open
+(`listener_failed`, `listener_retrying`, Files) and,
+in the add-on, an address the Supervisor did not name yet
+(`addon_address_unknown`, Ports and addresses), a Supervisor too old or not read yet for an administrator
 (`supervisor_too_old`, `supervisor_unknown`); under them the daemon's counters (`discards`,
 Health).
 
@@ -942,14 +1151,14 @@ Each node's reports carry two host sections besides go-fabric's own:
   that mapped it, the device type, the clusters, the verdict and the
   options applied, and on a command report the last commands the mapping
   refused or discarded (`refusal.N.kind`: `no-action`, `not-delivered`,
-  `no-consumer`, `out-of-range`, `discarded`) with the status the
+  `no-consumer`, `consumer-refused`, `out-of-range`, `discarded`) with the status the
   controller got.
 - **ha2fabric** (`internal/bridge/diagnostics.go`): on a command report,
   per entity on the endpoint (a part's endpoint names its owner's
   entities), the last eight commands the daemon handed Home Assistant —
   the service (`call.N.command`, never its data; the command's method
   when no call was made), the result (`done`, `failed`, `unmapped`,
-  `unserved`, `unread`, `expired`, `queue-full`), the failure's class (`call.N.code`: Home
+  `unserved`, `away`, `unread`, `expired`, `queue-full`), the failure's class (`call.N.code`: Home
   Assistant's error code such as `service_validation_error`, or
   `timeout`, `not-connected`, `no-service`, `error`) and how long the call
   ran. Home Assistant's error message and an unmappable command's payload
@@ -978,8 +1187,8 @@ with the text in the form's report field: the issue guard closes an issue
 whose body matches no form, and the report field stands in for the raw log
 and report uploads. The earlier default, a free `body`, is read as this
 one, since Home Assistant keeps an add-on's stored options across updates;
-`ISSUE_URL=off` (in the add-on: removing the option) offers only **Copy
-issue text**. A URL with credentials or another scheme is refused at start.
+`ISSUE_URL=off` (in the add-on: the option empty or `off`; removed, the
+Supervisor puts its default back) offers only **Copy issue text**. A URL with credentials or another scheme is refused at start.
 
 ## Health
 
@@ -1001,59 +1210,71 @@ entry id, or its entity id without one (the entity id itself is the field
 /api/plan` are gone since 0.2.0; `GET /healthz`, below, is the daemon's
 own route beside go-fabric-ui's.
 
-`GET /healthz` answers a loopback client only (`127.0.0.1`, `::1`), ahead of
-`WEB_ALLOW`, so a probe on the same host needs no entry there: `200` with
-`ok` while the daemon's connection to Home Assistant is authenticated, `503`
-with `unavailable` otherwise (a refused token included). Another client, or
-another method than `GET` and `HEAD`, gets the web UI's answer as before:
-`WEB_ALLOW`'s 403, or go-fabric-ui's. The request's Host must be
-`localhost` or a loopback address too. A reverse proxy on the same host
-that rewrites the Host reaches the route for its clients, whatever
-`WEB_ALLOW` says: it gives away only whether Home Assistant is connected,
-and the proxy can refuse `/healthz`.
+Two routes say how the daemon is:
 
-`ha2fabric --health` asks that route and exits `0` on `200`, `1` otherwise.
-It reads `WEB_LISTEN` (flag over environment) and needs no `HA_URL` or
-token: an empty or unspecified host (`:8099`, `0.0.0.0`, `::`) is asked on
-loopback (`127.0.0.1`, `::1`), a loopback host or `localhost` as given, the
-same port, within 3 s, without a proxy and without following a redirect.
-It prints nothing on stdout and one fixed line on stderr per failure — the
-web UI not reachable, not connected to Home Assistant, an unexpected answer
-— never the address or a configuration value. It is not performable, and
-exits `1` with its line, when the web UI is off (`--web-listen=`), when
-`WEB_LISTEN` names a specific non-loopback address (the probe would not
-come from loopback), and in the add-on (its listener's address comes from
-the Supervisor at start).
+- `GET /livez` is liveness: `200` with `ok` as long as the daemon answers,
+  whatever Home Assistant, the nodes and the other listener do.
+- `GET /healthz` is the connection to Home Assistant: `200` with `ok` while it
+  is authenticated, `503` with `unavailable` otherwise (a refused token
+  included). While a node or a listener does not run, a line for each follows
+  with its name and `retrying` or `failed`, and the first line is `degraded`
+  instead of `ok`, still with `200`: a restart does not bring back what the
+  daemon tries again by itself. A node that waits for Home Assistant's list is
+  no such line. The reasons are in the log and on the status page.
 
-The plain image's `HEALTHCHECK` runs `/ha2fabric --health` (exec form)
-every 30 s with a 5 s timeout, a 30 s start period and 3 retries. The
-container is `unhealthy` while Home Assistant is away, although restarting
-the daemon does not bring Home Assistant back: restart on Home Assistant's
-side, not on `unhealthy`. Where the probe cannot reach the daemon — the web
-UI off, or `WEB_LISTEN` on a specific non-loopback address — run the
-container with `--no-healthcheck`. The image's probe gets the container's
-environment, not the daemon's flags: set the listener with `WEB_LISTEN`,
-since a `--web-listen` on the container's command does not reach the
-probe, which then asks the default port.
+Both are on the **local socket** (`BACKUP_SOCKET`; the hot backup's too), which
+only the daemon's user and root reach: the add-on's is
+`/run/ha2fabric/backup.sock`, the image's `/data/run/ha2fabric.sock`, a release
+binary has none until it is set. The web UI has them for a loopback client
+(`127.0.0.1`, `::1`), ahead of `WEB_ALLOW`, so a probe on the same host needs no
+entry there. Another client, or another method than `GET` and `HEAD`, gets the
+web UI's answer as before: `WEB_ALLOW`'s 403, or go-fabric-ui's. The request's
+Host must be `localhost` or a loopback address too. A reverse proxy on the same
+host that rewrites the Host reaches them for its clients, whatever `WEB_ALLOW`
+says: they give away whether Home Assistant is connected and the names of the
+nodes that do not run, and the proxy can refuse them.
 
-`GET /livez` is the liveness route beside it, under the same rules for
-client, Host and method: `200` with `ok` whenever the daemon's web server
-serves, whether or not Home Assistant is connected.
+`ha2fabric --live` and `ha2fabric --health` ask the running daemon the one or
+the other and exit `0` on `200`, `1` otherwise. They ask on `BACKUP_SOCKET`
+where it is set, else on `WEB_LISTEN` (flag over environment), and need no
+`HA_URL` or token: an empty or unspecified host (`:8099`, `0.0.0.0`, `::`) is
+asked on loopback (`127.0.0.1`, `::1`), a loopback host or `localhost` as
+given, the same port, within 3 s, without a proxy and without following a
+redirect. They print nothing on stdout and at most one fixed line on stderr —
+no answer, not connected to Home Assistant, degraded (with exit `0`), an
+unexpected answer — never the address or a configuration value. Without a
+socket they are not performable, and exit `1` with their line, when the web UI
+is off (`--web-listen=`), when `WEB_LISTEN` names a specific non-loopback
+address (the probe would not come from loopback), and in the add-on.
 
-In the add-on both routes also answer the Supervisor's watchdog: a client
-in `WEB_ALLOW` (the add-on's `172.30.32.2`) whose Host is the address the
-connection arrived at, as `GET http://<address>:8486/livez` sends it; a
-Host that is a name or another address still gets the web UI's answer.
-Stand-alone they stay loopback-only. The manifest declares
-`watchdog: "http://[HOST]:[PORT:8486]/livez"`; the Supervisor asks it
-every 120 s only when the user turns the add-on's watchdog on, counts an
-answer below 300 as healthy, and restarts the add-on after two failures in
-a row. The watchdog asks liveness, not `/healthz`, so an unreachable Home
-Assistant does not restart the add-on. That the Supervisor's probe comes
-from `172.30.32.2`, the Supervisor's own address on its network, is
-inferred and not yet observed on a Supervisor; were it to come from
-elsewhere, the probe would get `403` and the watchdog would restart the
-add-on.
+A daemon that could not open its local socket runs on, with a warning on the
+status page. Meanwhile it renews a file in the system's temporary directory
+(`ha2fabric-<hash>.alive`) every five seconds, and `--live` takes one that is
+less than a minute old for an answer: it exits `0` with a line that says so. So
+no watchdog restarts a bridge that works, and a daemon that hangs still shows.
+`--health` and the hot backup need the socket.
+
+**The images' health check** is `--live`, every 30 s with a 5 s timeout and 3
+retries: a container is `unhealthy` when its daemon does not answer, not while
+Home Assistant is away. Until the first answer it is `starting`, and the check
+comes every 2 s (`--start-interval`, which "requires Docker Engine version 25.0
+or later", [Dockerfile reference,
+HEALTHCHECK](https://docs.docker.com/reference/dockerfile/#healthcheck); an
+older engine asks first after 30 s). Docker itself only shows the state. A
+monitor that is to tell when Home Assistant is away runs `docker exec ha2fabric
+/ha2fabric --health`. The check gets the container's environment, not the
+daemon's flags: set another socket with `BACKUP_SOCKET`, not
+`--backup-socket`. A volume on a file system without Unix sockets needs one
+elsewhere (`-e BACKUP_SOCKET=/tmp/ha2fabric/daemon.sock`; its directory is the
+daemon's alone), or `--no-healthcheck`.
+
+In the add-on the Supervisor reads the same check: it shows the add-on as
+starting until the first answer, and with the user's **Watchdog** switch on it
+restarts an unhealthy add-on, each time it becomes so: one that never answers
+about every four and a half minutes. Its limit of five attempts, which ends in
+an entry under Repairs, holds for an add-on that ends again after its start
+(supervisor `apps/app.py:2200-2229`, `apps/const.py:101` at 763328c). The manifest declares no `watchdog` URL: that one asks
+a port, which another program may hold while every node runs.
 
 ## Pairing
 
@@ -1116,10 +1337,11 @@ for all its fabrics, so a different scope is a different node.
   `alexa`, `apple-home`), its port (the first above `LISTEN`'s port that
   no node names and that binds now, over TCP too with `CAMERA`), its
   discriminator (random in 12 bits, unique among the nodes) and its
-  passcode (random, valid), begins it, waits up to 10 seconds for it to
-  start, and writes `nodes.json`; the log says `ha2fabric.node_created`.
+  passcode and serial number (random), writes `nodes.json`, begins the node and
+  waits up to 10 seconds for it to start; the log says `ha2fabric.node_created`.
   A node still pending then is answered pending; one whose start failed
-  is rolled back. The node shares the vendor and product
+  is rolled back, as by Delete. A create cut short leaves a node that the next
+  start begins. The node shares the vendor and product
   ids and `CAMERA` with the configured node.
 - **Its scope** is its own selection page alone: a new node serves
   nothing until its entities are picked there. `EXPOSE_ASSIST`,
@@ -1131,16 +1353,20 @@ for all its fabrics, so a different scope is a different node.
   the running node's `NodeLabel` (cut to 32 bytes), at once: the node
   persists it and reports it to its controllers' subscriptions (go-fabric
   `Node.SetNodeLabel`), so a rename reaches the controllers without a
-  restart (`ha2fabric.node_renamed`; at warn with `error` when the node
-  refused it, which leaves the registry's name standing). A controller
+  restart (`ha2fabric.node_renamed`). A node that is off or pending can be
+  renamed too; one that did not take the name (`ha2fabric.node_renamed` at
+  warn with `error`) gets it when it starts next. A controller
   that writes a name later wins in turn.
-- **Delete** is final: the node leaves every fabric it holds (its
+- **Delete** is final: `nodes.json` notes it first, and when that fails (500)
+  nothing else happened. Then the node leaves every fabric it holds (its
   controllers lose it), stops, and its store, its selection (with its
   `.bak` and any copy moved aside) and its record are removed (`ha2fabric.node_deleted`). A node that does not
-  stop (`ha2fabric.node_stop` at warn with `error`) is not deleted, but it
-  has already left its fabrics (the controllers lost it): the Delete
-  answers 500, its record and its files stay, it is listed not enabled,
-  and a second Delete tries the stop again (`fabrics_removed=0`). The configured node
+  stop (`ha2fabric.node_stop` at warn with `error`), or a file that cannot be
+  removed, ends the Delete with 500 after the controllers lost the node: it
+  stays listed, not enabled, with the status warning
+  `node_delete_unfinished`; a second Delete or the next start of the daemon
+  finishes it. A node that does not run cannot tell its controllers, which keep
+  a bridge that no longer answers until it is removed there. The configured node
   cannot be deleted (409 `node_is_default`).
 - **Erase** starts the node over for the controllers and keeps it: as
   for the configured node (Erase and factory reset), its fabrics, its
@@ -1148,10 +1374,11 @@ for all its fabrics, so a different scope is a different node.
   selection and its pairing codes stay. Delete, by contrast, ends the
   node and removes its files.
 - **Restart**: every registry node is pending with the daemon and starts
-  after its bridge's first sync (Files, the start order). One that cannot
-  (its port taken) is logged (`ha2fabric.node_start`) and listed as not
-  enabled with `node_start_failed`; deleting it removes its files. A
-  pending node can be deleted; it cannot be erased until it runs.
+  after its bridge's first sync (Files, the start order). One that cannot is
+  tried again or off (Files, A start that fails), and every node's status page
+  names it; deleting it removes its files. A
+  pending node can be deleted; it cannot be erased until it runs, for only a
+  running node can take leave of the controllers it is paired with.
 - **Limit**: `NODE_LIMIT` (`--node-limit`, the add-on's `node_limit`,
   default 8, 0 to 32) bounds how many nodes the web UI may create beside
   the configured one; one more is refused with 409 `node_limit`. Nodes
@@ -1185,25 +1412,29 @@ be paired ([Pairing](#pairing)): the log says `ha2fabric.node_erased`, then
 removed there. A node that does not come back (`ha2fabric.node_lost`)
 leaves the daemon running, and every node's status page shows
 `node_erase_failed`: Erase again, or restart the daemon, which comes up
-on the erased store. A reset that fails (`ha2fabric.node_erased` at warn
+on the erased store. For a reason that can pass, a full disk, say, it stays
+pending and comes up by itself (`node_start_retrying`; Files, A start that
+fails). A reset that fails (`ha2fabric.node_erased` at warn
 with `error`) can leave the node running on its port and store; the
 daemon stops it before the come-back, so the node comes back as it was
 and the erase answers the error — Erase again. When it cannot be stopped
-either, it is kept: the come-back fails on the port it holds, and the
-next Erase resets that node again. An erase runs while the status pages
-keep answering. A registry node in that
-state is listed as not enabled; its Delete stops it first, and is
+either, it is kept: the come-back waits for the port it holds, and the
+daemon stops it again before each try. An erase runs while the status pages
+keep answering. A registry node that failed for good is listed as not enabled,
+without an Erase: restart the daemon or delete the node; its Delete stops it first, and is
 refused (500) while it cannot be stopped.
 
-A stop (SIGTERM, the add-on's stop) has one budget of 25 seconds: the web
+A stop (SIGTERM, SIGINT, SIGHUP — unless the daemon was started with it
+ignored, as by `nohup` —, the add-on's stop) has one budget of 25 seconds: the web
 server and the Home Assistant connection end first, then every node stops
 at once. An erase in progress is let finish its reset for up to 20 of
 those seconds and does not bring the node back; one the stop interrupts
 nonetheless (`ha2fabric.node_erased` at warn) may have removed the
 fabrics without resetting the store, and must be repeated after the next
-start. A create, rename or delete still running is not waited for beyond
-the budget, nor is a node's bridge that does not end in it
-(`ha2fabric.bridge_stop_overrun`): a camera's sessions end together
+start. A delete in progress has the same 20 seconds, and the other nodes do not
+wait for either. A create, rename or delete still running is not waited for
+beyond the budget, nor is a node's stop (`ha2fabric.stop_overrun`) or its bridge
+(`ha2fabric.bridge_stop_overrun`) that does not end in it: a camera's sessions end together
 within the budget, each in at most 10 seconds (`camera.close_overrun`
 when some do not). The add-on's
 manifest gives the stop 30 seconds before the Supervisor kills it, and
@@ -1218,8 +1449,8 @@ ordinary stop (exit 0).
 The manual way: stop the daemon and delete the store file, a `-journal` next
 to it and its snapshot (`ha2fabric.db.snapshot`), which `SNAPSHOT_ON_STOP`,
 always on in the add-on, wrote at that stop; for every node, delete the
-`ha2fabric-*.db`, `ha2fabric-*.db.snapshot` and `selection-*.json` files
-and `nodes.json` too, or delete one node in the web UI. A snapshot left
+`ha2fabric-*.db`, `ha2fabric-*.db.snapshot`, `selection-*.json` and
+`selection-*.json.bak` files, `nodes.json` and `nodes.json.bak` too, or delete one node in the web UI. A snapshot left
 without its store is taken for a restored backup: the next start adopts it
 (`ha2fabric.backup.adopted`), and every controller has its access again.
 The next start pairs from nothing; the controllers keep a dead bridge until

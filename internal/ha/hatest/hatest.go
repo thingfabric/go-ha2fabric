@@ -56,12 +56,14 @@ type Server struct {
 	// deleted are removed registry entries and their states, by entity
 	// id, as Home Assistant's deleted_entities keeps them.
 	deleted map[string][2]map[string]any
-	config  map[string]any
-	calls   []ha.ServiceCall
-	conns   map[*conn]bool
-	down    bool
-	callCh  chan ha.ServiceCall
-	authed  int
+	// kept is what [Server.Starting] and [Server.RecoveryMode] took away.
+	kept   *content
+	config map[string]any
+	calls  []ha.ServiceCall
+	conns  map[*conn]bool
+	down   bool
+	callCh chan ha.ServiceCall
+	authed int
 	// cuts is how many connections are still to be closed at their first
 	// read ([Server.CutReads]).
 	cuts int
@@ -735,6 +737,79 @@ func (s *Server) RestoreEntity(entityID string) {
 	}
 	s.mu.Unlock()
 	s.fire(ha.EventEntityRegistryUpdated, map[string]any{"action": "create", "entity_id": entityID})
+}
+
+// content is the fake's registries and states.
+type content struct{ entities, devices, areas, labels, states []map[string]any }
+
+// take keeps the fake's content aside and leaves it without states, and
+// without registries unless registries is set. Called with mu held.
+func (s *Server) take(registries bool) {
+	s.kept = &content{s.entities, s.devices, s.areas, s.labels, s.states}
+	s.states = []map[string]any{}
+	if !registries {
+		s.entities, s.devices, s.areas, s.labels = []map[string]any{}, []map[string]any{}, []map[string]any{}, []map[string]any{}
+	}
+}
+
+// Starting makes the fake a Home Assistant whose integrations are not set
+// up yet: the registries are loaded, no entity has a state, the state is
+// NOT_RUNNING (homeassistant/core.py:431-439 at 2026.12.2). It fires
+// nothing: a restart drops the connections ([Server.Down]).
+// [Server.FinishStart] ends it.
+func (s *Server) Starting() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.take(true)
+	s.config["state"] = "NOT_RUNNING"
+}
+
+// SetCoreState sets get_config's state and fires core_config_updated, as
+// each step of the start does (homeassistant/core.py:589-591, :626-628 at
+// 2026.12.2).
+func (s *Server) SetCoreState(state string) {
+	s.mu.Lock()
+	s.config["state"] = state
+	s.mu.Unlock()
+	s.fire(ha.EventCoreConfigUpdated, map[string]any{})
+}
+
+// FinishStart writes every state [Server.Starting] took away, each with its
+// state_changed, and goes through STARTING to RUNNING.
+func (s *Server) FinishStart() {
+	s.mu.Lock()
+	kept := s.kept
+	s.kept = nil
+	s.mu.Unlock()
+	for _, st := range kept.states {
+		id, _ := st["entity_id"].(string)
+		state, _ := st["state"].(string)
+		attrs, _ := st["attributes"].(map[string]any)
+		s.SetState(id, state, attrs)
+	}
+	s.SetCoreState("STARTING")
+	s.SetCoreState(ha.StateRunning)
+}
+
+// RecoveryMode makes the fake a Home Assistant in recovery mode: the
+// registries are loaded empty and the state is RUNNING
+// (homeassistant/bootstrap.py:492-504, helpers/registry.py:91-98 at
+// 2026.12.2). [Server.Repaired] ends it.
+func (s *Server) RecoveryMode() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.take(false)
+	s.config["recovery_mode"] = true
+}
+
+// Repaired is the fake before [Server.RecoveryMode] again.
+func (s *Server) Repaired() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	k := s.kept
+	s.kept = nil
+	s.entities, s.devices, s.areas, s.labels, s.states = k.entities, k.devices, k.areas, k.labels, k.states
+	s.config["recovery_mode"] = false
 }
 
 // Calls returns the service calls recorded so far.

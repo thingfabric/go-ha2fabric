@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log"
 	"log/slog"
 	"net"
 	"net/http"
@@ -341,10 +342,12 @@ func privateDir(dir string) error {
 	return nil
 }
 
-// serveBackup serves b on l until ctx ends, then removes the socket.
-func serveBackup(ctx context.Context, l net.Listener, path string, b *hotBackup) error {
+// serveBackup serves h on l until ctx ends, then removes the socket; errs is
+// the server's ErrorLog.
+func serveBackup(ctx context.Context, l net.Listener, path string, h http.Handler, errs *log.Logger) error {
 	srv := &http.Server{
-		Handler:           b.handler(),
+		Handler:           h,
+		ErrorLog:          errs,
 		ReadHeaderTimeout: 10 * time.Second,
 		BaseContext:       func(net.Listener) context.Context { return ctx },
 	}

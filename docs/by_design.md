@@ -98,6 +98,26 @@ sync, so a re-created entity — which Home Assistant gives its old registry
 id (`:1703`) — gets a fresh number (`TestRemovedEntityIsForgotten`). A
 disabled, hidden or merely unexposed entity keeps its number.
 
+## The identity of an entity without a device
+
+matter-hub keeps identities that survive a rename in a storage of its own,
+`entity-identities`, a record per Home Assistant unique id (with platform and
+domain) that holds the endpoint id and the entity id its UniqueID is derived
+from, used behind the flag
+`stableIdentity` (`services/storage/entity-identity-storage.ts:7-20`,
+`services/bridges/identity-resolver.ts:39-62`). go-ha2fabric has neither. An
+endpoint's stable key, from which go-fabric takes its number and its
+UniqueID, holds only ids Home Assistant keeps at a rename: the device's and
+the entity's registry ids, and for an entity without a device — a script, a
+scene, a helper — its registry id twice. Versions up to 0.22.0 put the entity
+id of the time into the key of such an entity. The stored key itself says
+which entity it is for, by the registry id it ends in, so the bridge reads the
+keys the node holds (go-fabric's `Aggregator.Retained`, `node/reserve.go:
+526-577` at `v0.52.0`) and keeps such a key for the entity's life: no device
+moves at the update, and none at a rename after it. Where renames under an
+older version left several keys for one entity, the one with its present
+entity id stays and the others are forgotten (`plan.OwnFrom`).
+
 ## Naming
 
 matter-hub names a bridged device by a custom name, then the registry name, else
@@ -205,8 +225,8 @@ the controller's offer goes to `camera/webrtc/offer`, Home Assistant's
 answer and candidates go back through go-fabric's `camera.Provider`
 signals, and the controller's peer connection is with Home Assistant's
 provider itself (`camera/webrtc.py:264-273`). The stream declaration is
-therefore nominal — one video, audio and snapshot stream, the values of
-go-hamapping's camera row and its caveat (`rows/camera.yaml` at v0.21.0) —
+therefore nominal — no stream is encoded here, and the values are those of
+go-hamapping's camera row and its caveat (`rows/camera.yaml` at v0.23.0) —
 since Home Assistant names no codec, resolution or frame rate
 (`camera/entity.py:513-536`). A relay without a media stack needs no
 codec of its own and adds no hop to the stream. For the same reason a
@@ -260,4 +280,11 @@ at all: the node stays pending, offline, until its first list is applied,
 however long that takes, and the web UI shows the reason
 (`docs/operations.md`, Files, the start order): a node started without its
 devices tells every re-established subscription that the bridge has none
-(#99; go-fabric's cookbook "Embed in a daemon", §4 at `v0.52.0`).
+(#99; go-fabric's cookbook "Embed in a daemon", §4 at `v0.52.0`). A Home
+Assistant that is connected and not `RUNNING` is waited for in the same way,
+at the start and after every reconnect, and without matter-hub's limit: what
+it lists before then is not the installation. So is one in recovery mode,
+which says `RUNNING` and lists empty registries (`homeassistant/
+bootstrap.py:492-504`, `helpers/registry.py:91-98` at 2026.12.2). The devices
+stay meanwhile, unreachable (`docs/operations.md`, What the daemon reads and
+writes).

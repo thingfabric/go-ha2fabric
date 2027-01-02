@@ -5,7 +5,7 @@
 # 0.3-0.6 points, internal/ha's 1.8: 94.7-96.5, so its floor is 94, the
 # one whole percent that holds both ends); raise it with the change that
 # raises the coverage.
-cmd/ha2fabric       88
+cmd/ha2fabric       91
 internal/adapt      96
 internal/bridge     93
 internal/camera     95

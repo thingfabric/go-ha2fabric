@@ -14,8 +14,8 @@
 // to the controller's WebRtcTransportRequestor through the kit's
 // *camera.Provider signals (go-fabric docs/guides/camera.md:115-137 at
 // v0.52.0). It never touches the media: the video, audio and snapshot
-// streams it allocates are one nominal stream each, and a snapshot is
-// Home Assistant's camera proxy still.
+// streams it allocates are nominal, and a snapshot is Home Assistant's
+// camera proxy still.
 //
 // It is the one package that imports go-fabric's cluster/camera: the
 // signals are methods of *camera.Provider, and camera.ErrPayloadTooLarge
@@ -33,6 +33,7 @@ import (
 	_ "image/jpeg" // image.DecodeConfig reads the still's size
 	"log/slog"
 	"math"
+	"slices"
 	"sync"
 	"time"
 
@@ -59,14 +60,22 @@ const (
 	// signal did not reach the controller.
 	ReasonICEFailed = wpdef.WebRTCEndReasonIceFailed
 	// ReasonUnknown (12, Enums.xml:262) ends the sessions of a camera that
-	// went away: the entity left the bridge, or the connection to Home
-	// Assistant dropped. The enum has no value closer to it.
+	// went away: the entity left the bridge, its endpoint was replaced, or the
+	// connection to Home Assistant dropped. The enum has no value closer to
+	// it.
 	ReasonUnknown = wpdef.WebRTCEndReasonUnknownReason
 )
 
-// NominalStreamID is the id of the host's one video, audio and snapshot
-// stream.
+// NominalStreamID is the id of the host's one audio stream and of its first
+// video and snapshot stream.
 const NominalStreamID uint16 = 1
+
+// MaxStreams bounds a camera's allocated video streams, and its snapshot
+// streams. A request that no allocated stream covers gets one of its own, so
+// that two controllers' wishes never meet in a stream neither asked for; the
+// streams are stored, and only a controller's Deallocate gives one back. One
+// per session the camera can hold is as many as can be in use.
+const MaxStreams = MaxSessions
 
 // Errors of the host.
 var (
@@ -77,8 +86,9 @@ var (
 	// ErrProvideAnswer refuses ProvideAnswer: without a solicited offer
 	// there is no answer to take.
 	ErrProvideAnswer = errors.New("camera: no solicited offer awaits an answer")
-	// ErrUnknownStream is a stream id other than NominalStreamID.
-	ErrUnknownStream = errors.New("camera: no stream of the id")
+	// ErrTooManyStreams refuses a stream beyond MaxStreams; it travels with
+	// RESOURCE_EXHAUSTED.
+	ErrTooManyStreams = errors.New("camera: too many allocated streams")
 	// ErrNotJPEG is a still whose content type is not image/jpeg.
 	ErrNotJPEG = errors.New("camera: the still is not a JPEG")
 	// ErrClosed is an offer to a host that was closed.
@@ -134,7 +144,7 @@ const MaxCandidateBytes = 1024
 // (ProviderConfig.MaxSessions, cluster/camera/provider.go:68-87 at
 // v0.52.0): go-hamapping's camera row passes it, with
 // MaxSessionsPerFabric, from a host that implements its
-// WebRTCSessionBounds (go-hamapping ports.go:57-118 at v0.21.0), as this
+// WebRTCSessionBounds (go-hamapping ports.go:57-118 at v0.23.0), as this
 // one does ([Host.WebRTCSessionBounds]). A controller ecosystem opens one
 // live view per viewer, and eight viewers of one camera is beyond any
 // household.
@@ -272,6 +282,9 @@ type Host struct {
 	// still is the latest camera proxy request, shared by the snapshots
 	// that arrive while it runs and reused for StillReuse.
 	still *still
+
+	// offers and stills are the runs of refused offers and snapshots.
+	offers, stills failures
 }
 
 // session is one WebRTC session: the controller's id and Home Assistant's.
@@ -308,7 +321,7 @@ var dryHost = New("", nil, Options{})
 // DryPorts is go-hamapping's Options.Ports for a plan without a node
 // (--dump-plan, the web UI's previews): a camera entity gets a host that
 // serves nothing, every other entity none. go-hamapping decides a camera
-// row on the ports' interfaces (go-hamapping plan.go:185-197 at v0.21.0),
+// row on the ports' interfaces (go-hamapping plan.go:189-201 at v0.23.0),
 // so the stand-in is a real *Host; the bridge's live hosts take its place
 // when it builds.
 func DryPorts(e model.Entity) any {
@@ -348,18 +361,22 @@ func New(entityID string, up Upstream, opts Options) *Host {
 func (h *Host) Entity() string { return h.entity }
 
 // Attach sets the signaller, the *camera.Provider of the device the plan
-// built. A different signaller — a rebuilt device — drops the sessions of
-// the previous one: the controller held them with that provider.
+// built. A different signaller — a rebuilt device — ends the sessions of
+// the previous one with ReasonUnknown, through that one: the controller
+// held them with that provider. They end beside the caller, which is the
+// bridge's worker, on the host's context; Close waits for them.
+//
+//nolint:contextcheck // the ends outlive the sync that attaches
 func (h *Host) Attach(s Signaller) {
 	h.mu.Lock()
 	prev := h.sig
 	h.sig = s
 	var stale []*session
 	if prev != nil && prev != s {
-		for id, ss := range h.sessions {
-			delete(h.sessions, id)
-			stale = append(stale, ss)
-		}
+		stale = h.takeAll()
+	}
+	if len(stale) > 0 {
+		h.wg.Add(1)
 	}
 	select {
 	case <-h.ready:
@@ -367,9 +384,47 @@ func (h *Host) Attach(s Signaller) {
 		close(h.ready)
 	}
 	h.mu.Unlock()
-	for _, ss := range stale {
-		h.unsubscribe(h.ctx, ss)
+	if len(stale) == 0 {
+		return
 	}
+	go func() {
+		defer h.wg.Done()
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(h.ctx), h.opts.SignalTimeout)
+		defer cancel()
+		h.endAll(ctx, prev, stale, "the camera's endpoint was replaced")
+	}()
+}
+
+// takeAll takes every session out of the host. Called with mu held.
+func (h *Host) takeAll() []*session {
+	out := make([]*session, 0, len(h.sessions))
+	for id, ss := range h.sessions {
+		delete(h.sessions, id)
+		out = append(out, ss)
+	}
+	return out
+}
+
+// endAll ends sessions the host holds no more, together: each one's
+// unsubscribe and its End with ReasonUnknown through sig, which may be nil,
+// go out at once. ctx bounds them all.
+func (h *Host) endAll(ctx context.Context, sig Signaller, all []*session, cause string) {
+	var ends sync.WaitGroup
+	for _, ss := range all {
+		h.ended(ss.id, ReasonUnknown, cause)
+		ends.Go(func() {
+			if err := ss.stream.Unsubscribe(ctx); err != nil {
+				h.log.Debug("camera.unsubscribe", slog.Int("session", int(ss.id)), slog.String("error", err.Error()))
+			}
+		})
+		ends.Go(func() { h.signalEnd(ctx, sig, ss.id, ReasonUnknown) })
+	}
+	ends.Wait()
+}
+
+// ended logs the end of a session, one line for each.
+func (h *Host) ended(id uint16, reason wpdef.WebRTCEndReasonEnum, cause string) {
+	h.log.Info("camera.session_ended", slog.Int("session", int(id)), slog.Int("reason", int(reason)), slog.String("cause", cause))
 }
 
 // ErrNoProvider is a device without the kit's *camera.Provider: one the
@@ -418,18 +473,51 @@ func refuseMute(_ context.Context, next csdef.State, attrID datatype.AttributeID
 	return nil
 }
 
-// Unmute sets MicrophoneMuted back to false on the attached device when it is
-// true: the attribute is stored by the node, which restores a value written
-// before writes of it were refused when it takes the device in.
-func (h *Host) Unmute(ctx context.Context) error {
-	h.mu.Lock()
-	av := h.av
-	h.mu.Unlock()
-	if av == nil || !av.Get(ctx).MicrophoneMuted {
+// Restored corrects what the node restored on the attached device when it
+// took it in, after every batch: MicrophoneMuted true, which no controller
+// can write, goes back to false, and a stream whose smallest value is above
+// its largest goes, which two requests that did not overlap left behind.
+func (h *Host) Restored(ctx context.Context) error {
+	av := h.streamServer()
+	if av == nil {
 		return nil
 	}
-	off := false
-	return av.Set(ctx, csdef.Patch{MicrophoneMuted: &off})
+	st := av.Get(ctx)
+	var err error
+	if st.MicrophoneMuted {
+		off := false
+		err = av.Set(ctx, csdef.Patch{MicrophoneMuted: &off})
+	}
+	videos := slices.DeleteFunc(slices.Clone(st.AllocatedVideoStreams), impossibleVideo)
+	snapshots := slices.DeleteFunc(slices.Clone(st.AllocatedSnapshotStreams), impossibleSnapshot)
+	gone := len(st.AllocatedVideoStreams) - len(videos) + len(st.AllocatedSnapshotStreams) - len(snapshots)
+	if gone == 0 {
+		return err
+	}
+	// The allocated streams are the server's: no Set takes them, only the
+	// restore that brought them (go-fabric cluster/camera/avstream.go:602-604,
+	// 652-662 at v0.52.0).
+	kit, ok := av.Underlying().(*gfcamera.AvStream)
+	if !ok {
+		return errors.Join(err, fmt.Errorf("camera: %T takes no streams back", av.Underlying()))
+	}
+	if rerr := kit.RestoreAttributes(ctx, csdef.Patch{AllocatedVideoStreams: &videos, AllocatedSnapshotStreams: &snapshots}); rerr != nil {
+		return errors.Join(err, rerr)
+	}
+	h.log.Info("camera.streams_dropped", slog.Int("streams", gone), slog.String("hint", "no video or picture can meet them; the controller allocates a new one"))
+	return err
+}
+
+func impossibleVideo(s csdef.VideoStreamStruct) bool {
+	return s.MinFrameRate > s.MaxFrameRate || s.MinBitRate > s.MaxBitRate || impossible(s.MinResolution, s.MaxResolution)
+}
+
+func impossibleSnapshot(s csdef.SnapshotStreamStruct) bool {
+	return impossible(s.MinResolution, s.MaxResolution)
+}
+
+func impossible(lo, hi csdef.VideoResolutionStruct) bool {
+	return lo.Width > hi.Width || lo.Height > hi.Height
 }
 
 // Close ends every session with ReasonUnknown and stops the host. The
@@ -447,11 +535,7 @@ func (h *Host) Close(ctx context.Context) {
 	}
 	h.closed = true
 	sig := h.sig
-	all := make([]*session, 0, len(h.sessions))
-	for id, ss := range h.sessions {
-		delete(h.sessions, id)
-		all = append(all, ss)
-	}
+	all := h.takeAll()
 	h.mu.Unlock()
 	deadline := time.Now().Add(h.opts.SignalTimeout)
 	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
@@ -459,25 +543,10 @@ func (h *Host) Close(ctx context.Context) {
 	}
 	ectx, cancel := context.WithDeadline(context.WithoutCancel(ctx), deadline)
 	defer cancel()
-	var ends sync.WaitGroup
-	for _, ss := range all {
-		ends.Go(func() {
-			if err := ss.stream.Unsubscribe(ectx); err != nil {
-				h.log.Debug("camera.unsubscribe", slog.Int("session", int(ss.id)), slog.String("error", err.Error()))
-			}
-		})
-		if sig != nil {
-			ends.Go(func() {
-				if err := sig.End(ectx, ss.id, ReasonUnknown); err != nil {
-					h.log.Debug("camera.end", slog.Int("session", int(ss.id)), slog.String("error", err.Error()))
-				}
-			})
-		}
-	}
 	h.cancel()
 	done := make(chan struct{})
 	go func() {
-		ends.Wait()
+		h.endAll(ectx, sig, all, "the camera left the bridge, or the daemon stops")
 		h.wg.Wait()
 		close(done)
 	}()
@@ -533,14 +602,16 @@ func (h *Host) ProvideOffer(ctx context.Context, args wpdef.OfferArgs) (wpdef.We
 	}
 	stream, err := h.up.Subscribe(ctx, h.entity, args.Sdp)
 	if err != nil {
-		h.log.Warn("camera.offer_failed", slog.Int("session", int(args.SessionID)), slog.String("error", err.Error()))
+		h.log.Log(ctx, h.offers.level(err), "camera.offer_failed", slog.Int("session", int(args.SessionID)), slog.String("error", err.Error()))
 		if old != nil {
 			// The kit keeps a session whose re-offer failed; its stream is
 			// gone, so end it.
+			h.ended(args.SessionID, ReasonICEFailed, "its new offer failed")
 			h.tell(ctx, args.SessionID, ReasonICEFailed)
 		}
 		return wpdef.WebRTCSessionStruct{}, err
 	}
+	h.offers.level(nil)
 	ss := &session{id: args.SessionID, stream: stream}
 	h.mu.Lock()
 	if h.closed {
@@ -555,7 +626,7 @@ func (h *Host) ProvideOffer(ctx context.Context, args wpdef.OfferArgs) (wpdef.We
 
 	out := wpdef.WebRTCSessionStruct{
 		Id: args.SessionID, PeerNodeId: args.PeerNodeID, PeerEndpointId: args.OriginatingEndpointID,
-		StreamUsage: args.StreamUsage, VideoStreams: streams(args.VideoStreams), AudioStreams: streams(args.AudioStreams),
+		StreamUsage: args.StreamUsage, VideoStreams: streams(args.VideoStreams, h.firstVideo(ctx)), AudioStreams: streams(args.AudioStreams, NominalStreamID),
 		FabricIndex: args.FabricIndex,
 	}
 	if args.MetadataEnabled != nil {
@@ -566,16 +637,35 @@ func (h *Host) ProvideOffer(ctx context.Context, args wpdef.OfferArgs) (wpdef.We
 }
 
 // streams is the session's stream list: the first stream of the
-// validated list, the nominal stream when the list is empty, none when
-// the offer named no stream of the kind.
-func streams(l *[]uint16) *[]uint16 {
+// validated list, auto when the list is empty (the choice is the camera's),
+// none when the offer named no stream of the kind.
+func streams(l *[]uint16, auto uint16) *[]uint16 {
 	if l == nil {
 		return nil
 	}
 	if len(*l) > 0 {
 		return &[]uint16{(*l)[0]}
 	}
-	return &[]uint16{NominalStreamID}
+	return &[]uint16{auto}
+}
+
+// firstVideo is the video stream of a session whose offer leaves the choice
+// to the camera: the first allocated one.
+func (h *Host) firstVideo(ctx context.Context) uint16 {
+	if av := h.streamServer(); av != nil {
+		if all := av.Get(ctx).AllocatedVideoStreams; len(all) > 0 {
+			return all[0].VideoStreamId
+		}
+	}
+	return NominalStreamID
+}
+
+// streamServer is the attached device's stream management, nil before
+// AttachDevice.
+func (h *Host) streamServer() *csdef.Server {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.av
 }
 
 // ProvideIceCandidates implements wpdef.ProviderPort: each candidate goes
@@ -642,21 +732,21 @@ func (h *Host) EndSession(ctx context.Context, sessionID uint16, reason wpdef.We
 	delete(h.sessions, sessionID)
 	h.mu.Unlock()
 	if ss != nil {
-		h.log.Info("camera.session_ended", slog.Int("session", int(sessionID)), slog.Int("reason", int(reason)))
+		h.ended(sessionID, reason, "by the controller, or by go-fabric at the bounds")
 		h.unsubscribe(ctx, ss)
 	}
 	return nil
 }
 
 // WebRTCSessionBounds implements go-hamapping's WebRTCSessionBounds
-// (ports.go:57-77 at v0.21.0): the camera row declares MaxSessions and
+// (ports.go:57-77 at v0.23.0): the camera row declares MaxSessions and
 // MaxSessionsPerFabric as the kit's bounds.
 func (h *Host) WebRTCSessionBounds() (total, perFabric int) {
 	return MaxSessions, MaxSessionsPerFabric
 }
 
 // WebRTCSessionEviction implements go-hamapping's WebRTCSessionEviction
-// (ports.go:79-97 at v0.21.0): the kit evicts at the bounds after
+// (ports.go:79-97 at v0.23.0): the kit evicts at the bounds after
 // Options.EvictIdle, across fabrics ([MaxSessionsPerFabric]).
 func (h *Host) WebRTCSessionEviction() (idle time.Duration, acrossFabrics bool) {
 	return h.opts.EvictIdle, true
@@ -740,8 +830,7 @@ func (h *Host) relay(ctx context.Context, ss *session) {
 	// The subscription ended: unsubscribed by the host, or the
 	// connection dropped (Err set) — then the session went with it.
 	if err := ss.stream.Err(); err != nil && h.own(ss) {
-		h.log.Info("camera.session_lost", slog.Int("session", int(ss.id)), slog.String("error", err.Error()))
-		h.end(ctx, ss, ReasonUnknown)
+		h.end(ctx, ss, ReasonUnknown, "Home Assistant's side is gone: "+err.Error())
 	}
 }
 
@@ -772,7 +861,7 @@ func (h *Host) event(ctx context.Context, ss *session, ev ha.WebRTCEvent) bool {
 			// No SDP to relay: the session cannot stand, as after Home
 			// Assistant's error.
 			h.log.Warn("camera.answer_empty", slog.Int("session", int(ss.id)))
-			h.end(ctx, ss, ReasonICEFailed)
+			h.end(ctx, ss, ReasonICEFailed, "an answer without an SDP")
 			return false
 		}
 		return h.signal(ctx, ss, "Answer", func(ctx context.Context, s Signaller) error { return s.Answer(ctx, ss.id, ev.Answer) })
@@ -791,7 +880,7 @@ func (h *Host) event(ctx context.Context, ss *session, ev ha.WebRTCEvent) bool {
 		h.mu.Unlock()
 		if got > MaxSessionCandidates {
 			h.log.Warn("camera.candidates_exceeded", slog.Int("session", int(ss.id)), slog.Int("max", MaxSessionCandidates))
-			h.end(ctx, ss, ReasonICEFailed)
+			h.end(ctx, ss, ReasonICEFailed, "too many candidates of Home Assistant")
 			return false
 		}
 		if n := candidateBytes(ev.Candidate.Candidate, ev.Candidate.SdpMid); n > MaxCandidateBytes {
@@ -808,7 +897,7 @@ func (h *Host) event(ctx context.Context, ss *session, ev ha.WebRTCEvent) bool {
 		})
 	case ha.WebRTCError:
 		h.log.Warn("camera.ha_error", slog.Int("session", int(ss.id)), slog.String("code", ha.Excerpt(ev.Code)), slog.String("message", ha.Excerpt(ev.Message)))
-		h.end(ctx, ss, ReasonICEFailed)
+		h.end(ctx, ss, ReasonICEFailed, "Home Assistant reported an error")
 		return false
 	default:
 		h.log.Debug("camera.event_ignored", slog.Int("session", int(ss.id)), slog.String("type", ev.Type))
@@ -837,7 +926,7 @@ func (h *Host) signal(ctx context.Context, ss *session, command string, fn func(
 	s := h.signaller(ctx)
 	if s == nil {
 		h.log.Error("camera.signal_failed", slog.Int("session", int(ss.id)), slog.String("command", command), slog.String("error", "no WebRtcTransportProvider attached"))
-		h.drop(ctx, ss)
+		h.drop(ctx, ss, ReasonICEFailed, "no provider attached")
 		return false
 	}
 	var err error
@@ -866,38 +955,64 @@ func (h *Host) signal(ctx context.Context, ss *session, command string, fn func(
 	} else {
 		h.log.Warn("camera.signal_failed", slog.Int("session", int(ss.id)), slog.String("command", command), slog.String("error", err.Error()))
 	}
-	h.end(ctx, ss, ReasonICEFailed)
+	h.end(ctx, ss, ReasonICEFailed, "a signal did not reach the controller")
 	return false
 }
 
 // end drops the session and tells the controller.
-func (h *Host) end(ctx context.Context, ss *session, reason wpdef.WebRTCEndReasonEnum) {
-	if !h.drop(ctx, ss) {
+func (h *Host) end(ctx context.Context, ss *session, reason wpdef.WebRTCEndReasonEnum, cause string) {
+	if !h.drop(ctx, ss, reason, cause) {
 		return
 	}
 	h.tell(ctx, ss.id, reason)
 }
 
 // tell sends the controller End for the session of id, also when ctx has
-// ended, bounded by SignalTimeout; the kit takes the session out of
-// CurrentSessions whether or not the command arrives.
+// ended, bounded by SignalTimeout.
 func (h *Host) tell(ctx context.Context, id uint16, reason wpdef.WebRTCEndReasonEnum) {
 	h.mu.Lock()
 	s := h.sig
 	h.mu.Unlock()
+	ectx, cancel := context.WithTimeout(context.WithoutCancel(ctx), h.opts.SignalTimeout)
+	defer cancel()
+	h.signalEnd(ectx, s, id, reason)
+}
+
+// signalEnd sends End through s, which may be nil; the kit takes the
+// session out of CurrentSessions whether or not the command arrives. A
+// session can end before the kit stored it ([Options].Retries), so End is
+// tried again as the other signals are, unless the id went to a session of a
+// new offer meanwhile.
+func (h *Host) signalEnd(ctx context.Context, s Signaller, id uint16, reason wpdef.WebRTCEndReasonEnum) {
 	if s == nil {
 		return
 	}
-	ectx, cancel := context.WithTimeout(context.WithoutCancel(ctx), h.opts.SignalTimeout)
-	defer cancel()
-	if err := s.End(ectx, id, reason); err != nil {
-		h.log.Debug("camera.end", slog.Int("session", int(id)), slog.String("error", err.Error()))
+	for attempt := 1; ; attempt++ {
+		err := s.End(ctx, id, reason)
+		if err == nil {
+			return
+		}
+		if !errors.Is(err, gfcamera.ErrUnknownSession) || attempt >= h.opts.Retries {
+			h.log.Debug("camera.end", slog.Int("session", int(id)), slog.String("error", err.Error()))
+			return
+		}
+		select {
+		case <-time.After(h.opts.RetryInterval):
+		case <-ctx.Done():
+			return
+		}
+		h.mu.Lock()
+		again := h.sessions[id] != nil
+		h.mu.Unlock()
+		if again {
+			return
+		}
 	}
 }
 
 // drop removes the session and closes Home Assistant's; false when it
 // was gone already.
-func (h *Host) drop(ctx context.Context, ss *session) bool {
+func (h *Host) drop(ctx context.Context, ss *session, reason wpdef.WebRTCEndReasonEnum, cause string) bool {
 	h.mu.Lock()
 	ours := h.sessions[ss.id] == ss
 	if ours {
@@ -905,54 +1020,109 @@ func (h *Host) drop(ctx context.Context, ss *session) bool {
 	}
 	h.mu.Unlock()
 	if ours {
+		h.ended(ss.id, reason, cause)
 		h.unsubscribe(ctx, ss)
 	}
 	return ours
 }
 
-// VideoStreamAllocate implements csdef.VideoStreamPort: the nominal stream.
-func (h *Host) VideoStreamAllocate(context.Context, csdef.VideoStreamStruct) (uint16, error) {
-	return NominalStreamID, nil
+// failures keeps a controller that asks again and again from filling the
+// log: the first failure of a run and each one with another reason is a
+// warning, the same one again a Debug line.
+type failures struct {
+	mu   sync.Mutex
+	last string
+}
+
+// level is the level to log err at; nil, a success, ends the run.
+func (f *failures) level(err error) slog.Level {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err == nil {
+		f.last = ""
+		return slog.LevelDebug
+	}
+	if f.last == err.Error() {
+		return slog.LevelDebug
+	}
+	f.last = err.Error()
+	return slog.LevelWarn
+}
+
+// VideoStreamAllocate implements csdef.VideoStreamPort: an allocated stream
+// that covers the request, which the server narrows to it, else one of its
+// own.
+func (h *Host) VideoStreamAllocate(ctx context.Context, args csdef.VideoStreamStruct) (uint16, error) {
+	av := h.streamServer()
+	if av == nil {
+		return NominalStreamID, nil
+	}
+	if kit := av.Host(); kit != nil {
+		if id, ok := kit.ReusableVideoStreamID(args); ok {
+			return id, nil
+		}
+	}
+	all := av.Get(ctx).AllocatedVideoStreams
+	return freeStream(func(id uint16) bool {
+		return slices.ContainsFunc(all, func(s csdef.VideoStreamStruct) bool { return s.VideoStreamId == id })
+	})
+}
+
+// freeStream is the lowest stream id that is not taken, within MaxStreams.
+func freeStream(taken func(id uint16) bool) (uint16, error) {
+	for id := NominalStreamID; id < NominalStreamID+MaxStreams; id++ {
+		if !taken(id) {
+			return id, nil
+		}
+	}
+	return 0, fmt.Errorf("%w: at most %d: %w", ErrTooManyStreams, MaxStreams,
+		contract.StatusError{Status: contract.StatusResourceExhausted, Message: ErrTooManyStreams.Error()})
 }
 
 // VideoStreamAllocated implements csdef.VideoStreamPort: nothing to start.
 func (h *Host) VideoStreamAllocated(context.Context, csdef.VideoStreamStruct, csdef.StreamAllocationAction) {
 }
 
-// VideoStreamModify implements csdef.VideoStreamPort.
-func (h *Host) VideoStreamModify(_ context.Context, id uint16, _, _ *bool) error { return nominal(id) }
+// VideoStreamModify implements csdef.VideoStreamPort: the server knows the
+// stream, and a nominal one has nothing to change. So it is for the ports'
+// other Modify and Deallocate.
+func (h *Host) VideoStreamModify(context.Context, uint16, *bool, *bool) error { return nil }
 
 // VideoStreamDeallocate implements csdef.VideoStreamPort.
-func (h *Host) VideoStreamDeallocate(_ context.Context, id uint16) error { return nominal(id) }
+func (h *Host) VideoStreamDeallocate(context.Context, uint16) error { return nil }
 
-// AudioStreamAllocate implements csdef.AudioStreamPort: the nominal stream.
+// AudioStreamAllocate implements csdef.AudioStreamPort: the one nominal
+// stream, which the server leaves as it was first allocated.
 func (h *Host) AudioStreamAllocate(context.Context, csdef.AudioStreamStruct) (uint16, error) {
 	return NominalStreamID, nil
 }
 
 // AudioStreamDeallocate implements csdef.AudioStreamPort.
-func (h *Host) AudioStreamDeallocate(_ context.Context, id uint16) error { return nominal(id) }
+func (h *Host) AudioStreamDeallocate(context.Context, uint16) error { return nil }
 
-// SnapshotStreamAllocate implements csdef.SnapshotStreamPort: the nominal
-// stream.
-func (h *Host) SnapshotStreamAllocate(context.Context, csdef.SnapshotStreamStruct) (uint16, error) {
-	return NominalStreamID, nil
+// SnapshotStreamAllocate implements csdef.SnapshotStreamPort, as
+// VideoStreamAllocate.
+func (h *Host) SnapshotStreamAllocate(ctx context.Context, args csdef.SnapshotStreamStruct) (uint16, error) {
+	av := h.streamServer()
+	if av == nil {
+		return NominalStreamID, nil
+	}
+	if kit := av.Host(); kit != nil {
+		if id, ok := kit.ReusableSnapshotStreamID(args); ok {
+			return id, nil
+		}
+	}
+	all := av.Get(ctx).AllocatedSnapshotStreams
+	return freeStream(func(id uint16) bool {
+		return slices.ContainsFunc(all, func(s csdef.SnapshotStreamStruct) bool { return s.SnapshotStreamId == id })
+	})
 }
 
 // SnapshotStreamModify implements csdef.SnapshotStreamPort.
-func (h *Host) SnapshotStreamModify(_ context.Context, id uint16, _, _ *bool) error {
-	return nominal(id)
-}
+func (h *Host) SnapshotStreamModify(context.Context, uint16, *bool, *bool) error { return nil }
 
 // SnapshotStreamDeallocate implements csdef.SnapshotStreamPort.
-func (h *Host) SnapshotStreamDeallocate(_ context.Context, id uint16) error { return nominal(id) }
-
-func nominal(id uint16) error {
-	if id != NominalStreamID {
-		return fmt.Errorf("%w: %d", ErrUnknownStream, id)
-	}
-	return nil
-}
+func (h *Host) SnapshotStreamDeallocate(context.Context, uint16) error { return nil }
 
 // CaptureSnapshot implements csdef.SnapshotCapturePort: Home Assistant's
 // camera proxy still at the requested resolution, which Home Assistant
@@ -960,9 +1130,16 @@ func nominal(id uint16) error {
 // runs per camera at a time; a snapshot of the size it asks shares its
 // result, and a still younger than StillReuse is reused.
 func (h *Host) CaptureSnapshot(ctx context.Context, _ *uint16, res csdef.VideoResolutionStruct) (csdef.CaptureSnapshotResponse, error) {
+	out, err := h.snapshot(ctx, res)
+	if level := h.stills.level(err); err != nil {
+		h.log.Log(ctx, level, "camera.snapshot_failed", slog.String("error", err.Error()))
+	}
+	return out, err
+}
+
+func (h *Host) snapshot(ctx context.Context, res csdef.VideoResolutionStruct) (csdef.CaptureSnapshotResponse, error) {
 	data, ct, err := h.image(ctx, int(res.Width), int(res.Height))
 	if err != nil {
-		h.log.Warn("camera.snapshot_failed", slog.String("error", err.Error()))
 		return csdef.CaptureSnapshotResponse{}, err
 	}
 	if ct != "image/jpeg" {

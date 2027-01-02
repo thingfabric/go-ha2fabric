@@ -25,8 +25,9 @@
 # - The daemon is on the host's network (host_network: true): the Matter
 #   node's UDP port, mDNS on UDP 5353 with multicast, IPv4 and IPv6; the
 #   web UI over TCP; the Supervisor over TCP or its Unix socket
-#   /run/supervisor/api/supervisor.sock; the hot backup's Unix socket
-#   /run/ha2fabric/backup.sock; netlink to enumerate the host's interfaces.
+#   /run/supervisor/api/supervisor.sock; its own Unix socket
+#   /run/ha2fabric/backup.sock, which the backup hooks and the image's health
+#   check call; netlink to enumerate the host's interfaces.
 # - It reads the image, and writes its stores, selections, node list and
 #   passcode under /data only; s6-overlay and bashio write under /run and
 #   /tmp.

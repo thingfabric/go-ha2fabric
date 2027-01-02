@@ -6,6 +6,55 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Breaking
+
+- **A container is `unhealthy` when the daemon does not answer, no longer while Home Assistant is away.** Both images ask the daemon on its local socket (`ha2fabric --live`); the plain image's is `/data/run/ha2fabric.sock`. Whoever read "unhealthy" as "Home Assistant away" runs `docker exec <container> /ha2fabric --health`. `--no-healthcheck` for a `WEB_LISTEN` on a specific address is no longer needed. In the add-on the **Watchdog** switch now acts on this check, and the manifest's `watchdog` URL is gone.
+- **While Home Assistant is away, or back and not read again, a controller's command fails (`FAILURE`)** instead of being answered with success and dropped. A level of a light that is on, or of a speaker, still answers with success; the device shows Home Assistant's level again. Log: `bridge.command_refused`; the diagnostic report has the result `away`.
+- `camera.session_ended` names every end of a live view with its reason and cause; `camera.session_lost` is gone.
+
+### Added
+
+- The status page warns of a node list that was damaged (`nodes_corrupt`), a store that no node has (`store_unlisted`), a passcode that was replaced (`passcode_replaced`) and a delete that did not end (`node_delete_unfinished`).
+- `GET /healthz` names what does not run: `degraded` with one line for each node and listener.
+
+### Changed
+
+- **A taken port or an address that is not there yet no longer ends the daemon.** The node or the web UI is tried again, at most a minute apart, and the status page says why it waits; the other nodes run on. An error that does not pass by itself leaves only that node off, with what to do. The same holds for a node that a full disk kept from coming back after an erase.
+- **Setting `LISTEN` (the add-on's `port`) to the port of a node created in the web UI moves that node to the next free port** instead of leaving one of the two offline. Its controllers find it there; a firewall rule for the old port needs the new one.
+- A daemon whose local socket cannot be opened runs on with a warning, and the health check does not take it for dead.
+- `nodes.json` is version 2 and has a last-good copy, `nodes.json.bak`. Files of earlier versions are read as they are. Version 0.22.0 reads the new file and runs every node in it, also one whose delete was not finished.
+- A node created in the web UI has a random serial number, so two nodes of one name no longer share a UniqueID. Existing nodes keep their identity.
+- A second daemon on the same store ends at once (`ha2fabric.in_use`) and changes no file; the lock is `<store>.daemon.lock`. `--dump-plan` changes no file.
+- The last-good copy `selection.json.bak` is renewed at every start.
+- Of an entity's waiting commands only the newest that sets the same value is sent: a slider's last position, an unlock instead of the lock before it. When 16 wait, the oldest that sets no value goes first.
+- A camera gives each video or snapshot request that no allocated stream covers a stream of its own, at most eight of a kind; after that the request is answered `RESOURCE_EXHAUSTED`. A camera's repeated failure is logged as a warning once per reason.
+- Planning a large installation costs memory in proportion to its entities, no longer to entities times devices.
+- `bridge.synced` is logged at debug when a sync changed nothing; a state that does not decode is a warning once per entity.
+- SIGHUP is an orderly stop. The documented `docker run` has a restart policy; `docs/operations.md`, As a service, has Compose, the update of a container, the owner a bind mount needs and a systemd unit. The start logs the store's whole path.
+
+### Fixed
+
+- **Home Assistant starting or in recovery mode no longer takes the devices away.** The bridge waits until Home Assistant runs; until then the devices stay and are unreachable, and a node that has not started waits. The log says `bridge.waiting`, the status page `ha_recovery_mode`, or `ha_starting` after five minutes.
+- **A renamed script, scene or helper keeps its device.** An entity without a Home Assistant device became a new device when its entity id changed. Devices of earlier versions keep their number at the update; numbers that earlier renames left behind are freed.
+- **A pattern such as `[!a]` in `INCLUDE` or `EXCLUDE` no longer stops the start.** It is read as before 0.22.0, matching `!` and `a`, and is a warning (`pattern_not_negated`) that names `[^a]`. This replaces the breaking change of 0.22.0.
+- A damaged, emptied or missing `nodes.json` no longer switches off the nodes created in the web UI: it is read from its last-good copy, and the damaged file is set aside.
+- A create, rename or delete of a node that a power failure or a kill cut short is finished at the next start. A node renamed while it was off gets its name when it starts, and an erased node keeps its new name.
+- A data directory that cannot be written no longer ends the start over a damaged or leftover file of the selection or the node list.
+- A device that comes to a running node has Home Assistant's state from the first moment; a closed door was an open one before its state followed.
+- An entity whose first state comes after the sync gets its device with that state. One that is renamed while the bridge reads Home Assistant keeps its device.
+- A change of an attribute the mapping does not read (a media player's buttons, a sensor's options) no longer replaces the device's endpoints.
+- A `select` whose state names no option keeps its last mode; it was served as the first option.
+- Stopping a cover no longer waits until the movement's service has returned.
+- An unlock sent into a connection that no longer answers is not carried out later: a command with a time limit goes out only when Home Assistant answered within the last second, and a connection given up is reset. In the add-on the Supervisor's proxy is in between, and this does not reach behind it.
+- Commands that still wait when a node stops are named in the log (`bridge.commands_unsent`).
+- A live view whose connection is lost right after it began, or whose camera gets a new endpoint, ends for the controller too, and a silent Home Assistant does not hold the bridge meanwhile. Two controllers that asked a camera for videos that do not overlap left a stream that cannot exist; a stored one is dropped at the start.
+- A node whose start go-fabric calls incomplete runs, with a warning, instead of ending the daemon.
+- Deleting a node that does not stop holds neither the status pages nor the daemon's stop, and a hanging stop no longer keeps the add-on from writing its backup snapshots. An erase and the status page no longer wait for a selection being saved while Home Assistant does not answer.
+- The selection page shows what was saved, also while Home Assistant is away. Overrides lost without a copy are reported at every start, not only the first. A refused token's warning says that the devices are unreachable.
+- Add-on: the Supervisor not answering at once no longer ends the start or leaves it hanging; the web UI moves to the add-on's own address once the Supervisor names it.
+- Add-on: an empty `label`, as saved before 0.8.0, starts again. `issue_url` empty or `off` turns the link off; removing the option never did.
+- Errors of the web server itself are in the daemon's log (`web.server_error`), at most one line a minute of each kind.
+
 ## [0.22.0] - 2027-01-01
 
 go-fabric v0.52.0, go-hamapping v0.21.0 and go-fabric-ui v0.37.0. Commands of

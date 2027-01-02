@@ -113,19 +113,28 @@ func (l Labels) name(id string) string {
 	return id
 }
 
-// Validate refuses a malformed pattern, and a class negated the shell's way
-// ("[!a]"): path.Match negates with "^" and reads the "!" as a character, so
-// the pattern would match the opposite.
+// Validate refuses a malformed pattern.
 func (r Rule) Validate() error {
 	for _, p := range append(append([]string(nil), r.Include...), r.Exclude...) {
 		if _, err := path.Match(p, ""); err != nil {
 			return fmt.Errorf("pattern %q: %w", p, err)
 		}
-		if strings.Contains(p, "[!") {
-			return fmt.Errorf("pattern %q: a class is negated with ^, as in [^a]", p)
-		}
 	}
 	return nil
+}
+
+// ShellNegated are the patterns with a class negated the shell's way
+// ("[!a]"), includes first: path.Match negates with "^" and reads the "!" as
+// one of the characters the class matches, so such a pattern matches the
+// opposite of what it looks like.
+func (r Rule) ShellNegated() []string {
+	var out []string
+	for _, p := range append(append([]string(nil), r.Include...), r.Exclude...) {
+		if strings.Contains(p, "[!") && !slices.Contains(out, p) {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // resolve is the label id value names in l ([Labels.Resolve]), else an

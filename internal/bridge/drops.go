@@ -12,8 +12,8 @@ import (
 // dropEvery is how often a run of dropped items is summed up in the log.
 const dropEvery = 10 * time.Second
 
-// dropLog logs a run of dropped items (a full work or command queue) as
-// one Error line at its first item and then, every interval while items
+// dropLog logs a run of dropped items (a full work or command queue, commands
+// refused during an outage) as one line at its first item and then, every interval while items
 // keep being dropped, one line with their count: one line per item would
 // fill go-fabric's log ring, and the operation page would show nothing
 // else.
@@ -22,6 +22,8 @@ type dropLog struct {
 	msg   string
 	hint  string
 	every time.Duration
+	// warn logs at Warn instead: whoever asked was told.
+	warn bool
 
 	mu     sync.Mutex
 	n      int
@@ -41,7 +43,7 @@ func (d *dropLog) drop(attrs ...slog.Attr) {
 	for _, a := range attrs {
 		args = append(args, a)
 	}
-	d.log.Error(d.msg, append(args, slog.Int("dropped", 1), slog.String("hint", d.hint))...)
+	d.line(append(args, slog.Int("dropped", 1), slog.String("hint", d.hint))...)
 	time.AfterFunc(d.every, d.flush)
 }
 
@@ -56,6 +58,14 @@ func (d *dropLog) flush() {
 		d.active = false
 		return
 	}
-	d.log.Error(d.msg, slog.Int("dropped", n), slog.Duration("within", d.every), slog.String("hint", d.hint))
+	d.line(slog.Int("dropped", n), slog.Duration("within", d.every), slog.String("hint", d.hint))
 	time.AfterFunc(d.every, d.flush)
+}
+
+func (d *dropLog) line(args ...any) {
+	if d.warn {
+		d.log.Warn(d.msg, args...)
+		return
+	}
+	d.log.Error(d.msg, args...)
 }

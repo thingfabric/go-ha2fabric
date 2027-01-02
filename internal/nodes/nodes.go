@@ -7,9 +7,14 @@
 // configuration (its flags, the add-on options); every further one is
 // registry state in nodes.json beside the store:
 //
-//	{"nodes": [{"key": "alexa", "label": "Alexa", "listen": ":5541",
-//	  "discriminator": 1234, "passcode": 34567890,
+//	{"version": 2, "nodes": [{"key": "alexa", "label": "Alexa", "listen": ":5541",
+//	  "discriminator": 1234, "passcode": 34567890, "serial": "5f0c…",
 //	  "created_at": "2026-11-05T10:00:00Z"}]}
+//
+// A record also says what is still to be done for its node: that it is being
+// created or deleted ([State]), or that it has not taken its label yet. So it is
+// there before the node's first file and until its last one is gone, and an
+// interrupted change is finished at the next start.
 //
 // A node keeps its own store, ha2fabric-<key>.db, and its own selection,
 // selection-<key>.json, in the same directory. The registry allocates a
@@ -18,7 +23,8 @@
 // configured node's port + 1; the discriminator, random in 12 bits and
 // unique among the nodes; and the passcode, random and valid
 // ([node.ValidateSetupPIN]). The file holds the passcodes, so it is
-// written 0600, atomically and durably ([datadir.WriteFile]).
+// written 0600, atomically and durably, with its last-good copy beside it
+// ([datadir.Kept]).
 //
 // The registry is the file and the allocation; starting and stopping the
 // nodes is the daemon's (cmd/ha2fabric). go-fabric-server's
@@ -27,6 +33,7 @@ package nodes
 
 import (
 	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -52,6 +59,10 @@ import (
 
 // File is the registry's file name, beside the store.
 const File = "nodes.json"
+
+// Version is the file format's version. One without a version is of the first
+// form, which knows neither a state nor a pending label nor a serial number.
+const Version = 2
 
 // DefaultPort is the port a configured listen address without one
 // (or with the ephemeral port 0) counts from: node.Network's default.
@@ -81,7 +92,28 @@ type Node struct {
 	Discriminator uint16    `json:"discriminator"`
 	Passcode      uint32    `json:"passcode"`
 	CreatedAt     time.Time `json:"created_at"`
+	// Serial is the node's serial number, random: two nodes of one label do not
+	// share a UniqueID, since go-fabric derives a new node's from it
+	// (go-fabric node/config.go:810-819 at v0.52.0). Empty for a node made
+	// before records had one, which keeps the UniqueID its store holds.
+	Serial string `json:"serial,omitempty"`
+	State  State  `json:"state,omitempty"`
+	// LabelPending is a label the node has not taken yet: it is handed over when
+	// the node is built next. A node that has it keeps the label a controller
+	// writes later.
+	LabelPending bool `json:"label_pending,omitempty"`
 }
+
+// State is what is under way with a node; empty is nothing.
+type State string
+
+const (
+	// Creating is a node whose store may not exist yet. A start goes on with it.
+	Creating State = "creating"
+	// Deleting is a node that leaves: a start does not serve it and removes what
+	// is left of it.
+	Deleting State = "deleting"
+)
 
 // StoreFile is the node's store file name: ha2fabric-<key>.db.
 func (n *Node) StoreFile() string { return storePrefix + n.Key + storeSuffix }
@@ -112,62 +144,102 @@ func (n *Node) SelectionFile() string { return "selection-" + n.Key + ".json" }
 
 // file is the on-disk form.
 type file struct {
-	Nodes []Node `json:"nodes"`
+	Version int    `json:"version"`
+	Nodes   []Node `json:"nodes"`
+}
+
+// parse reads a file's content, whatever its version; fields this version does
+// not know are ignored.
+func parse(b []byte) (file, error) {
+	var f file
+	if err := json.Unmarshal(b, &f); err != nil {
+		return file{}, err
+	}
+	if err := f.check(); err != nil {
+		return file{}, err
+	}
+	return f, nil
 }
 
 // Registry is the registry file and its nodes, in the order they were
 // created. Its methods are safe for concurrent use.
 type Registry struct {
-	dir string
-	log *slog.Logger
+	dir  string
+	file *datadir.Kept
+	log  *slog.Logger
 
 	// rand and free are the allocation's sources; tests replace them.
 	rand io.Reader
 	free func(network, addr string) bool
 	now  func() time.Time
 
+	// recovered is what Open did not read as it is.
+	recovered *Recovery
+
 	mu    sync.Mutex
 	nodes []Node
+}
+
+// Recovery is a registry file that was not read as it is: one that is damaged
+// or missing ([datadir.Recovery]), or one of a later version.
+type Recovery struct {
+	datadir.Recovery
+	// Version is a later version's, 0 for any other.
+	Version int
+}
+
+// Message is the status page's text of the recovery.
+func (r *Recovery) Message() string {
+	switch {
+	case r.Version != 0:
+		return fmt.Sprintf("%s is version %d, not %d: its nodes were read as this version understands them; the next change to a node rewrites it as version %d", File, r.Version, Version, Version)
+	case r.Restored != "":
+		return r.What(File) + ": a node created, renamed or deleted since that copy was written may be missing, have its former name or be back"
+	default:
+		return r.What(File) + ": the nodes made in the web UI are off; stop the daemon and restore the file from a backup to bring them back, their stores stay"
+	}
 }
 
 // ErrNotFound is a key the registry does not hold.
 var ErrNotFound = errors.New("nodes: no such node")
 
-// Open reads dir/nodes.json; a missing file is no node. A file that does
-// not parse is renamed to nodes.json.corrupt-<unix seconds> and logged,
-// and the registry starts empty — the nodes' stores stay on disk, and no
-// new node takes a key whose files exist (see [Registry.Allocate]), so
-// restoring the file brings them back.
+// Open reads dir/nodes.json for its daemon, which alone is to write it, and
+// repairs it ([datadir.Kept.Open]); no file is no node. A file is damaged also
+// when it holds a node that is not usable. What was not read as it is, is
+// logged and reported by [Registry.Recovered]. The stores of nodes the registry
+// does not know stay on disk ([Registry.Unlisted]), and no new node takes their
+// keys ([Registry.Allocate]).
 func Open(dir string, log *slog.Logger) (*Registry, error) {
 	if log == nil {
 		log = slog.Default()
 	}
 	r := &Registry{dir: dir, log: log, rand: rand.Reader, free: bindable, now: time.Now}
-	// What a killed write left holds passcodes, and nothing reads it.
-	if err := datadir.RemoveTemps(dir, func(name string) bool { return name == File || name == PasscodeFile }); err != nil {
-		log.Warn("nodes.temporary_files", slog.String("error", err.Error()))
+	r.file = datadir.NewKept(r.Path(File), "nodes", func(b []byte) error { _, err := parse(b); return err }, log)
+	r.file.Amend = r.keepStores
+	// What a killed write left holds a passcode, and nothing reads it.
+	if err := datadir.RemoveTemps(dir, func(name string) bool { return name == PasscodeFile }); err != nil {
+		log.Warn("nodes.temporary_files", slog.String("file", r.Path(PasscodeFile)), slog.String("error", err.Error()))
 	}
-	r.tighten(r.Path(File))
-	b, err := os.ReadFile(r.Path(File))
-	if errors.Is(err, fs.ErrNotExist) {
-		return r, nil
-	}
+	b, rec, err := r.file.Open()
 	if err != nil {
 		return nil, fmt.Errorf("nodes: %w", err)
 	}
 	var f file
-	if err := json.Unmarshal(b, &f); err != nil || f.check() != nil {
-		if err == nil {
-			err = f.check()
+	if b != nil {
+		f, _ = parse(b) // the check passed
+	}
+	switch {
+	case rec != nil:
+		r.recovered = &Recovery{Recovery: *rec}
+		msg := "nodes.corrupt"
+		if rec.Missing {
+			msg = "nodes.missing"
 		}
-		moved := r.Path(File) + ".corrupt-" + strconv.FormatInt(r.now().Unix(), 10)
-		if rerr := os.Rename(r.Path(File), moved); rerr != nil {
-			return nil, fmt.Errorf("nodes: %s does not parse (%w) and cannot be moved aside: %w", r.Path(File), err, rerr)
-		}
-		r.tighten(moved)
-		log.Error("nodes.corrupt", slog.String("moved_to", moved), slog.String("error", err.Error()),
-			slog.String("hint", "the daemon starts with the configured node only; the nodes' stores stay on disk, restore the file to bring them back"))
-		return r, nil
+		log.Error(msg, slog.String("moved_to", rec.MovedTo), slog.String("error", rec.Err), slog.String("restored", rec.Restored),
+			slog.String("hint", r.recovered.Message()))
+	case f.Version > Version:
+		r.recovered = &Recovery{Recovery: datadir.Recovery{At: r.now()}, Version: f.Version}
+		log.Warn("nodes.version", slog.Int("version", f.Version), slog.String("hint", r.recovered.Message()))
 	}
 	// A label an older version wrote unchecked is refused as a label the web
 	// UI sets (checkLabel), but not fatally: the node keeps running with it
@@ -184,8 +256,61 @@ func Open(dir string, log *slog.Logger) (*Registry, error) {
 	return r, nil
 }
 
+// keepStores takes back, in a content read from the last-good copy, each
+// delete whose node's store is there: the delete may be long done and the key a
+// newer node's, whose store a start would remove. The node is listed again and
+// can be deleted again.
+func (r *Registry) keepStores(b []byte) []byte {
+	f, _ := parse(b) // the check passed
+	kept := false
+	for i := range f.Nodes {
+		n := &f.Nodes[i]
+		if _, err := os.Lstat(r.Path(n.StoreFile())); n.State != Deleting || errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		n.State, kept = "", true
+		r.log.Warn("nodes.delete_undone", slog.String("node", n.Key), slog.String("store", n.StoreFile()),
+			slog.String("hint", "the last-good copy of nodes.json says that the node was being deleted, and its store is there: the node is kept; delete it in the web UI if it is to go"))
+	}
+	if kept {
+		if amended, err := encode(f.Nodes); err == nil {
+			return amended
+		}
+	}
+	return b
+}
+
+// Recovered reports what [Open] did not read as it is, if anything.
+func (r *Registry) Recovered() (Recovery, bool) {
+	if r.recovered == nil {
+		return Recovery{}, false
+	}
+	return *r.recovered, true
+}
+
+// Unlisted are the names of the stores beside the registry that no node of it
+// has, but for the one named configured, the configured node's.
+func (r *Registry) Unlisted(configured string) []string {
+	entries, err := os.ReadDir(r.dir)
+	if err != nil {
+		return nil
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []string
+	for _, e := range entries {
+		name := e.Name()
+		if name == configured || !IsStoreFile(name) || slices.ContainsFunc(r.nodes, func(n Node) bool { return n.StoreFile() == name }) {
+			continue
+		}
+		out = append(out, name)
+	}
+	return out
+}
+
 // check refuses a file whose nodes are not usable: an invalid or repeated
-// key, an empty listen address, an invalid passcode or discriminator.
+// key, an empty listen address, an invalid passcode, discriminator or serial
+// number.
 func (f *file) check() error {
 	seen := map[string]bool{}
 	for i := range f.Nodes {
@@ -199,17 +324,18 @@ func (f *file) check() error {
 			return fmt.Errorf("node %s: discriminator %d is not 12 bits", n.Key, n.Discriminator)
 		case node.ValidateSetupPIN(n.Passcode) != nil:
 			return fmt.Errorf("node %s: the passcode is invalid", n.Key)
+		case len(n.Serial) > maxSerial || !text.Safe(n.Serial):
+			return fmt.Errorf("node %s: the serial number is invalid", n.Key)
 		}
 		seen[n.Key] = true
 	}
 	return nil
 }
 
-// tighten sets a secret file that is there with a mode wider than 0600 —
-// restored from a backup, copied between hosts — to 0600, and logs it:
-// nodes.json and passcode.json hold passcodes, and the daemon writes them
-// 0600. A file that is not there, or a mode that cannot be changed, is
-// left as it is (the latter logged).
+// tighten sets passcode.json or a file moved aside from it to 0600 when its
+// mode is wider — restored from a backup, copied between hosts — and logs it. A
+// file that is not there, or a mode that cannot be changed, is left as it is
+// (the latter logged).
 func (r *Registry) tighten(path string) {
 	was, err := datadir.Tighten(path)
 	switch {
@@ -248,10 +374,10 @@ type Configured struct {
 	TCP bool
 }
 
-// Allocate returns a new node for label: its key, port, discriminator and
-// passcode, the creation time. It persists nothing — [Registry.Add] does,
-// once the node runs. The port is the first from the configured node's
-// port + 1 that no registry node names and that binds now (UDP, and TCP
+// Allocate returns a new node for label, [Creating]: its key, port,
+// discriminator, passcode and serial number, the creation time. It persists
+// nothing — [Registry.Add] does, before the node's first file. The port is the
+// first from the configured node's port + 1 that no registry node names and that binds now (UDP, and TCP
 // with c.TCP); the key is the label's slug, with -2, -3, … when a node,
 // a reserved name or a file on disk has it.
 func (r *Registry) Allocate(label string, c Configured) (Node, error) {
@@ -260,7 +386,7 @@ func (r *Registry) Allocate(label string, c Configured) (Node, error) {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	n := Node{Label: label, CreatedAt: r.now().UTC().Truncate(time.Second)}
+	n := Node{Label: label, CreatedAt: r.now().UTC().Truncate(time.Second), State: Creating}
 	var err error
 	if n.Key, err = r.key(label); err != nil {
 		return Node{}, err
@@ -274,6 +400,11 @@ func (r *Registry) Allocate(label string, c Configured) (Node, error) {
 	if n.Passcode, err = r.passcode(); err != nil {
 		return Node{}, err
 	}
+	var serial [8]byte
+	if _, err = io.ReadFull(r.rand, serial[:]); err != nil {
+		return Node{}, fmt.Errorf("nodes: serial number: %w", err)
+	}
+	n.Serial = hex.EncodeToString(serial[:])
 	return n, nil
 }
 
@@ -406,6 +537,53 @@ func (r *Registry) port(c Configured) (string, error) {
 	return "", fmt.Errorf("nodes: no free port above %d", base)
 }
 
+// Moved is a node [Registry.Vacate] gave another address.
+type Moved struct {
+	Key, From, To string
+}
+
+// Vacate gives every node on the configured node's address another port, as
+// Allocate chooses one: two nodes of one daemon cannot share it, and the
+// configured one's is the operator's word. The nodes moved are returned; they
+// keep the new address in this run also with an error, which says that the
+// file does not hold it, or that no port was free.
+func (r *Registry) Vacate(c Configured) ([]Moved, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var moved []Moved
+	for i := range r.nodes {
+		if !sameAddress(c.Listen, r.nodes[i].Listen) {
+			continue
+		}
+		to, err := r.port(c)
+		if err != nil {
+			return moved, err
+		}
+		moved = append(moved, Moved{Key: r.nodes[i].Key, From: r.nodes[i].Listen, To: to})
+		r.nodes[i].Listen = to
+	}
+	if len(moved) == 0 {
+		return nil, nil
+	}
+	return moved, r.write(r.nodes)
+}
+
+// sameAddress reports whether a and b cannot both be bound: one port, and one
+// host or a host that stands for every one.
+func sameAddress(a, b string) bool {
+	ah, ap, aerr := net.SplitHostPort(a)
+	bh, bp, berr := net.SplitHostPort(b)
+	if aerr != nil || berr != nil || ap != bp {
+		return false
+	}
+	every := func(host string) bool {
+		ip := net.ParseIP(host)
+		return host == "" || ip != nil && ip.IsUnspecified()
+	}
+	aip, bip := net.ParseIP(ah), net.ParseIP(bh)
+	return every(ah) || every(bh) || ah == bh || aip != nil && aip.Equal(bip)
+}
+
 // bindable reports whether addr binds now on network.
 func bindable(network, addr string) bool {
 	if network == "tcp" {
@@ -442,6 +620,11 @@ func (r *Registry) discriminator(configured uint16) (uint16, error) {
 	return 0, errors.New("nodes: no free discriminator")
 }
 
+// maxSerial bounds a serial number in bytes, BasicInformation's SerialNumber
+// (go-fabric cluster/spec/basicinformation/definition_gen.go:477-482 at
+// v0.52.0).
+const maxSerial = 32
+
 // maxPasscode is the largest setup passcode (Matter's 1..99999998,
 // node.ValidateSetupPIN).
 const maxPasscode = 99999998
@@ -475,11 +658,9 @@ func (r *Registry) Add(n Node) error {
 	return nil
 }
 
-// Rename sets the label of key and writes the file.
-func (r *Registry) Rename(key, label string) error {
-	if err := checkLabel(label); err != nil {
-		return err
-	}
+// change applies to to key's record and writes the file; on an error the record
+// is as it was. A change that changes nothing writes nothing.
+func (r *Registry) change(key string, to func(*Node)) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	i := slices.IndexFunc(r.nodes, func(x Node) bool { return x.Key == key })
@@ -487,12 +668,54 @@ func (r *Registry) Rename(key, label string) error {
 		return fmt.Errorf("%w: %s", ErrNotFound, key)
 	}
 	next := slices.Clone(r.nodes)
-	next[i].Label = label
+	to(&next[i])
+	if next[i] == r.nodes[i] {
+		return nil
+	}
 	if err := r.write(next); err != nil {
 		return err
 	}
 	r.nodes = next
 	return nil
+}
+
+// Created records that key's store exists.
+func (r *Registry) Created(key string) error {
+	return r.change(key, func(n *Node) {
+		if n.State == Creating {
+			n.State = ""
+		}
+	})
+}
+
+// Delete records that key leaves ([Deleting]), before anything of it goes;
+// [Registry.Remove] ends it.
+func (r *Registry) Delete(key string) error {
+	return r.change(key, func(n *Node) { n.State = Deleting })
+}
+
+// Rename sets the label of key, pending until [Registry.Labelled].
+func (r *Registry) Rename(key, label string) error {
+	if err := checkLabel(label); err != nil {
+		return err
+	}
+	return r.change(key, func(n *Node) { n.Label, n.LabelPending = label, true })
+}
+
+// Labelled records that the node of key has taken label.
+func (r *Registry) Labelled(key, label string) error {
+	return r.change(key, func(n *Node) { n.LabelPending = n.LabelPending && n.Label != label })
+}
+
+// Node is key's record; ok is false without one.
+func (r *Registry) Node(key string) (n Node, ok bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	i := slices.IndexFunc(r.nodes, func(x Node) bool { return x.Key == key })
+	if i < 0 {
+		return Node{}, false
+	}
+	return r.nodes[i], true
 }
 
 // checkLabel refuses a label that is not text.Safe: it becomes the node's
@@ -530,11 +753,12 @@ func (r *Registry) Remove(key string) error {
 //     instance lock and pid files (.lock, .pid: go-fabric store/lock.go:37-41
 //     at v0.52.0; the lock file stays after the store closes);
 //   - its selection, the selection's last-good copy (.bak,
-//     selection.BackupSuffix), the temporary files of both and any selection
+//     datadir.CopySuffix), the temporary files of both and any selection
 //     moved aside as corrupt.
 //
-// A file that is not there is no error. The caller removes the record
-// afterwards, so a delete cut short is still listed and can be repeated.
+// A file that is not there is no error. The caller marks the record before
+// ([Registry.Delete]) and removes it afterwards, so a delete cut short is
+// finished at the next start.
 func (r *Registry) RemoveFiles(n *Node) error {
 	store, sel := r.Path(n.StoreFile()), r.Path(n.SelectionFile())
 	snapshot := SnapshotName(n.StoreFile())
@@ -545,12 +769,12 @@ func (r *Registry) RemoveFiles(n *Node) error {
 		return err
 	}
 	r.sync()
-	selections := []string{n.SelectionFile(), n.SelectionFile() + ".bak"}
+	selections := []string{n.SelectionFile(), n.SelectionFile() + datadir.CopySuffix}
 	if err := datadir.RemoveTemps(r.dir, func(name string) bool { return slices.Contains(selections, name) }); err != nil {
 		return err
 	}
 	aside, _ := filepath.Glob(sel + ".corrupt-*")
-	if err := removeAll(append([]string{store, store + "-journal", store + "-wal", store + "-shm", store + ".lock", store + ".pid", sel, sel + ".bak"}, aside...)...); err != nil {
+	if err := removeAll(append([]string{store, store + "-journal", store + "-wal", store + "-shm", store + ".lock", store + ".pid", sel, sel + datadir.CopySuffix}, aside...)...); err != nil {
 		return err
 	}
 	r.sync()
@@ -577,27 +801,26 @@ func (r *Registry) sync() {
 	}
 }
 
-// write replaces the file with nodes; r.mu is held.
-func (r *Registry) write(nodes []Node) error {
+// encode is the file's content for nodes.
+func encode(nodes []Node) ([]byte, error) {
 	if nodes == nil {
 		nodes = []Node{}
 	}
-	return r.writeJSON(File, file{Nodes: nodes})
+	b, err := json.MarshalIndent(file{Version: Version, Nodes: nodes}, "", "  ")
+	if err != nil {
+		return nil, fmt.Errorf("nodes: %w", err)
+	}
+	return append(b, '\n'), nil
 }
 
-// writeJSON replaces the file name in the registry's directory with v
-// ([datadir.WriteFile]). A directory that does not sync is logged and no
-// error: the file is in place, and the registry must agree with it.
-func (r *Registry) writeJSON(name string, v any) error {
-	b, err := json.MarshalIndent(v, "", "  ")
+// write replaces the file with nodes; r.mu is held.
+func (r *Registry) write(nodes []Node) error {
+	b, err := encode(nodes)
 	if err != nil {
-		return fmt.Errorf("nodes: %w", err)
+		return err
 	}
-	switch err := datadir.WriteFile(r.dir, name, append(b, '\n')); {
-	case errors.Is(err, datadir.ErrNotDurable):
-		r.log.Warn("nodes.not_synced", slog.String("file", r.Path(name)), slog.String("error", err.Error()))
-	case err != nil:
-		return fmt.Errorf("nodes: write %s: %w", r.Path(name), err)
+	if err := r.file.Write(b); err != nil {
+		return fmt.Errorf("nodes: write %s: %w", r.Path(File), err)
 	}
 	return nil
 }

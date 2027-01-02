@@ -51,6 +51,17 @@ func (s *slowUp) sent() []string {
 // ids under the registry ids "reg:<id>", with its commands running.
 func commandBridge(t *testing.T, slow map[string]time.Duration, ids ...string) (*Bridge, *slowUp, map[string]*ha.EntityEntry) {
 	t.Helper()
+	b, up, regs := idleCommandBridge(slow, ids...)
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { b.commandLoop(ctx); close(done) }()
+	t.Cleanup(func() { stop(); <-done })
+	synctest.Wait() // commands run from now on
+	return b, up, regs
+}
+
+// idleCommandBridge is commandBridge whose commands do not run yet.
+func idleCommandBridge(slow map[string]time.Duration, ids ...string) (*Bridge, *slowUp, map[string]*ha.EntityEntry) {
 	up := &slowUp{fakeUp: &fakeUp{}, slow: slow}
 	up.connected.Store(true)
 	b := New(nil, up, Options{Input: func() plan.Input { return plan.Input{} }, Logger: discard()})
@@ -62,10 +73,6 @@ func commandBridge(t *testing.T, slow map[string]time.Duration, ids ...string) (
 		b.states[id] = &ha.State{EntityID: id, State: "x", Attributes: map[string]any{}}
 		b.owner[id] = &group{Group: &plan.Group{Key: id}}
 	}
-	ctx, stop := context.WithCancel(t.Context())
-	done := make(chan struct{})
-	go func() { b.commandLoop(ctx); close(done) }()
-	t.Cleanup(func() { stop(); <-done })
 	return b, up, regs
 }
 
@@ -161,6 +168,28 @@ func TestLateCommandIsNotSent(t *testing.T) {
 	}
 }
 
+// TestValueExpires: a value waits for the calls before it at most commandAge;
+// with a silent service the third thing set comes too late.
+func TestValueExpires(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const id = "light.dimmer"
+		b, up, regs := commandBridge(t, map[string]time.Duration{id: time.Hour}, id)
+		send := b.onCommand(regs)
+		for _, p := range []string{`{"state":"ON","brightness":9}`, `{"state":"ON","color_temp":3000}`, `{"state":"OFF"}`} {
+			send(t.Context(), method(id, "", p))
+			synctest.Wait()
+		}
+		time.Sleep(time.Hour)
+		synctest.Wait()
+		if got := up.sent(); len(got) != 2 {
+			t.Fatalf("sent %q", got)
+		}
+		if got, want := results(b, id), []string{"light.turn_on " + resultFailed, "light.turn_on " + resultFailed, "light.turn_off " + resultExpired}; !slices.Equal(got, want) {
+			t.Fatalf("outcomes %q, want %q", got, want)
+		}
+	})
+}
+
 // TestCallCarriesItsLatestTime: the call goes to the client with the time
 // it may be sent until, counted from the controller's request.
 func TestCallCarriesItsLatestTime(t *testing.T) {
@@ -238,21 +267,30 @@ func TestCommandGoesToItsEntity(t *testing.T) {
 
 // TestCommandWaitsForTheReadAfterAnOutage: after a reconnection no command
 // reaches Home Assistant until it was read again: what is exposed may have
-// changed meanwhile. While it is away the call fails as before.
+// changed meanwhile. The controller is told, as it is while there is no
+// connection, and a command that waited since before the outage is not sent.
 func TestCommandWaitsForTheReadAfterAnOutage(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		b, up, regs := commandBridge(t, nil, "lock.front")
 		b.connected.Store(true)
 		b.Disconnected(errors.New("dropped"))
 		send := b.onCommand(regs)
-		send(t.Context(), press("lock.front", "payload_unlock"))
+		if err := send(t.Context(), press("lock.front", "payload_unlock")); err == nil {
+			t.Error("the command was taken before Home Assistant was read")
+		}
+		up.connected.Store(false)
+		if err := send(t.Context(), press("lock.front", "payload_unlock")); err == nil {
+			t.Error("the command was taken without a connection")
+		}
+		up.connected.Store(true)
 		synctest.Wait()
-		if got, r := up.sent(), results(b, "lock.front"); len(got) != 0 || len(r) != 1 || r[0] != " "+resultUnread {
+		if got, r := up.sent(), results(b, "lock.front"); len(got) != 0 || !slices.Equal(r, []string{" " + resultUnread, " " + resultAway}) {
 			t.Fatalf("sent %q, outcomes %q", got, r)
 		}
 		b.mu.Lock()
 		b.servedGone = b.gone // the sync read Home Assistant
 		b.mu.Unlock()
+		b.outage.Store(false)
 		send(t.Context(), press("lock.front", "payload_unlock"))
 		synctest.Wait()
 		if got := up.sent(); len(got) != 1 {

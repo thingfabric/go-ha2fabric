@@ -7,18 +7,21 @@ import (
 	"net"
 	"os"
 	"path"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"thingfabric.dev/go-ha2fabric/internal/config"
 )
 
 // TestImageDefaults holds the plain image's defaults against the
 // repository's Dockerfile: the web UI is not given a listener beyond
 // loopback — the binary's default 127.0.0.1:8099 holds unless the operator
 // sets WEB_LISTEN — the camera's TCP port is declared, the HEALTHCHECK
-// runs --health in exec form (#71), and a .dockerignore keeps the notes,
+// asks --live in exec form (#71) on a socket in the volume, and a .dockerignore keeps the notes,
 // the held files and the repository's history out of the build context.
 func TestImageDefaults(t *testing.T) {
 	b, err := os.ReadFile("../../Dockerfile")
@@ -39,16 +42,11 @@ func TestImageDefaults(t *testing.T) {
 			t.Errorf("EXPOSE %v lacks %s", expose, p)
 		}
 	}
-	// #71: the image probes the daemon with --health, in exec form (the
-	// distroless image has no shell).
-	var check []string
-	for _, in := range instructions(string(b)) {
-		if f := strings.Fields(in); len(f) > 0 && strings.EqualFold(f[0], "HEALTHCHECK") {
-			check = append(check, in)
-		}
-	}
-	if len(check) != 1 || !strings.Contains(check[0], `CMD ["/ha2fabric", "--health"]`) {
-		t.Errorf("HEALTHCHECK %q, want one in exec form running /ha2fabric --health", check)
+	checkHealth(t, string(b), `CMD ["/ha2fabric", "--live"]`)
+	// The volume is the one place the image's user may write with a read-only
+	// root file system too; a directory of its own, as listenBackup wants it.
+	if !strings.Contains(string(b), " BACKUP_SOCKET=/data/run/") {
+		t.Error("the image names no BACKUP_SOCKET in a directory of its own in /data")
 	}
 	ig, err := os.ReadFile("../../.dockerignore")
 	if err != nil {
@@ -62,6 +60,109 @@ func TestImageDefaults(t *testing.T) {
 		if !have[p] {
 			t.Errorf(".dockerignore lacks %s", p)
 		}
+	}
+}
+
+// checkHealth holds an image's one HEALTHCHECK on cmd, in exec form (the
+// distroless image has no shell), and on a first answer that does not wait for
+// the interval: the Supervisor shows an add-on as starting until then.
+func checkHealth(t *testing.T, dockerfile, cmd string) {
+	t.Helper()
+	var check []string
+	for _, in := range instructions(dockerfile) {
+		if f := strings.Fields(in); len(f) > 0 && strings.EqualFold(f[0], "HEALTHCHECK") {
+			check = append(check, strings.Join(f, " "))
+		}
+	}
+	if len(check) != 1 || !strings.Contains(check[0], cmd) || !strings.Contains(check[0], "--start-interval=2s") {
+		t.Errorf("HEALTHCHECK %q, want one with a start interval and %s", check, cmd)
+	}
+}
+
+// TestAddonLiveness: the add-on's image asks the daemon on the socket run.sh
+// gives it, and the manifest names no port for the Supervisor to ask, which
+// another program may hold.
+func TestAddonLiveness(t *testing.T) {
+	read := func(p string) string {
+		b, err := os.ReadFile("../../" + p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	checkHealth(t, read("addon/Dockerfile"), `CMD ["/usr/bin/ha2fabric", "--live", "--backup-socket", "/run/ha2fabric/backup.sock"]`)
+	if !strings.Contains(read("script/run.sh"), `export BACKUP_SOCKET="/run/ha2fabric/backup.sock"`) {
+		t.Error("run.sh gives the daemon another socket than the health check asks")
+	}
+	for line := range strings.Lines(read("addon/config.yaml")) {
+		if strings.HasPrefix(line, "watchdog:") {
+			t.Errorf("the manifest has the Supervisor ask a port: %s", line)
+		}
+	}
+}
+
+// TestAddonSchemaTakesSavedOptions: the add-on starts with what an
+// installation may have saved: an empty label, which add-ons before 0.8.0
+// took, and as issue_url a URL, nothing or "off".
+func TestAddonSchemaTakesSavedOptions(t *testing.T) {
+	b, err := os.ReadFile("../../addon/config.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, schema, _ := strings.Cut(string(b), "\nschema:\n")
+	typ := func(key string) string {
+		for line := range strings.Lines(schema) {
+			if v, ok := strings.CutPrefix(line, "  "+key+": "); ok {
+				return strings.TrimSpace(v)
+			}
+		}
+		t.Fatalf("no %s in the schema", key)
+		return ""
+	}
+	if got := typ("label"); got != "str(0,32)" {
+		t.Errorf("label: %s", got)
+	}
+	m := regexp.MustCompile(`^match\((.*)\)\?$`).FindStringSubmatch(typ("issue_url"))
+	if m == nil {
+		t.Fatalf("issue_url: %s", typ("issue_url"))
+	}
+	re := regexp.MustCompile(m[1])
+	for v, want := range map[string]bool{
+		"": true, "off": true, config.DefaultIssueURL: true, config.LegacyIssueURL: true, "HTTP://tracker.example/new": true,
+		"offline": false, "javascript:alert(1)": false, "ftp://tracker.example/new": false, "https://": false,
+	} {
+		if re.MatchString(v) != want {
+			t.Errorf("issue_url %q: taken %v, want %v", v, !want, want)
+		}
+	}
+}
+
+// TestDocumentedContainerRestarts: every documented command that leaves the
+// daemon running in a container has it started again after a crash or a reboot,
+// and stopped with time for its nodes.
+func TestDocumentedContainerRestarts(t *testing.T) {
+	found := 0
+	for _, p := range []string{"README.md", "Dockerfile", "docs/operations.md"} {
+		b, err := os.ReadFile("../../" + p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := strings.ReplaceAll(string(b), "\\\n#", "")
+		text = strings.ReplaceAll(text, "\\\n", "")
+		for line := range strings.Lines(text) {
+			if !strings.Contains(line, "docker run ") {
+				continue
+			}
+			found++
+			for _, want := range []string{" -d ", " --name ", " --restart unless-stopped ", " --stop-timeout 30 "} {
+				if !strings.Contains(line, want) {
+					t.Errorf("%s: no%sin: %s", p, want, line)
+				}
+			}
+		}
+	}
+	if found < 2 {
+		t.Errorf("%d commands read, want README.md's and the Dockerfile's", found)
 	}
 }
 

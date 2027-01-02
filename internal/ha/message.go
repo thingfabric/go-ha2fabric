@@ -36,12 +36,15 @@ const (
 // (device_registry_updated), homeassistant/helpers/label_registry.py:23-26
 // (label_registry_updated), all at 2026.12.2. Each is in the
 // SUBSCRIBE_ALLOWLIST (homeassistant/auth/permissions/events.py:30-50;
-// label_registry_updated at :46), so none needs an administrator.
+// core_config_updated at :33, label_registry_updated at :46), so none needs
+// an administrator. Home Assistant fires core_config_updated after each step
+// of its start, RUNNING included (homeassistant/core.py:589-591, :626-628).
 const (
 	EventStateChanged          = "state_changed"
 	EventEntityRegistryUpdated = "entity_registry_updated"
 	EventDeviceRegistryUpdated = "device_registry_updated"
 	EventLabelRegistryUpdated  = "label_registry_updated"
+	EventCoreConfigUpdated     = "core_config_updated"
 )
 
 // Message is one message of the WebSocket API, in either direction: the
@@ -373,6 +376,46 @@ type Config struct {
 	Version      string            `json:"version"`
 	LocationName string            `json:"location_name"`
 	UnitSystem   map[string]string `json:"unit_system"`
+	// State is where Home Assistant stands in its life, and RecoveryMode
+	// whether it runs in recovery mode ([Config.Ready];
+	// homeassistant/core_config.py:712-714 at 2026.12.2).
+	State        string `json:"state"`
+	RecoveryMode bool   `json:"recovery_mode"`
+}
+
+// StateRunning is the state of a Home Assistant that has started.
+const StateRunning = "RUNNING"
+
+// NotReadyError is a Home Assistant that answers and whose lists are not
+// the installation's: it has not started, or runs in recovery mode.
+type NotReadyError struct {
+	// State is get_config's state.
+	State        string
+	RecoveryMode bool
+}
+
+// Error is the reason as the status page shows it.
+func (e *NotReadyError) Error() string {
+	if e.RecoveryMode {
+		return "Home Assistant is in recovery mode and has loaded no devices and entities; repair its configuration and restart it"
+	}
+	return "Home Assistant has not fully started (its state is " + strconv.Quote(Excerpt(e.State)) + ")"
+}
+
+// Ready is nil when the lists of Home Assistant are the installation's, else
+// a [*NotReadyError]. While the state is NOT_RUNNING, a registered entity whose
+// integration is not set up yet has no state (at the start event Home Assistant
+// writes unavailable for each, helpers/entity_registry.py:3029-3039); in recovery mode the
+// entity, device and label registries are loaded empty and the state is
+// RUNNING all the same (homeassistant/bootstrap.py:492-504,
+// helpers/registry.py:91-98 at 2026.12.2). A config without a state is a
+// running one's, as the Supervisor reads it (supervisor
+// homeassistant/api.py:620, 631-635 at 763328c).
+func (c *Config) Ready() error {
+	if c.RecoveryMode || c.State != "" && c.State != StateRunning {
+		return &NotReadyError{State: c.State, RecoveryMode: c.RecoveryMode}
+	}
+	return nil
 }
 
 // TemperatureUnit is the configured temperature unit, "°C" when unstated.
@@ -417,7 +460,8 @@ type ServiceCall struct {
 	Data     map[string]any
 	EntityID string
 	// NotAfter, when set, is the time after which the call is not sent any
-	// more and fails with ErrExpired.
+	// more and fails with ErrExpired. Home Assistant must have sent something
+	// within the last second, or answer a ping before the call goes out.
 	NotAfter time.Time
 }
 

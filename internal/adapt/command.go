@@ -88,8 +88,7 @@ var services = map[string]map[string]string{
 }
 
 // Service is the call_service of a controller's command. cur is the
-// entity's current state, which a climate range setpoint completes (the
-// other bound of the range), a water heater's turning on and a media
+// entity's current state, which a water heater's turning on and a media
 // player's mute key read.
 func Service(cmd model.Command, cur *ha.State) (ha.ServiceCall, error) {
 	if cmd.Entity == nil {
@@ -245,6 +244,102 @@ func Service(cmd model.Command, cur *ha.State) (ha.ServiceCall, error) {
 	return ha.ServiceCall{}, fmt.Errorf("%w: %s method %q payload %q", ErrCommand, id, cmd.Method, payload)
 }
 
+// Stops reports whether cmd stops its entity's movement: the StopMotion of a
+// cover, stop_cover or stop_cover_tilt.
+func Stops(cmd model.Command) bool {
+	if cmd.Entity == nil || ha.Domain(cmd.Entity.Key()) != "cover" {
+		return false
+	}
+	if cmd.Method != "" {
+		return cmd.Method == hamapping.MethodStopTilt
+	}
+	stop, ok := catalogPayload(cmd.Entity, "payload_stop")
+	return ok && strings.TrimSpace(string(cmd.Payload)) == stop
+}
+
+// settings are the named methods that set something of their entity, per
+// domain, and what they set: a later command that sets the same makes the
+// earlier one pointless. A method that is not listed counts, toggles or
+// triggers, so each of its commands has an effect of its own.
+var settings = map[string]map[string]string{
+	"climate": {
+		hamapping.MethodTurnOn: "on", hamapping.MethodTurnOff: "off", hamapping.MethodMode: "mode",
+		hamapping.MethodTemperature: "temperature", hamapping.MethodTemperatureRange: "range", hamapping.MethodFanMode: "fan_mode",
+	},
+	"cover": {
+		hamapping.MethodSetPosition: "position", hamapping.MethodTilt: "tilt",
+		hamapping.MethodOpenTilt: "tilt", hamapping.MethodCloseTilt: "tilt",
+	},
+	"fan": {
+		hamapping.MethodPercentage: "percentage", hamapping.MethodPresetMode: "preset_mode",
+		hamapping.MethodOscillation: "oscillating", hamapping.MethodDirection: "direction",
+	},
+	"media_player": {
+		hamapping.MethodTurnOn: "power", hamapping.MethodTurnOff: "power",
+		hamapping.MethodMediaPlay: "play", hamapping.MethodMediaPause: "pause", hamapping.MethodMediaStop: "stop",
+		hamapping.MethodVolumeMute: "mute", hamapping.MethodVolumeLevel: "volume",
+	},
+	"select": {hamapping.MethodSelectOption: "option"},
+	"vacuum": {
+		hamapping.MethodPause: "pause", hamapping.MethodResume: "resume", hamapping.MethodGoHome: "home",
+		hamapping.MethodRunMode: "run_mode",
+	},
+	"valve":        {hamapping.MethodOpenValve: "position", hamapping.MethodCloseValve: "position"},
+	"water_heater": {hamapping.MethodOperationMode: "mode", hamapping.MethodTemperature: "temperature"},
+}
+
+// Sets names what cmd sets of its entity. A later command that sets all of it
+// leaves nothing of cmd. None is a command that counts, toggles or triggers,
+// which no other one replaces. Different names say only that neither command
+// is known to cover the other.
+func Sets(cmd model.Command) []string {
+	if cmd.Entity == nil {
+		return nil
+	}
+	domain := ha.Domain(cmd.Entity.Key())
+	if cmd.Method != "" {
+		if s, ok := settings[domain][cmd.Method]; ok {
+			return []string{s}
+		}
+		return nil
+	}
+	switch domain {
+	case "light":
+		return lightSets(cmd)
+	case "switch", "fan":
+		return []string{"power"}
+	case "lock":
+		return []string{"lock"}
+	case "cover":
+		if !Stops(cmd) {
+			return []string{"position"}
+		}
+	}
+	return nil
+}
+
+// lightSets is Sets of a light's JSON payload: light.turn_on with data turns
+// the light on as well, and every form of colour replaces any other.
+func lightSets(cmd model.Command) []string {
+	sc, err := light(cmd.Entity.Key(), cmd.Payload)
+	if err != nil {
+		return nil
+	}
+	out := []string{"power"}
+	colour := false
+	for key := range sc.Data {
+		if key == "brightness" {
+			out = append(out, key)
+		} else {
+			colour = true
+		}
+	}
+	if colour {
+		out = append(out, "color")
+	}
+	return out
+}
+
 // VacuumEntityFeature.STOP and RETURN_HOME (vacuum/const.py:55-71).
 const (
 	vacuumStop       = 8
@@ -373,13 +468,13 @@ func light(id string, payload []byte) (ha.ServiceCall, error) {
 // loadMQTT is go-ha-catalog's MQTT extract, loaded once per process:
 // LoadMQTT returns a deep copy per call (go-ha-catalog hacatalog.go:296 at
 // v0.6.1), which every command would otherwise pay, as go-hamapping loads
-// its catalog tables once (value.go:121-125 at v0.21.0). The extract is
+// its catalog tables once (value.go:121-125 at v0.23.0). The extract is
 // only read.
 var loadMQTT = sync.OnceValues(hacatalog.LoadMQTT)
 
 // catalogPayload is the payload the row rendered for a catalog key: the
 // entity's Extra[key], else the catalog's default for the platform
-// (go-hamapping value.go extra/catalogDefault at v0.21.0).
+// (go-hamapping value.go extra/catalogDefault at v0.23.0).
 func catalogPayload(e model.Entity, key string) (string, bool) {
 	if v, ok := e.Desc().Extra[key].(string); ok {
 		return v, true
@@ -414,11 +509,11 @@ func integer(s string, lo, hi int) (int, bool) {
 }
 
 // kelvinMin and kelvinMax bound color_temp_kelvin to what go-hamapping
-// renders: 1e6 / ColorTemperatureMireds (go-hamapping rows_gen.go:3209,
-// 3480, 3732 at v0.21.0, the extended-color, rgb and color-temperature
+// renders: 1e6 / ColorTemperatureMireds (go-hamapping rows_gen.go:2899,
+// 3166, 3414 at v0.23.0, the extended-color, rgb and color-temperature
 // rows alike, "reciprocal" with scale 1e6) with the mireds 1 to 65279 (each
 // row's bounds on its line, Matter's 0xFEFF; 0 is refused by
-// "reciprocal", value.go:371-374 at v0.21.0), so 15 (1e6/65279, rounded) to
+// "reciprocal", value.go:371-374 at v0.23.0), so 15 (1e6/65279, rounded) to
 // 1000000. Home Assistant takes any int from 0 (light/const.py:209-211,
 // cv.positive_int at helpers/config_validation.py:180, 2026.12.2); both
 // bounds fit an int32.

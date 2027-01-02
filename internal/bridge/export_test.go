@@ -36,6 +36,9 @@ func SetConfirm(o *Options, d time.Duration) { o.confirm = d }
 // SetExposedEvery sets how often the exposure list is read beside the syncs.
 func SetExposedEvery(o *Options, d time.Duration) { o.exposedEvery = d }
 
+// SetRecheck sets how often a Home Assistant that is not ready is read again.
+func SetRecheck(o *Options, d time.Duration) { o.recheck = d }
+
 // Serving reports whether the last sync serves entity id on an endpoint; a
 // queued command runs only for such an entity.
 func Serving(b *Bridge, id string) bool {
@@ -133,3 +136,9 @@ func Device(ctx context.Context, b *Bridge, id string) *device.Device {
 		return nil
 	}
 }
+
+// Records is a log handler that keeps its records.
+type Records = records
+
+// Named are the records with message msg.
+func (r *records) Named(msg string) []slog.Record { return r.named(msg) }

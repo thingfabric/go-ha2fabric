@@ -330,11 +330,11 @@ func atLeast(v string, floor [3]int) bool {
 	return !suffix
 }
 
-// Reading the add-on's address at start: a few tries, so a Supervisor
-// still answering its own start does not leave the wide bind for the
-// whole run.
+// Reading the add-on's address: asked every addressPause for addressWait
+// before the web UI listens on every interface instead, so a Supervisor still
+// answering its own start costs that only when it takes long.
 const (
-	addressTries = 3
+	addressWait  = 5 * time.Second
 	addressPause = time.Second
 )
 
@@ -359,39 +359,99 @@ func addonAddress(ctx context.Context, client *http.Client, target, token string
 	return a.Unmap(), nil
 }
 
-// addonWebListen is the web UI's address in the add-on: an unspecified
-// host in WEB_LISTEN (the add-on's 0.0.0.0:8486) becomes the address the
-// Supervisor gives the add-on, so the listener is not on the LAN; the port
-// stays. Not found after addressTries, the bind stays as given, with one
-// warning. A host set explicitly stays; the client filter (WEB_ALLOW)
-// holds either way.
-func addonWebListen(ctx context.Context, listen string, read func(context.Context) (netip.Addr, error), pause time.Duration, log *slog.Logger) string {
+// addonListen is the web UI's address in the add-on: an unspecified host in
+// WEB_LISTEN (the add-on's 0.0.0.0:8486) becomes the address the Supervisor
+// gives the add-on, so the listener is not on the LAN; the port stays. While
+// the address cannot be read it is the one as given, on every interface, with a
+// warning: the page is reachable, and the client filter (WEB_ALLOW) holds
+// either way. A host set explicitly stays.
+type addonListen struct {
+	listen      string
+	read        func(context.Context) (netip.Addr, error)
+	wait, pause time.Duration
+	log         *slog.Logger
+
+	// known is the last address read, "" before the first; the listener's
+	// goroutine's, as is missing's writer.
+	known string
+
+	mu      sync.Mutex
+	missing trouble
+}
+
+// unspecified is the port of a listen address on every interface.
+func unspecified(listen string) (port string, ok bool) {
 	host, port, err := net.SplitHostPort(listen)
 	if err != nil {
-		return listen
+		return "", false
 	}
-	if host != "" {
-		if ip, err := netip.ParseAddr(host); err != nil || !ip.IsUnspecified() {
-			return listen
+	if host == "" {
+		return port, true
+	}
+	ip, err := netip.ParseAddr(host)
+	return port, err == nil && ip.IsUnspecified()
+}
+
+// address is where the web UI listens now. It asks the Supervisor at every
+// call, since the address it named may have failed to bind; final is false
+// while none was ever read.
+func (a *addonListen) address(ctx context.Context) (addr string, final bool) {
+	port, ok := unspecified(a.listen)
+	if !ok {
+		return a.listen, true
+	}
+	rctx, cancel := context.WithTimeout(ctx, a.wait)
+	defer cancel()
+	ip, err := a.ask(rctx, func(int) time.Duration { return a.pause })
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if err == nil {
+		addr = net.JoinHostPort(ip.String(), port)
+		if addr != a.known {
+			a.log.Info("ha2fabric.web_listen", slog.String("listen", addr), slog.String("from", "the Supervisor's address of the add-on"))
 		}
+		a.known, a.missing = addr, trouble{}
 	}
-	for try := 1; ; try++ {
-		a, err := read(ctx)
+	if a.known != "" {
+		return a.known, true
+	}
+	t, fresh := a.missing.next(startRetrying, err, false)
+	a.missing = t
+	if fresh && ctx.Err() == nil {
+		a.log.Warn("ha2fabric.web_listen", slog.String("listen", a.listen), slog.String("error", err.Error()),
+			slog.String("hint", "the add-on's address was not read from the Supervisor, so the web UI listens on every interface until it is; it still serves the Ingress proxy only"))
+	}
+	return a.listen, false
+}
+
+// ask reads the address until there is one or ctx ends, which answers the last
+// read's error.
+func (a *addonListen) ask(ctx context.Context, pause func(n int) time.Duration) (netip.Addr, error) {
+	for n := 0; ; n++ {
+		ip, err := a.read(ctx)
 		if err == nil {
-			addr := net.JoinHostPort(a.String(), port)
-			log.Info("ha2fabric.web_listen", slog.String("listen", addr), slog.String("from", "the Supervisor's address of the add-on"))
-			return addr
+			return ip, nil
 		}
-		if try == addressTries || ctx.Err() != nil {
-			log.Warn("ha2fabric.web_listen", slog.String("listen", listen), slog.String("error", err.Error()),
-				slog.String("hint", "the add-on's address was not read from the Supervisor, so the web UI listens on every interface; it still serves the Ingress proxy only"))
-			return listen
-		}
-		t := time.NewTimer(pause)
+		t := time.NewTimer(pause(n))
 		select {
 		case <-ctx.Done():
 			t.Stop()
+			return netip.Addr{}, err
 		case <-t.C:
 		}
 	}
+}
+
+// Warnings is the status page's line while the address is not known.
+func (a *addonListen) Warnings() []fabricui.Warning {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.missing.err == nil {
+		return nil
+	}
+	return []fabricui.Warning{{
+		Code:    warningAddonAddress,
+		Message: "the add-on's address was not read from the Supervisor (" + a.missing.err.Error() + "), so the web UI listens on every interface until it is; it still serves the Ingress proxy only",
+		Since:   a.missing.since,
+	}}
 }

@@ -82,8 +82,10 @@ func (s *stream) push(ev map[string]any) {
 func (s *stream) drop(err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.err = err
-	s.done = true
+	if s.done {
+		return // the host unsubscribed first
+	}
+	s.err, s.done = err, true
 	close(s.ch)
 }
 
@@ -595,12 +597,14 @@ func TestReofferAndReattach(t *testing.T) {
 	if up.stream(1).unsubscribed() != 0 {
 		t.Fatal("re-attaching the same provider dropped the session")
 	}
-	h.Attach(&signaller{})
-	if up.stream(1).unsubscribed() != 1 {
-		t.Fatal("a new provider kept the old one's session")
-	}
 	if len(sig.seen()) != 0 {
 		t.Fatalf("signals %q", sig.seen())
+	}
+	next := &signaller{}
+	h.Attach(next)
+	eventually(t, "the end of the old provider's session", func() bool { return up.stream(1).unsubscribed() == 1 && len(sig.seen()) == 1 })
+	if sig.seen()[0] != fmt.Sprintf("end 1 %d", camera.ReasonUnknown) || len(next.seen()) != 0 {
+		t.Fatalf("signals %q through the old provider, %q through the new one", sig.seen(), next.seen())
 	}
 }
 
@@ -665,9 +669,6 @@ func TestRefusedCommandsAndNominalStreams(t *testing.T) {
 	} {
 		if err := fn(camera.NominalStreamID); err != nil {
 			t.Fatal(err)
-		}
-		if err := fn(2); !errors.Is(err, camera.ErrUnknownStream) {
-			t.Fatalf("stream 2: %v", err)
 		}
 	}
 }

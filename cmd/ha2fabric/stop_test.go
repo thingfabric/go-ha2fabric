@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -57,28 +58,40 @@ func TestEraseResetFailedKeepsNode(t *testing.T) {
 }
 
 // TestEraseResetAndStopFailedKeepsNode: a node that neither the reset nor
-// the stop stopped is kept, not dropped: the next erase resets that node
-// again (go-fabric: "a later FactoryReset finishes the reset") and the
-// node comes back.
+// the stop stopped is kept, not dropped. It holds the port its come-back
+// needs, which waits for it: the daemon stops it again before each try, and the
+// node comes back without a restart.
 func TestEraseResetAndStopFailedKeepsNode(t *testing.T) {
 	restoreSeams(t)
+	shortRetries(t)
 	env, web := eraseEnv(t)
 	d := startDaemon(t, env, web)
 	sentinel := errors.New("the sentinel's stop failed")
-	factoryReset = func(*node.Node, context.Context) error { return sentinel }
-	stopNode = func(*node.Node, context.Context) error { return sentinel }
+	var fails atomic.Bool
+	fails.Store(true)
+	factoryReset = func(n *node.Node, ctx context.Context) error {
+		if fails.Load() {
+			return sentinel
+		}
+		return n.FactoryReset(ctx)
+	}
+	stopNode = func(n *node.Node, ctx context.Context) error {
+		if fails.Load() {
+			return sentinel
+		}
+		return n.Stop(ctx)
+	}
 	d.want(http.MethodPost, "/api/v1/node/maintenance/erase", eraseBody, http.StatusInternalServerError)
-	// The come-back is pending when the erase returns; its Start, once
-	// the first list is applied, fails on the port the old node holds.
-	d.eventually("node_erase_failed while the old node holds its port", func() bool {
+	d.eventually("the come-back waits while the old node holds its port", func() bool {
 		st := d.status("/api/v1/node/status")
-		return st.warned("node_erase_failed", "")
+		return st.State == "pending" && st.warned(warningNodeStartRetrying, "")
 	})
-	factoryReset, stopNode = (*node.Node).FactoryReset, (*node.Node).Stop
+	fails.Store(false)
+	d.awaitRunning()
 	d.want(http.MethodPost, "/api/v1/node/maintenance/erase", eraseBody, http.StatusNoContent)
 	d.awaitRunning()
-	if st := d.status("/api/v1/node/status"); st.warned("node_erase_failed", "") || st.State != "running" || st.FabricCount != 0 {
-		t.Fatalf("the kept node was not reset by the next erase: %+v\n%s", st, d.logs.String())
+	if st := d.status("/api/v1/node/status"); st.warned(warningNodeStartRetrying, "") || st.State != "running" || st.FabricCount != 0 {
+		t.Fatalf("the node after the next erase: %+v\n%s", st, d.logs.String())
 	}
 	d.stop()
 }
@@ -387,19 +400,17 @@ func TestEraseStopsAnEarlierStaleNode(t *testing.T) {
 	}
 }
 
-// TestCreateRollbackStopFails: a Create whose record cannot be written
-// stops the started node within the stop budget, not with the request's
-// context without a deadline; when that stop fails, Create answers the
-// error, the node's files stay and the daemon's stop stops the node.
+// TestCreateRollbackStopFails: a Create whose node does not start stops it
+// within the stop budget, not with the request's context without a deadline;
+// when that stop fails, Create answers the error, the node stays listed, not
+// enabled, with its files, and the daemon's stop stops it.
 func TestCreateRollbackStopFails(t *testing.T) {
 	restoreSeams(t)
 	env, web := eraseEnv(t)
 	d := startDaemon(t, env, web)
 	storePath, _ := env("STORE_PATH")
 	dir := filepath.Dir(storePath)
-	if err := os.Mkdir(filepath.Join(dir, "nodes.json"), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	startNode = func(*node.Node, context.Context) error { return errors.New("the sentinel's start failed") }
 	var (
 		mu       sync.Mutex
 		first    *node.Node
@@ -428,6 +439,9 @@ func TestCreateRollbackStopFails(t *testing.T) {
 	}
 	if m, _ := filepath.Glob(filepath.Join(dir, "*alexa*")); len(m) == 0 {
 		t.Fatal("the files of a node that did not stop were removed")
+	}
+	if st := d.status("/api/v1/node/status"); d.state("alexa") != "disabled" || !st.warned(warningNodeDeleteUnfinished, "node alexa: ") {
+		t.Errorf("alexa is %q, warnings %+v", d.state("alexa"), st.Warnings)
 	}
 	d.stop()
 	mu.Lock()

@@ -33,7 +33,7 @@ homeassistant_api: true
 # Matter needs the host's network: the controllers find the bridge over mDNS
 # and talk to it over UDP (port, default 5540) on the LAN, IPv6 included. With
 # host networking the web UI listens on the host too: on the Supervisor
-# network's address the Supervisor gives the add-on, read at start, and the
+# network's address the Supervisor gives the add-on, and the
 # daemon serves it only to the Ingress proxy (172.30.32.2), as the
 # Supervisor's Ingress requires.
 host_network: true
@@ -81,15 +81,15 @@ timeout: 30
 # 35a0ef4) and is stated so that the profile's presence is the switch.
 apparmor: true
 
-# The Supervisor's application watchdog, when the user turns it on for
-# the add-on: every 120 s it asks GET /livez on the add-on's address
-# (with host_network the Supervisor network's gateway) and port 8486,
-# healthy below 300; two failures in a row restart the add-on (supervisor
-# apps/app.py:1104-1145, misc/tasks.py:47, 94, 338-365 at 35a0ef4). The
-# daemon answers 200 whenever its web server serves, whether or not Home
-# Assistant is reachable: restarting the add-on does not bring Home
-# Assistant back (docs/operations.md, Health).
-watchdog: "http://[HOST]:[PORT:8486]/livez"
+# No `watchdog` URL: the image's HEALTHCHECK (addon/Dockerfile) asks the daemon
+# on its local socket whether it is alive, and with the user's watchdog switch
+# on, the Supervisor restarts an unhealthy add-on (supervisor
+# docker/monitor.py:136-137, apps/app.py:2343-2352 at 763328c). Its limit of
+# five attempts (apps/const.py:101, apps/app.py:2200-2229) counts within one
+# call, which returns while the container is starting: with this check's start
+# period it bounds an add-on that ends, not one that does not answer. A URL
+# would name the web UI's port, which another program may hold while every node
+# runs.
 
 ingress: true
 ingress_port: 8486
@@ -126,8 +126,9 @@ schema:
   vendor_id: int(1,65535)
   product_id: int(1,65535)
   # Characters, as the Supervisor counts them; the daemon also bounds the
-  # label to 32 bytes (Matter's NodeLabel) and refuses one of spaces only.
-  label: str(1,32)
+  # label to 32 bytes (Matter's NodeLabel), refuses one of spaces only and
+  # reads an empty one, which add-ons before 0.8.0 could save, as the default.
+  label: str(0,32)
   expose_assist: bool
   camera: bool
   window_while_unpaired: bool?
@@ -143,5 +144,6 @@ schema:
   node_limit: int(0,32)
   mdns_interfaces:
     - str
-  # Optional: removed, the web UI offers no "Open issue", only the copy.
-  issue_url: url?
+  # Empty or "off", the web UI offers no "Open issue", only the copy. Removed,
+  # the Supervisor puts the default above back (apps/app.py:699-703 at 763328c).
+  issue_url: match(^(off|(?i:https?)://.+)?$)?
