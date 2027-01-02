@@ -127,7 +127,7 @@ func (r *Recovery) Message() string {
 	}
 }
 
-// Open reads the file at path for its daemon, the only one that writes it, and
+// Open reads the file at path for its daemon, which alone is to write it, and
 // repairs it ([datadir.Kept.Open]); no file is no overrides. What was not read
 // as it is, is logged and reported by [Store.Recovered]. Keys that are not
 // entity ids are dropped and names cut to MaxName.

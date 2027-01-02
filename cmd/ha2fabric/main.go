@@ -262,6 +262,7 @@ func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.W
 		// for a Start under way (hotBackup.snapshot); the hook waits for the
 		// socket (#104).
 		sock, h := filepath.Clean(cfg.BackupSocket), localHandler(hb, health)
+		wg.Go(func() { keepSign(rctx, signPath(sock), func() bool { return local.state().err != nil }, logger) })
 		wg.Go(func() {
 			local.keep(rctx, func(ctx context.Context) (serveFunc, error) {
 				l, err := listenBackup(ctx, sock)

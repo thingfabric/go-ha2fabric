@@ -92,8 +92,8 @@ type Node struct {
 	Discriminator uint16    `json:"discriminator"`
 	Passcode      uint32    `json:"passcode"`
 	CreatedAt     time.Time `json:"created_at"`
-	// Serial is the node's serial number, random: two nodes of one label are
-	// two devices, and go-fabric derives a new node's UniqueID from it
+	// Serial is the node's serial number, random: two nodes of one label do not
+	// share a UniqueID, since go-fabric derives a new node's from it
 	// (go-fabric node/config.go:810-819 at v0.52.0). Empty for a node made
 	// before records had one, which keeps the UniqueID its store holds.
 	Serial string `json:"serial,omitempty"`
@@ -203,7 +203,7 @@ func (r *Recovery) Message() string {
 // ErrNotFound is a key the registry does not hold.
 var ErrNotFound = errors.New("nodes: no such node")
 
-// Open reads dir/nodes.json for its daemon, the only one that writes it, and
+// Open reads dir/nodes.json for its daemon, which alone is to write it, and
 // repairs it ([datadir.Kept.Open]); no file is no node. A file is damaged also
 // when it holds a node that is not usable. What was not read as it is, is
 // logged and reported by [Registry.Recovered]. The stores of nodes the registry
@@ -621,7 +621,8 @@ func (r *Registry) discriminator(configured uint16) (uint16, error) {
 }
 
 // maxSerial bounds a serial number in bytes, BasicInformation's SerialNumber
-// (go-fabric node/config.go:844-866 at v0.52.0).
+// (go-fabric cluster/spec/basicinformation/definition_gen.go:477-482 at
+// v0.52.0).
 const maxSerial = 32
 
 // maxPasscode is the largest setup passcode (Matter's 1..99999998,

@@ -24,6 +24,9 @@ beside them holds the configured node's random passcode. `ha2fabric.db.daemon.lo
 beside the store is the running daemon's lock: a second daemon on the same
 store ends with exit 1 before it changes a file (`ha2fabric.in_use`). The
 file stays after a stop and holds nothing; a daemon that was killed leaves no lock.
+Give each daemon a data directory of its own: two with different stores in one
+directory both start, and then share the selection, the node list and the
+passcode, which each of them writes as if it were alone.
 
 | Where | Path |
 | --- | --- |
@@ -283,8 +286,8 @@ killed write left. A file system that does not sync a directory is logged
   failure or a kill cut short is finished at the next start: the node comes up, is
   removed (`ha2fabric.node_deleted` at warn), or gets its name.
 - **`serial`** is a random serial number the node shows its controllers
-  (BasicInformation's SerialNumber), which makes two nodes of one name two
-  devices. A node created by a version up to 0.22.0 has none and keeps the
+  (BasicInformation's SerialNumber), so two nodes of one name no longer
+  share a UniqueID. A node created by a version up to 0.22.0 has none and keeps the
   identity it has.
 - **A damaged file** — it does not parse, or holds a node whose key, address,
   discriminator, passcode or serial number is unusable — is renamed to
@@ -305,7 +308,8 @@ killed write left. A file system that does not sync a directory is logged
   rewritten at the next change to a node. **A downgrade** to such a version
   reads this file and runs every node in it, also one whose delete was not
   finished — delete it again there; its next write drops the added fields,
-  which a later upgrade does without. A file of a later version is read as far
+  which a later upgrade does without. There a node shows no serial number, keeps
+  its UniqueID and its pairings, and `nodes.json.bak` is not renewed. A file of a later version is read as far
   as this one understands it (`nodes.version`, and the status page).
 
 A `nodes.json`, its copy or `passcode.json` that is there with a wider mode —
@@ -1236,6 +1240,13 @@ socket they are not performable, and exit `1` with their line, when the web UI
 is off (`--web-listen=`), when `WEB_LISTEN` names a specific non-loopback
 address (the probe would not come from loopback), and in the add-on.
 
+A daemon that could not open its local socket runs on, with a warning on the
+status page. Meanwhile it renews a file in the system's temporary directory
+(`ha2fabric-<hash>.alive`) every five seconds, and `--live` takes one that is
+less than a minute old for an answer: it exits `0` with a line that says so. So
+no watchdog restarts a bridge that works, and a daemon that hangs still shows.
+`--health` and the hot backup need the socket.
+
 **The images' health check** is `--live`, every 30 s with a 5 s timeout and 3
 retries: a container is `unhealthy` when its daemon does not answer, not while
 Home Assistant is away. Until the first answer it is `starting`, and the check
@@ -1255,10 +1266,7 @@ starting until the first answer, and with the user's **Watchdog** switch on it
 restarts an unhealthy add-on, each time it becomes so: one that never answers
 about every four and a half minutes. Its limit of five attempts, which ends in
 an entry under Repairs, holds for an add-on that ends again after its start
-(supervisor `apps/app.py:2200-2229`, `apps/const.py:101` at 763328c). So a local
-socket that cannot be opened for a reason that lasts (`ha2fabric.listener`)
-restarts the add-on over and over while the switch is on: turn the switch off
-until the cause is found. The manifest declares no `watchdog` URL: that one asks
+(supervisor `apps/app.py:2200-2229`, `apps/const.py:101` at 763328c). The manifest declares no `watchdog` URL: that one asks
 a port, which another program may hold while every node runs.
 
 ## Pairing

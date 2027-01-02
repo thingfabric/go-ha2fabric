@@ -29,6 +29,7 @@ const (
 	healthAddon      = "ha2fabric: health: not performable in the add-on without --backup-socket"
 	healthBadListen  = "ha2fabric: health: not performable: WEB_LISTEN is not a host and port"
 	healthUnreached  = "ha2fabric: health: the daemon does not answer"
+	healthNoSocket   = "ha2fabric: health: the daemon runs, but its local socket is not open; the log and the status page say why"
 	healthNoHA       = "ha2fabric: health: not connected to Home Assistant"
 	healthDegraded   = "ha2fabric: health: degraded: a node or a listener does not run; the log and the status page say which and why"
 	healthUnexpected = "ha2fabric: health: unexpected answer"
@@ -39,6 +40,8 @@ const (
 // listener (WEB_LISTEN), and returns 0 when it answers 200, 1 otherwise or
 // when the probe is not performable. The socket is the better way: no other
 // program can take its place, and it is there whatever the web UI listens on.
+// A daemon that could not open it gives a sign of life instead, which answers
+// --live (signPath).
 // The probe reads no credential, prints nothing on stdout and at most one
 // fixed line on stderr.
 func probe(ctx context.Context, cfg *config.Config, path string, stderr io.Writer) int {
@@ -69,6 +72,10 @@ func probe(ctx context.Context, cfg *config.Config, path string, stderr io.Write
 	}
 	res, err := cl.Do(req) //nolint:gosec // G704: as above, the daemon's own listener
 	if err != nil {
+		if path == web.LivePath && cfg.BackupSocket != "" && ctx.Err() == nil && signed(signPath(cfg.BackupSocket)) {
+			say(healthNoSocket)
+			return 0
+		}
 		say(healthUnreached)
 		return 1
 	}

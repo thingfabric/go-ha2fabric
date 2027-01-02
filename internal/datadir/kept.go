@@ -28,7 +28,9 @@ const asideInfix = ".corrupt-"
 // read, so the copy is at most one change behind. A file that is damaged or
 // gone is read from the copy; a damaged one is set aside and never
 // overwritten, and the copy never comes from one. Its methods are not safe for
-// concurrent use; the daemon's lock ([Lock]) keeps other daemons away.
+// concurrent use; the daemon's lock ([Lock]) keeps a second daemon on the same
+// store away, not one with another store in this directory, which the
+// documentation advises against.
 type Kept struct {
 	dir, name string
 	topic     string
