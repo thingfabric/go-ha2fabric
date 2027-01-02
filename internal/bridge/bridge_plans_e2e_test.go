@@ -11,6 +11,7 @@ import (
 
 	switchdef "thingfabric.dev/go-fabric/cluster/spec/switchcluster"
 	wcdef "thingfabric.dev/go-fabric/cluster/spec/windowcovering"
+	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/controller/client"
 	"thingfabric.dev/go-fabric/device"
 	"thingfabric.dev/go-fabric/fabrictest"
@@ -24,7 +25,8 @@ import (
 
 // TestCommandFunctionsSetBeforeBuild: a plan's command functions are set
 // before Build, so a command a built device takes before the node serves
-// it is handed on, not refused for want of an OnChange.
+// it comes to the bridge, which refuses it with FAILURE; without an OnChange
+// the plan would answer INVALID_COMMAND.
 func TestCommandFunctionsSetBeforeBuild(t *testing.T) {
 	const id = "cover.living_blind"
 	errs := make(chan error, 1)
@@ -41,8 +43,9 @@ func TestCommandFunctionsSetBeforeBuild(t *testing.T) {
 	newEnv(t, expose.Rule{Assist: true})
 	select {
 	case err := <-errs:
-		if err != nil {
-			t.Fatalf("StopMotion on the built %s: %v", id, err)
+		var refused contract.StatusError
+		if !errors.As(err, &refused) || refused.Status != contract.StatusFailure {
+			t.Fatalf("StopMotion on the built %s: %v, want the bridge's FAILURE", id, err)
 		}
 	default:
 		t.Fatalf("%s never built", id)
@@ -176,7 +179,7 @@ func TestOutageReplaysNoPress(t *testing.T) {
 }
 
 // TestRestoreDuringOutageKeepsUnreachable: a controller's command during
-// Home Assistant's outage fails for want of a connection; its restore
+// Home Assistant's outage is refused; its restore
 // applies the unavailable state, not the one held from before the outage,
 // so the device stays unreachable.
 func TestRestoreDuringOutageKeepsUnreachable(t *testing.T) {
@@ -187,8 +190,8 @@ func TestRestoreDuringOutageKeepsUnreachable(t *testing.T) {
 	e.ha.Down()
 	e.eventually("the cover is unreachable while Home Assistant is gone", func() bool { return !e.reachable(ep) })
 	errs := e.br.Status().CommandErrs
-	e.coverInvoke(ep, wcdef.StopMotionRequest{})
-	e.eventually("the command failed", func() bool { return e.br.Status().CommandErrs > errs })
+	e.coverRefused(ep, wcdef.StopMotionRequest{})
+	e.eventually("the command is counted", func() bool { return e.br.Status().CommandErrs > errs })
 	// The command loop queues the restore right after it counts the
 	// failure; a read on the worker after a pause runs behind it.
 	time.Sleep(100 * time.Millisecond)

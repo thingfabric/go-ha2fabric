@@ -480,7 +480,7 @@ func TestAppliedStateIsNotACommand(t *testing.T) {
 	}
 	defer p.Close()
 	var got []model.Command
-	p.OnChange(func(_ context.Context, c model.Command) { got = append(got, c) })
+	p.OnChange(func(_ context.Context, c model.Command) error { got = append(got, c); return nil })
 	p.Apply(context.Background(), "switch.coffee", adapt.State(st))
 	if len(got) != 0 {
 		t.Fatalf("an applied state was handed out: %+v", got)

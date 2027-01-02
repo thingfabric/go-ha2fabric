@@ -45,6 +45,8 @@ const (
 	// resultUnserved: the entity left the bridge, or its id went to another
 	// entity, while its command was queued.
 	resultUnserved = "unserved"
+	// resultAway: Home Assistant was not connected; no call was made.
+	resultAway = "away"
 	// resultUnread: Home Assistant was back after an outage and not read
 	// again yet; no call was made.
 	resultUnread = "unread"
