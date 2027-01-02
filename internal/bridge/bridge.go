@@ -869,18 +869,20 @@ func (b *Bridge) syncConnected(ctx context.Context, since time.Time) error {
 	}
 	next := map[string]*group{}
 	planned := make([]*plan.Built[*device.Device], 0, len(plannedGroups))
+	var mapped []hamapping.Verdict
 	for _, p := range plannedGroups {
 		if old := b.groups[p.Key]; old != nil && old.Sig == p.Sig {
 			next[p.Key] = old
 			planned = append(planned, served[p.Key])
-			plan.MergeVerdicts(verdicts, old.verdicts)
+			mapped = append(mapped, old.verdicts...)
 			continue
 		}
 		g, mv := b.build(ctx, p)
-		plan.MergeVerdicts(verdicts, mv)
+		mapped = append(mapped, mv...)
 		next[p.Key] = g
 		planned = append(planned, g.built())
 	}
+	plan.MergeVerdicts(verdicts, mapped)
 	b.mu.Lock()
 	forget, removedAt := b.forget, b.removedAt
 	b.forget, b.removedAt = map[string]device.SourceKey{}, map[string]uint64{}

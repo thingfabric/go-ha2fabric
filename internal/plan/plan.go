@@ -266,7 +266,9 @@ func OversizedReason(n int) string {
 	return fmt.Sprintf("state over %d KiB (%d bytes): its attributes were dropped, so it is not mapped until a state under the cap", ha.MaxStateBytes>>10, n)
 }
 
-// MergeVerdicts merges go-hamapping's verdicts mv into the candidates'.
+// MergeVerdicts merges go-hamapping's verdicts mv — of every planned
+// group, in one call, since each one indexes all candidates — into the
+// candidates'.
 func MergeVerdicts(verdicts []Verdict, mv []hamapping.Verdict) {
 	idx := map[string]int{}
 	for i := range verdicts {
@@ -381,10 +383,12 @@ func mapWith(policies gfsurface.Policies, g *Group, entities []model.Entity, por
 // with in.Ports; nothing is built.
 func Dry(s *ha.Snapshot, in Input) []Verdict {
 	verdicts, groups := Assess(s, in)
+	var all []hamapping.Verdict
 	for _, g := range groups {
 		_, mv, _ := Map(g, g.Entities, in.Ports) // an error is in the verdicts
-		MergeVerdicts(verdicts, mv)
+		all = append(all, mv...)
 	}
+	MergeVerdicts(verdicts, all)
 	return verdicts
 }
 
