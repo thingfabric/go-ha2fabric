@@ -4,8 +4,10 @@
 package web
 
 import (
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -43,5 +45,39 @@ func TestProbes(t *testing.T) {
 	}
 	if code, _ := ask(Probes(nil), http.MethodGet, HealthPath); code != http.StatusNotFound {
 		t.Errorf("without a health: %d", code)
+	}
+}
+
+// TestErrorLog: a kind of net/http's errors writes one line a minute,
+// whatever address or error follows it, and the next line says how many were
+// left out.
+func TestErrorLog(t *testing.T) {
+	var logs logBuffer
+	l := ErrorLog(slog.New(slog.NewTextHandler(&logs, nil)))
+	for range 1000 {
+		l.Printf("http: Accept error: accept tcp [::]:8099: accept4: too many open files; retrying in %v", "5ms")
+	}
+	l.Printf("http: panic serving 192.0.2.1:4000: boom\ngoroutine 1 [running]")
+	l.Printf("http: panic serving 192.0.2.1:4001: boom\ngoroutine 2 [running]")
+	if got := strings.Count(logs.String(), "msg=web.server_error"); got != 2 {
+		t.Fatalf("%d lines, want one of each kind\n%s", got, logs.String())
+	}
+	w := l.Writer().(*errorWriter)
+	w.mu.Lock()
+	k := w.kinds["http: Accept error:"]
+	if k == nil {
+		t.Fatalf("kinds %v", w.kinds)
+	}
+	k.said = k.said.Add(-errorPause)
+	w.mu.Unlock()
+	l.Printf("http: Accept error: again")
+	if out := logs.String(); !strings.Contains(out, "dropped=999") {
+		t.Fatalf("the next line does not count the dropped ones\n%s", out)
+	}
+	for i := range 10 * maxErrorKinds {
+		l.Printf("kind %d of many", i)
+	}
+	if n := len(w.kinds); n > maxErrorKinds+1 {
+		t.Fatalf("%d kinds kept", n)
 	}
 }

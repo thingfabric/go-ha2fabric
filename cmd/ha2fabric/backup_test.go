@@ -583,7 +583,7 @@ func TestBackupHookAnswers(t *testing.T) {
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
-	go func() { done <- serveBackup(ctx, l, sock, b.handler()) }()
+	go func() { done <- serveBackup(ctx, l, sock, b.handler(), nil) }()
 	if code, _, errOut := hook(t, "snapshot", sock); code != 1 || !strings.Contains(errOut, "ha2fabric: backup: ") {
 		t.Fatalf("snapshot hook on an error: exit %d: %s", code, errOut)
 	}

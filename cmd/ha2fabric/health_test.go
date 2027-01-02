@@ -170,7 +170,7 @@ func TestProbeSocket(t *testing.T) {
 	}
 	done := make(chan error, 1)
 	go func() {
-		done <- serveBackup(ctx, l, sock, localHandler(&hotBackup{}, func() web.Health { return now }))
+		done <- serveBackup(ctx, l, sock, localHandler(&hotBackup{}, func() web.Health { return now }), nil)
 	}()
 	defer func() { cancel(); <-done }()
 	for _, c := range []struct {

@@ -248,7 +248,7 @@ func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.W
 					return nil, err
 				}
 				return func(ctx context.Context) error {
-					return serveBackup(ctx, l, sock, h)
+					return serveBackup(ctx, l, sock, h, web.ErrorLog(logger))
 				}, nil
 			})
 		})
