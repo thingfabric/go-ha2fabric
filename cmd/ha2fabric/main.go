@@ -39,6 +39,7 @@ import (
 	"thingfabric.dev/go-ha2fabric/internal/bridge"
 	"thingfabric.dev/go-ha2fabric/internal/camera"
 	"thingfabric.dev/go-ha2fabric/internal/config"
+	"thingfabric.dev/go-ha2fabric/internal/datadir"
 	"thingfabric.dev/go-ha2fabric/internal/ha"
 	"thingfabric.dev/go-ha2fabric/internal/nodes"
 	"thingfabric.dev/go-ha2fabric/internal/plan"
@@ -116,7 +117,18 @@ func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.W
 	logger, ring := web.NewLogger(stderr, lvl)
 	started := time.Now()
 	client := ha.New(ha.Options{URL: cfg.HAURL, Token: cfg.HAToken, Socket: cfg.HASocket, Events: events, Logger: logger})
-	sel, err := selection.Open(cfg.SelectionPath, logger)
+	openSelection := selection.Open
+	if cfg.DumpPlan {
+		// Beside a running daemon, whose files it leaves alone.
+		openSelection = selection.Read
+	} else {
+		release, err := lockStore(cfg.StorePath, logger)
+		if err != nil {
+			return 1
+		}
+		defer release()
+	}
+	sel, err := openSelection(cfg.SelectionPath, logger)
 	if err != nil {
 		logger.Error("ha2fabric.selection", slog.String("error", err.Error()))
 		return 1
@@ -326,6 +338,25 @@ func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.W
 		hb.atStop(context.WithoutCancel(ctx))
 	}
 	return code
+}
+
+// lockStore takes the daemon's lock on its store before the daemon changes any
+// file: a second daemon on it ends here (go-fabric refuses it too, when its
+// node is built). A directory that cannot hold the lock is logged and the daemon
+// goes on, since a read-only one is no reason not to start.
+func lockStore(path string, logger *slog.Logger) (release func(), err error) {
+	release, err = datadir.Lock(path)
+	switch {
+	case errors.Is(err, datadir.ErrInUse):
+		logger.Error("ha2fabric.in_use", slog.String("store", absolute(path)), slog.String("error", err.Error()),
+			slog.String("hint", "stop the other daemon, or give this one a data directory of its own (STORE_PATH)"))
+		return nil, err
+	case err != nil:
+		logger.Warn("ha2fabric.not_locked", slog.String("store", absolute(path)), slog.String("error", err.Error()),
+			slog.String("hint", "the daemon goes on without its lock: see that no second one starts on this store"))
+		return func() {}, nil
+	}
+	return release, nil
 }
 
 // absolute is path from the root, so the log names the store wherever the

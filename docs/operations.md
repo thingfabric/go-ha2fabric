@@ -20,7 +20,10 @@ store, `STORE_PATH`, and beside it `selection.json`, the web UI's
 per-entity overrides. Each node created in the web UI (Nodes, below) adds
 its pair in the same directory, `ha2fabric-<key>.db` and
 `selection-<key>.json`, and `nodes.json` lists those nodes. Without `PASSCODE`, `passcode.json`
-beside them holds the configured node's random passcode.
+beside them holds the configured node's random passcode. `ha2fabric.db.daemon.lock`
+beside the store is the running daemon's lock: a second daemon on the same
+store ends with exit 1 before it changes a file (`ha2fabric.in_use`). The
+file stays after a stop and holds nothing; a daemon that was killed leaves no lock.
 
 | Where | Path |
 | --- | --- |
