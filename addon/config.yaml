@@ -123,8 +123,9 @@ schema:
   vendor_id: int(1,65535)
   product_id: int(1,65535)
   # Characters, as the Supervisor counts them; the daemon also bounds the
-  # label to 32 bytes (Matter's NodeLabel) and refuses one of spaces only.
-  label: str(1,32)
+  # label to 32 bytes (Matter's NodeLabel), refuses one of spaces only and
+  # reads an empty one, which add-ons before 0.8.0 could save, as the default.
+  label: str(0,32)
   expose_assist: bool
   camera: bool
   window_while_unpaired: bool?
@@ -140,5 +141,6 @@ schema:
   node_limit: int(0,32)
   mdns_interfaces:
     - str
-  # Optional: removed, the web UI offers no "Open issue", only the copy.
-  issue_url: url?
+  # Empty or "off", the web UI offers no "Open issue", only the copy. Removed,
+  # the Supervisor puts the default above back (apps/app.py:699-703 at 763328c).
+  issue_url: match(^(off|(?i:https?)://.+)?$)?

@@ -7,11 +7,14 @@ import (
 	"net"
 	"os"
 	"path"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"thingfabric.dev/go-ha2fabric/internal/config"
 )
 
 // TestImageDefaults holds the plain image's defaults against the
@@ -94,6 +97,42 @@ func TestAddonLiveness(t *testing.T) {
 	for line := range strings.Lines(read("addon/config.yaml")) {
 		if strings.HasPrefix(line, "watchdog:") {
 			t.Errorf("the manifest has the Supervisor ask a port: %s", line)
+		}
+	}
+}
+
+// TestAddonSchemaTakesSavedOptions: the add-on starts with what an
+// installation may have saved: an empty label, which add-ons before 0.8.0
+// took, and as issue_url a URL, nothing or "off".
+func TestAddonSchemaTakesSavedOptions(t *testing.T) {
+	b, err := os.ReadFile("../../addon/config.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, schema, _ := strings.Cut(string(b), "\nschema:\n")
+	typ := func(key string) string {
+		for line := range strings.Lines(schema) {
+			if v, ok := strings.CutPrefix(line, "  "+key+": "); ok {
+				return strings.TrimSpace(v)
+			}
+		}
+		t.Fatalf("no %s in the schema", key)
+		return ""
+	}
+	if got := typ("label"); got != "str(0,32)" {
+		t.Errorf("label: %s", got)
+	}
+	m := regexp.MustCompile(`^match\((.*)\)\?$`).FindStringSubmatch(typ("issue_url"))
+	if m == nil {
+		t.Fatalf("issue_url: %s", typ("issue_url"))
+	}
+	re := regexp.MustCompile(m[1])
+	for v, want := range map[string]bool{
+		"": true, "off": true, config.DefaultIssueURL: true, config.LegacyIssueURL: true, "HTTP://tracker.example/new": true,
+		"offline": false, "javascript:alert(1)": false, "ftp://tracker.example/new": false, "https://": false,
+	} {
+		if re.MatchString(v) != want {
+			t.Errorf("issue_url %q: taken %v, want %v", v, !want, want)
 		}
 	}
 }

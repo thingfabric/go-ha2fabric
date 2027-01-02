@@ -1061,8 +1061,8 @@ with the text in the form's report field: the issue guard closes an issue
 whose body matches no form, and the report field stands in for the raw log
 and report uploads. The earlier default, a free `body`, is read as this
 one, since Home Assistant keeps an add-on's stored options across updates;
-`ISSUE_URL=off` (in the add-on: removing the option) offers only **Copy
-issue text**. A URL with credentials or another scheme is refused at start.
+`ISSUE_URL=off` (in the add-on: the option empty or `off`; removed, the
+Supervisor puts its default back) offers only **Copy issue text**. A URL with credentials or another scheme is refused at start.
 
 ## Health
 
