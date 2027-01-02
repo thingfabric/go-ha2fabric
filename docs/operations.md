@@ -303,7 +303,7 @@ again on every connection.
 | What | Default | Notes |
 | --- | --- | --- |
 | UDP `LISTEN` | `:5540` | Every Matter message. The add-on's `port` option sets it; change it when another Matter node on the same host uses 5540. |
-| UDP each node's `listen` | the next free port above `LISTEN`'s | A node created in the web UI (Nodes, below); the add-on's host networking needs no mapping. |
+| UDP each node's `listen` | the next free port above `LISTEN`'s | A node created in the web UI (Nodes, below); the add-on's host networking needs no mapping. It stays the node's, unless `LISTEN` is set to it: then the node gets the next free one, written to `nodes.json`, and `ha2fabric.node_port_moved` and the status warning `node_port_moved` name both. Its controllers find it there over mDNS. |
 | TCP `LISTEN` | off; on with `CAMERA` | Matter over TCP on the same port, for a camera's signals (Cameras, below; go-fabric `docs/guides/operations.md:73, 77` at v0.52.0). |
 | UDP 5353, `224.0.0.251`, `ff02::fb` | — | mDNS, below. |
 | IPv6 on the LAN | required | Matter's operational network is IPv6. |
@@ -508,6 +508,7 @@ The lines to know:
 | `ha2fabric.node_retry` | warn | A node did not start for a reason that can pass (`error`); it stays pending and is tried again. Once for each reason (Files, A start that fails). |
 | `ha2fabric.node_start` | error | A node did not start for a reason that lasts (`error`; `node=<key>` for a registry node): it is off until the daemon restarts, with the status warning `node_start_failed`; the `hint` says what to do. |
 | `ha2fabric.node_start_incomplete` | warn | A node runs, and something of its start failed (`error`), a fabric that did not load, say; the status warning has the same name. |
+| `ha2fabric.node_port_moved` | warn | At start: a registry node (`node`) had the configured node's address (`from`) and listens on another (`listen`; Ports and addresses). |
 | `ha2fabric.node` | error | The configured node could not be built (`error`): its store did not open, say; the daemon exits 1. |
 | `ha2fabric.listener_retry` | warn | The `listener`, the web UI's or the local socket, is not open for a reason that can pass (`error`), or failed while it served; it is opened again. Once for each reason; `ha2fabric.listener_open` says when it is open again (`waited`). |
 | `ha2fabric.listener` | error | The `listener` cannot be opened for a reason that lasts (`error`); the daemon and its nodes run without it. |
@@ -933,7 +934,8 @@ The token), the token refused by Home Assistant (`ha_token_refused`,
 What the daemon reads and writes), the public test passcode (`passcode_test_value`, Pairing), a
 passcode that could not be kept (`passcode_not_kept`, Files), a node that does
 not start, is tried again or runs incompletely (`node_start_failed`,
-`node_start_retrying`, `node_start_incomplete`, Files), a listener that is not open
+`node_start_retrying`, `node_start_incomplete`, Files), one that got another
+port (`node_port_moved`, Ports and addresses), a listener that is not open
 (`listener_failed`, `listener_retrying`, Files) and,
 in the add-on, an address the Supervisor did not name yet
 (`addon_address_unknown`, Ports and addresses), a Supervisor too old or not read yet for an administrator

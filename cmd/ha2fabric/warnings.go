@@ -35,6 +35,9 @@ const (
 	// warningNodeStartIncomplete: a node runs, and something of its start
 	// failed (go-fabric's ErrStartIncomplete).
 	warningNodeStartIncomplete = "node_start_incomplete"
+	// warningNodePortMoved: a registry node's port was the configured node's,
+	// and it got another.
+	warningNodePortMoved = "node_port_moved"
 	// warningListenerRetrying, warningListenerFailed: the web UI's listener or
 	// the local socket is not open, and is tried again or not.
 	warningListenerRetrying = "listener_retrying"

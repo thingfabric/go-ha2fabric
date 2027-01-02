@@ -133,6 +133,7 @@ func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.W
 		logger.Error("ha2fabric.nodes", slog.String("error", err.Error()))
 		return 1
 	}
+	startup = append(startup, vacate(reg, cfg, logger, started)...)
 	if cfg.Passcode == 0 {
 		// No PASSCODE: the random one beside the store, as a registry node's.
 		p, created, err := reg.ConfiguredPasscode()
@@ -295,6 +296,28 @@ func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.W
 		hb.atStop(context.WithoutCancel(ctx))
 	}
 	return code
+}
+
+// vacate moves the registry nodes that stand on the configured node's address,
+// before any node starts: its port was changed to theirs. Each is logged and
+// shown on every status page while the daemon runs.
+func vacate(reg *nodes.Registry, cfg *config.Config, logger *slog.Logger, now time.Time) []fabricui.Warning {
+	moved, err := reg.Vacate(nodes.Configured{Listen: cfg.Listen, Discriminator: cfg.Discriminator, TCP: cfg.Camera})
+	out := make([]fabricui.Warning, 0, len(moved))
+	for _, m := range moved {
+		logger.Warn("ha2fabric.node_port_moved", slog.String("node", m.Key), slog.String("from", m.From), slog.String("listen", m.To),
+			slog.String("hint", "the configured node's address is the one this node had; its controllers find it at the new one over mDNS"))
+		out = append(out, fabricui.Warning{
+			Code:    warningNodePortMoved,
+			Message: "node " + m.Key + " listens on " + m.To + " now: its address " + m.From + " is the configured node's. Its controllers find it there over mDNS; a firewall rule for the old port needs the new one",
+			Since:   now,
+		})
+	}
+	if err != nil {
+		logger.Error("ha2fabric.nodes", slog.String("error", err.Error()),
+			slog.String("hint", "a node on the configured node's address could not be given another one, or nodes.json does not hold it: it is looked for again at the next start"))
+	}
+	return out
 }
 
 // openWeb opens the web UI's listener for listener.keep: at listen, or in the

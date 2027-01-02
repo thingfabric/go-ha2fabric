@@ -377,6 +377,34 @@ func TestComeBackNotBuiltOnce(t *testing.T) {
 	d.stop()
 }
 
+// TestConfiguredPortMovesOntoARegistryNode: LISTEN set to the address of a
+// registry node gives that node another one, which nodes.json keeps, and both
+// run. The status page says so for this run.
+func TestConfiguredPortMovesOntoARegistryNode(t *testing.T) {
+	m, web := startsEnv(t, nil)
+	twoNodes(t, config.MapEnv(m), web)
+	dir := filepath.Dir(m["STORE_PATH"])
+	before := readRegistry(t, dir)[0]
+	m["LISTEN"] = before.Listen
+	d := startDaemon(t, config.MapEnv(m), web)
+	after := readRegistry(t, dir)[0]
+	if after.Listen == before.Listen {
+		t.Fatalf("alexa keeps %s", after.Listen)
+	}
+	st := d.status("/api/v1/node/status")
+	if st.State != "running" || d.state("alexa") != "running" || !st.warned(warningNodePortMoved, "node alexa listens on "+after.Listen+" now") {
+		t.Fatalf("%+v, alexa %q\n%s", st, d.state("alexa"), d.logs.String())
+	}
+	d.logged("level=WARN", "ha2fabric.node_port_moved", before.Listen, after.Listen)
+	d.stop()
+
+	d = startDaemon(t, config.MapEnv(m), web)
+	if st := d.status("/api/v1/node/status"); st.warned(warningNodePortMoved, "") || readRegistry(t, dir)[0].Listen != after.Listen {
+		t.Errorf("the next start moves it again: %+v", st)
+	}
+	d.stop()
+}
+
 // TestLocalSocketFails: a local socket that cannot be opened for a
 // reason that lasts leaves the daemon running, and is named.
 func TestLocalSocketFails(t *testing.T) {

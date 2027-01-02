@@ -71,7 +71,7 @@ not mapped; the selection page shows each entity's verdict and reason.
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `port` | port | `5540` | UDP port of the Matter node. Change it if another Matter node on this host uses 5540. |
+| `port` | port | `5540` | UDP port of the Matter node. Change it if another Matter node on this host uses 5540. Set to the port of a node created in the web UI, that node moves to the next free one, and its controllers find it there. |
 | `passcode` | int | unset (random) | Setup passcode (1 to 99999998; trivial ones such as 11111111 or 12345678 are refused). Unset, the add-on draws a random one on its first start and keeps it in `/data/passcode.json`; the codes are on the web UI's pairing page. The public test value 20202021 is honoured with a warning. |
 | `discriminator` | int | `3840` | 12-bit discriminator (0 to 4095). |
 | `vendor_id` | int | `65521` | Vendor id (0xFFF1, the CSA test vendor). |
