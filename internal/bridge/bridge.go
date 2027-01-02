@@ -474,8 +474,8 @@ func (b *Bridge) Disconnected(error) {
 // Assistant's unavailable state through its plan's Apply, as a
 // state_changed to unavailable does: Apply sets the device's reachability
 // and forgets the entity's event baselines, so the first state after the
-// outage does not replay a press (go-hamapping plan.go:763-771,
-// events.go:85-96 at v0.21.0). A rider on its primary's device sets no
+// outage does not replay a press (go-hamapping plan.go:788-796,
+// events.go:85-96 at v0.23.0). A rider on its primary's device sets no
 // reachability; its clusters take the unavailable state, so a riding
 // measurement (a battery, a temperature) reads null until the reconnect's
 // sync, as after a state_changed to unavailable. A served device no plan
@@ -1023,6 +1023,12 @@ func (b *Bridge) syncConnected(ctx context.Context, since time.Time) error {
 	// dropped it (:50-54). The errors are for the log and a Forget's own
 	// failure.
 	opErrs := make([]error, len(ch.Ops))
+	// A new device has its state before the node serves it: a controller would
+	// read or hear the initial values else, a closed door as an open one. The
+	// states go onto every device again after the batch, since the node restores
+	// its stored nonvolatile values over these (go-hamapping plan.go:772-775 at
+	// v0.23.0).
+	b.applyNew(ctx, next, snap.States)
 	ran := false
 	err = b.n.Aggregator().Batch(ctx, func(bt *node.Batch) error {
 		ran = true
@@ -1489,8 +1495,8 @@ var buildPlan = (*hamapping.Plan).Build
 // serve. The set is not always what the node serves: after a failed
 // reassembly the node still serves the topology before until the next
 // batch reassembles (endpointsDone), and a closed plan's device served
-// meanwhile refuses a handled command and answers a change line's success
-// without handing it on (go-hamapping plan.go:879-885 at v0.21.0).
+// meanwhile refuses a command, but answers a level with success without
+// handing it on (go-hamapping plan.go:912-917 at v0.23.0).
 func (b *Bridge) closePlans(next map[string]*group) {
 	used := map[*hamapping.Plan]bool{}
 	for _, g := range next {
@@ -1683,9 +1689,9 @@ func (b *Bridge) build(ctx context.Context, p *plan.Group) (*group, []hamapping.
 			return &group{Group: p, verdicts: mv}, mv
 		}
 		// The command functions before Build, so no built device ever takes a
-		// controller's command without them: a handled command is refused and a
-		// change line's reaches no one while none is set (go-hamapping
-		// plan.go:814-831 at v0.21.0).
+		// controller's command without them: a command is refused and a level
+		// reaches no one while none is set (go-hamapping plan.go:857-865 at
+		// v0.23.0).
 		hp.OnChange(b.onCommand(p.Regs))
 		hp.OnDiscard(b.onDiscard)
 		g := &group{Group: p, plan: hp}
@@ -1722,7 +1728,7 @@ func (b *Bridge) build(ctx context.Context, p *plan.Group) (*group, []hamapping.
 		}
 		b.log.Warn("bridge.build_failed", slog.String("device", p.Device.Name.Default), slog.String("error", err.Error()))
 		// A plan builds once and a failed one serves nothing (go-hamapping
-		// plan.go:609-613 at v0.21.0): closed here, with its command functions,
+		// plan.go:624-628 at v0.23.0): closed here, with its command functions,
 		// and not kept on the group.
 		closePlan(hp)
 		g.plan = nil
@@ -1738,6 +1744,24 @@ func (b *Bridge) build(ctx context.Context, p *plan.Group) (*group, []hamapping.
 	}
 }
 
+// applyNew carries the states onto the devices of next's groups that the node
+// does not serve yet.
+func (b *Bridge) applyNew(ctx context.Context, next map[string]*group, states []ha.State) {
+	fresh := map[string]*group{}
+	for k, g := range next {
+		if b.groups[k] != g {
+			for _, e := range g.Entities {
+				fresh[e.Key()] = g
+			}
+		}
+	}
+	for i := range states {
+		if g := fresh[states[i].EntityID]; g != nil && g.plan != nil {
+			b.carry(ctx, g, states[i].EntityID, &states[i])
+		}
+	}
+}
+
 // apply carries one entity's current state onto its device.
 func (b *Bridge) apply(ctx context.Context, g *group, id string) {
 	g = g.live(id)
@@ -1750,6 +1774,11 @@ func (b *Bridge) apply(ctx context.Context, g *group, id string) {
 	if st == nil {
 		return
 	}
+	b.carry(ctx, g, id, st)
+}
+
+// carry sets st on the device of entity id in g's own plan.
+func (b *Bridge) carry(ctx context.Context, g *group, id string, st *ha.State) {
 	for _, p := range g.plan.Apply(ctx, id, adapt.State(st)) {
 		if p.Err != nil {
 			b.log.Debug("bridge.apply", slog.String("entity", id), slog.String("cluster", p.Cluster), slog.String("error", p.Err.Error()))

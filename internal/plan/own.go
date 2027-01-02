@@ -122,7 +122,7 @@ type ownKeyParts struct {
 // splitOwnKey takes the stable key of an entity without a device apart
 // ([ownKey]): its device's identity, a "/", and the registry entry id, which
 // a part's key follows with "#" and a number
-// (go-hamapping plan.go:706 at v0.21.0). None of them holds a "/" or
+// (go-hamapping plan.go:726 at v0.23.0). None of them holds a "/" or
 // a "#".
 func splitOwnKey(key string) (p ownKeyParts, ok bool) {
 	rest, ok := strings.CutPrefix(key, adapt.NamespaceEntity+":")

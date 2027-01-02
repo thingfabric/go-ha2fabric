@@ -194,7 +194,7 @@ func entityName(reg *ha.EntityEntry, attrs map[string]any) string {
 
 // readFeatures are the supported_features flags the rows of each domain ask
 // for, by their names in go-ha-catalog data/features.json (go-hamapping
-// rows/*.yaml at v0.21.0, each "features" condition).
+// rows/*.yaml at v0.23.0, each "features" condition).
 var readFeatures = map[string][]string{
 	"camera":       {"ON_OFF", "STREAM"},
 	"climate":      {"FAN_MODE", "TARGET_TEMPERATURE_RANGE", "TURN_OFF", "TURN_ON"},
@@ -230,7 +230,7 @@ func description(domain string, attrs map[string]any) map[string]any {
 	if v, ok := toInt(attrs["supported_features"]); ok {
 		// helpers/entity.py:1213; go-hamapping decodes the mask with
 		// go-ha-catalog data/features.json, and a mask without a flag is no
-		// mask (binding.go:153-176 at v0.21.0).
+		// mask (binding.go:154-177 at v0.23.0).
 		if v &= featureMasks()[domain]; v != 0 {
 			ex["supported_features"] = v
 		}
@@ -270,7 +270,7 @@ func description(domain string, attrs map[string]any) map[string]any {
 		// Row cover/window_covering folds the tilt onto Matter's axis by
 		// the cover's own tilt ends: extra.open_tilt_position,
 		// extra.closed_tilt_positions, extra.tilt_start_angle and
-		// extra.tilt_end_angle (go-hamapping value.go:430-484 at v0.21.0,
+		// extra.tilt_end_angle (go-hamapping value.go:430-484 at v0.23.0,
 		// tiltEnds; changelog.md [0.15.0], "What a host must do"). They are
 		// passed unchanged: go-hamapping checks their types and ranges.
 		for _, k := range []string{"open_tilt_position", "closed_tilt_positions", "tilt_start_angle", "tilt_end_angle"} {
