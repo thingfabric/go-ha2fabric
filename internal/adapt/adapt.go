@@ -20,6 +20,7 @@ package adapt
 import (
 	"maps"
 	"strings"
+	"sync"
 
 	hacatalog "sukramj.dev/go-ha-catalog"
 	"sukramj.dev/go-hamqtt/model"
@@ -138,10 +139,10 @@ func Entity(in Input) *model.Basic {
 	if in.Registry != nil && in.Registry.EntityCategory != "" {
 		d.Category = hacatalog.EntityCategory(in.Registry.EntityCategory)
 	}
-	if opts := strings_(attrs["options"]); len(opts) > 0 {
+	if opts := strings_(attrs["options"]); domain == "select" && len(opts) > 0 {
+		// Row select/mode_select: desc.options.
 		d.Options = &model.Enum{Codes: opts}
 	}
-	d.Min, d.Max, d.Step = num(attrs["min"]), num(attrs["max"]), num(attrs["step"])
 	slot := func(role string) model.Slot {
 		return model.Slot{Address: in.Device.UID(), Channel: in.EntityID, Bucket: model.BucketValues, Path: []string{role}}
 	}
@@ -189,14 +190,48 @@ func entityName(reg *ha.EntityEntry, attrs map[string]any) string {
 	return friendly
 }
 
+// readFeatures are the supported_features flags the rows of each domain ask
+// for, by their names in go-ha-catalog data/features.json (go-hamapping
+// rows/*.yaml at v0.21.0, each "features" condition).
+var readFeatures = map[string][]string{
+	"camera":       {"ON_OFF", "STREAM"},
+	"climate":      {"FAN_MODE", "TARGET_TEMPERATURE_RANGE", "TURN_OFF", "TURN_ON"},
+	"cover":        {"CLOSE", "CLOSE_TILT", "OPEN", "OPEN_TILT", "SET_POSITION", "SET_TILT_POSITION", "STOP", "STOP_TILT"},
+	"fan":          {"DIRECTION", "OSCILLATE", "SET_SPEED"},
+	"lock":         {"OPEN"},
+	"media_player": {"PAUSE", "PLAY", "STOP", "TURN_OFF", "TURN_ON", "VOLUME_MUTE", "VOLUME_SET", "VOLUME_STEP"},
+	"vacuum":       {"PAUSE", "RETURN_HOME", "START"},
+	"valve":        {"SET_POSITION"},
+}
+
+// featureMasks are readFeatures' bits.
+var featureMasks = sync.OnceValue(func() map[string]int64 {
+	bits, err := hacatalog.LoadFeatures()
+	if err != nil {
+		panic(err) // the catalog's own embedded file
+	}
+	out := map[string]int64{}
+	for domain, names := range readFeatures {
+		for _, n := range names {
+			out[domain] |= int64(bits[domain][n])
+		}
+	}
+	return out
+})
+
 // description is the Description.Extra of an entity: the keys the rows'
-// predicates and initial values read, under the catalog's names.
+// predicates and initial values read, under the catalog's names, and nothing
+// else: a changed description is a new plan for the entity's device
+// (plan.Describe), whose endpoints are then replaced.
 func description(domain string, attrs map[string]any) map[string]any {
 	ex := map[string]any{}
 	if v, ok := toInt(attrs["supported_features"]); ok {
 		// helpers/entity.py:1213; go-hamapping decodes the mask with
-		// go-ha-catalog data/features.json (binding.go features at v0.21.0).
-		ex["supported_features"] = v
+		// go-ha-catalog data/features.json, and a mask without a flag is no
+		// mask (binding.go:153-176 at v0.21.0).
+		if v &= featureMasks()[domain]; v != 0 {
+			ex["supported_features"] = v
+		}
 	}
 	switch domain {
 	case "light":
@@ -224,7 +259,6 @@ func description(domain string, attrs map[string]any) map[string]any {
 		}
 		copyNum(ex, "min_temp", attrs, "min_temp")
 		copyNum(ex, "max_temp", attrs, "max_temp")
-		copyNum(ex, "temp_step", attrs, "target_temp_step")
 		for _, k := range []string{"fan_modes", "preset_modes", "swing_modes"} {
 			if m := strings_(attrs[k]); len(m) > 0 {
 				ex[k] = m
@@ -249,13 +283,10 @@ func description(domain string, attrs map[string]any) map[string]any {
 		}
 	case "water_heater":
 		// water_heater/entity.py:105-127 (capability attributes min_temp,
-		// max_temp, operation_list with OPERATION_MODE). Row
+		// max_temp). Row
 		// water_heater/thermostat: extra.min_temp, extra.max_temp.
 		copyNum(ex, "min_temp", attrs, "min_temp")
 		copyNum(ex, "max_temp", attrs, "max_temp")
-		if m := strings_(attrs["operation_list"]); len(m) > 0 {
-			ex["operation_list"] = m
-		}
 	}
 	return ex
 }
@@ -336,13 +367,6 @@ func toFloat(v any) (float64, bool) {
 func toInt(v any) (int64, bool) {
 	f, ok := toFloat(v)
 	return int64(f), ok
-}
-
-func num(v any) *float64 {
-	if f, ok := toFloat(v); ok {
-		return &f
-	}
-	return nil
 }
 
 func floats(v any) []float64 {

@@ -9,9 +9,12 @@ import (
 	"errors"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
+	"strings"
 	"testing"
 
 	hamapping "sukramj.dev/go-hamapping"
@@ -153,7 +156,7 @@ func TestEntityDescription(t *testing.T) {
 	})})
 	d := e.Desc()
 	want := map[string]any{
-		"supported_features": int64(44), "supported_color_modes": []string{"color_temp", "xy"}, "color_temp_kelvin": true,
+		"supported_color_modes": []string{"color_temp", "xy"}, "color_temp_kelvin": true,
 		"min_kelvin": 2000.0, "max_kelvin": 6535.0, "brightness_scale": 255,
 	}
 	if !reflect.DeepEqual(d.Extra, want) {
@@ -176,21 +179,81 @@ func TestEntityDescription(t *testing.T) {
 	cl := adapt.Entity(adapt.Input{EntityID: "climate.a", Device: dev, TemperatureUnit: "°F", State: state("climate.a", "heat", map[string]any{
 		"hvac_modes": []any{"off", "heat"}, "min_temp": 45.0, "max_temp": 95.0, "target_temp_step": 1.0, "fan_modes": []any{}, "preset_modes": []any{"eco"},
 	})})
-	if cl.Desc().Unit != "°F" || !slices.Equal(cl.Desc().Extra["modes"].([]string), []string{"off", "heat"}) || cl.Desc().Extra["fan_modes"] != nil || cl.Desc().Extra["preset_modes"] == nil || cl.Desc().Extra["temp_step"] != 1.0 {
+	if cl.Desc().Unit != "°F" || !slices.Equal(cl.Desc().Extra["modes"].([]string), []string{"off", "heat"}) || cl.Desc().Extra["fan_modes"] != nil || cl.Desc().Extra["preset_modes"] == nil {
 		t.Fatalf("climate %+v", cl.Desc())
 	}
-	// A water heater takes the installation's unit, its bounds and its
-	// operation list.
+	// A water heater takes the installation's unit and its bounds.
 	wh := adapt.Entity(adapt.Input{EntityID: "water_heater.a", Device: dev, TemperatureUnit: "°C", State: state("water_heater.a", "eco", map[string]any{
 		"min_temp": 43.3, "max_temp": 60.0, "operation_list": []any{"off", "eco", "performance"}, "supported_features": 11.0,
 	})})
-	if wd := wh.Desc(); wd.Unit != "°C" || wd.Extra["min_temp"] != 43.3 || wd.Extra["max_temp"] != 60.0 || !slices.Equal(wd.Extra["operation_list"].([]string), []string{"off", "eco", "performance"}) {
+	if wd := wh.Desc(); wd.Unit != "°C" || wd.Extra["min_temp"] != 43.3 || wd.Extra["max_temp"] != 60.0 || len(wd.Extra) != 2 {
 		t.Fatalf("water heater %+v", wd)
 	}
-	// A select's options, in Home Assistant's order, and a number's bounds.
-	sel := adapt.Entity(adapt.Input{EntityID: "number.n", Device: dev, State: state("number.n", "3", map[string]any{"options": []any{"b", "a"}, "min": 1.0, "max": 9.0, "step": 0.5})})
-	if sel.Desc().Options == nil || !slices.Equal(sel.Desc().Options.Codes, []string{"b", "a"}) || *sel.Desc().Min != 1 || *sel.Desc().Max != 9 || *sel.Desc().Step != 0.5 {
-		t.Fatalf("options/bounds %+v", sel.Desc())
+	// A select's options, in Home Assistant's order.
+	sel := adapt.Entity(adapt.Input{EntityID: "select.s", Device: dev, State: state("select.s", "b", map[string]any{"options": []any{"b", "a"}})})
+	if sel.Desc().Options == nil || !slices.Equal(sel.Desc().Options.Codes, []string{"b", "a"}) {
+		t.Fatalf("options %+v", sel.Desc())
+	}
+}
+
+// TestUnreadAttributes: what no row of the domain reads is not in the
+// description, so a change of it replaces no endpoint.
+func TestUnreadAttributes(t *testing.T) {
+	for _, c := range []struct {
+		id            string
+		before, after map[string]any
+		same          bool
+	}{
+		{"light.a", map[string]any{"supported_features": 44.0}, map[string]any{"supported_features": 32.0}, true},
+		{"sensor.a", map[string]any{"options": []any{"a"}, "supported_features": 1.0}, map[string]any{"options": []any{"a", "b"}}, true},
+		{"number.a", map[string]any{"min": 0.0, "max": 10.0, "step": 1.0}, map[string]any{"min": 1.0, "max": 20.0, "step": 2.0}, true},
+		{"climate.a", map[string]any{"target_temp_step": 1.0, "supported_features": 1.0}, map[string]any{"target_temp_step": 0.5, "supported_features": 4.0}, true},
+		{"water_heater.a", map[string]any{"operation_list": []any{"eco"}}, map[string]any{"operation_list": []any{"eco", "off"}}, true},
+		// media_player/const.py at 2026.12.2: SEEK 2, VOLUME_SET 4.
+		{"media_player.a", map[string]any{"supported_features": 4.0}, map[string]any{"supported_features": 6.0}, true},
+		{"media_player.a", map[string]any{"supported_features": 2.0}, map[string]any{"supported_features": 6.0}, false},
+		{"select.a", map[string]any{"options": []any{"a"}}, map[string]any{"options": []any{"a", "b"}}, false},
+	} {
+		before, after := entity(c.id, state(c.id, "x", c.before)).Desc(), entity(c.id, state(c.id, "x", c.after)).Desc()
+		if got := reflect.DeepEqual(before, after); got != c.same {
+			t.Errorf("%s from %v to %v: the same description %v, want %v", c.id, c.before, c.after, got, c.same)
+		}
+	}
+}
+
+// conditionFlags are the flags in a row file's "features" conditions, such as
+// features: {any: [STREAM]}. The Matter features a cluster declares are a
+// list, in CamelCase.
+var conditionFlags = regexp.MustCompile(`features:\s*\{([^}]*)\}`)
+
+// TestReadFeaturesAreTheRows: the flags the description keeps are the ones
+// go-hamapping's rows ask for, read from the module's own row files.
+func TestReadFeaturesAreTheRows(t *testing.T) {
+	out, err := exec.CommandContext(t.Context(), "go", "list", "-m", "-f", "{{.Dir}}", "sukramj.dev/go-hamapping").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := filepath.Glob(filepath.Join(strings.TrimSpace(string(out)), "rows", "*.yaml"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no row files: %v", err)
+	}
+	want := map[string][]string{}
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var flags []string
+		for _, m := range conditionFlags.FindAllSubmatch(b, -1) {
+			flags = append(flags, regexp.MustCompile(`[A-Z_]{2,}`).FindAllString(string(m[1]), -1)...)
+		}
+		slices.Sort(flags)
+		if flags = slices.Compact(flags); len(flags) > 0 {
+			want[strings.TrimSuffix(filepath.Base(f), ".yaml")] = flags
+		}
+	}
+	if !reflect.DeepEqual(adapt.ReadFeatures, want) {
+		t.Errorf("the description keeps\n%v\nthe rows read\n%v", adapt.ReadFeatures, want)
 	}
 }
 
