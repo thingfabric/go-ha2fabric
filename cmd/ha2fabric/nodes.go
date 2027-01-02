@@ -715,14 +715,16 @@ func (s *served) View() bridge.View {
 
 // Resync is the web UI's reassemble on the current bridge. Without a run
 // there is nothing to rebuild, and it says so: the next run's first sync
-// applies the stored selection.
+// applies the stored selection. It waits for Home Assistant outside s.mu, so an
+// erase does not wait for it; a bridge that leaves meanwhile ends it.
 func (s *served) Resync(ctx context.Context) error {
 	s.mu.RLock()
-	defer s.mu.RUnlock()
-	if s.br == nil {
+	br := s.br
+	s.mu.RUnlock()
+	if br == nil {
 		return errNotRunning
 	}
-	return s.br.Resync(ctx)
+	return br.Resync(ctx)
 }
 
 // node is the current node, nil without a run.
