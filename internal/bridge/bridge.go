@@ -209,8 +209,8 @@ type Bridge struct {
 	ended   chan struct{}
 	endOnce sync.Once
 	// drops are the logs of the work and the command queues' dropped
-	// items ([dropLog]).
-	drops struct{ work, cmds *dropLog }
+	// items, and of the commands refused ([dropLog]).
+	drops struct{ work, cmds, refused *dropLog }
 	// wake tells a waiting worker that a sync is owed: the failed send and the
 	// mark are two steps, so the worker can drain the queue between them and
 	// would otherwise wait with the sync owed.
@@ -375,6 +375,7 @@ func New(n *node.Node, up Upstream, opts Options) *Bridge {
 	}
 	b.drops.work = &dropLog{log: log, msg: "bridge.queue_full", every: dropEvery, hint: "Home Assistant sends faster than the bridge applies; a re-sync follows once the queue is drained"}
 	b.drops.cmds = &dropLog{log: log, msg: "bridge.command_dropped", every: dropEvery, hint: "too many commands of the entity were waiting; the oldest that sets no value was dropped"}
+	b.drops.refused = &dropLog{log: log, warn: true, msg: "bridge.command_refused", every: dropEvery, hint: "the controller was told that the command failed; the device shows Home Assistant's state again"}
 	return b
 }
 
@@ -689,7 +690,8 @@ const maxRetry = 5 * time.Minute
 var (
 	// errNotConnected is a sync's answer while Home Assistant is away.
 	errNotConnected = errors.New("bridge: Home Assistant is not connected")
-	// errEnded is Resync's answer once the bridge has ended.
+	// errEnded is the answer to a Resync, and to a controller's command, once
+	// the bridge has ended.
 	errEnded = errors.New("bridge: the node's bridge is stopped")
 )
 

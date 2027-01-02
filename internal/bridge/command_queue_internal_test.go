@@ -57,7 +57,7 @@ func (s *timedUp) calls() []string {
 }
 
 // timedBridge is commandBridge with the one entity id on a timedUp.
-func timedBridge(t *testing.T, id string, took func(ha.ServiceCall) time.Duration) (*Bridge, *timedUp, func(context.Context, model.Command)) {
+func timedBridge(t *testing.T, id string, took func(ha.ServiceCall) time.Duration) (*Bridge, *timedUp, func(context.Context, model.Command) error) {
 	t.Helper()
 	b, slow, regs := commandBridge(t, nil, id)
 	up := &timedUp{fakeUp: slow.fakeUp, took: took, from: time.Now()}

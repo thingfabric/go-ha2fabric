@@ -303,18 +303,25 @@ func (b *Bridge) unsent(id string, left []queuedCommand) {
 }
 
 // onCommand is the OnChange of the plan of regs: it runs inline in the
-// controller's request, so it only queues (go-hamapping plan.go OnChange).
+// controller's request, so it only queues (go-hamapping plan.go OnChange). Its
+// error is the controller's answer, FAILURE, to a command that cannot reach
+// Home Assistant as things stand ([Bridge.refusal]).
 // ctx goes along, so the call_service runs with the request's values (the
 // node's HandlerContext values, a tracing span) under the command loop's
 // lifetime (requestValues).
-func (b *Bridge) onCommand(regs map[string]*ha.EntityEntry) func(context.Context, model.Command) {
-	return func(ctx context.Context, c model.Command) {
+func (b *Bridge) onCommand(regs map[string]*ha.EntityEntry) func(context.Context, model.Command) error {
+	return func(ctx context.Context, c model.Command) error {
 		id := c.Entity.Key()
 		q := queuedCommand{ctx: ctx, c: c, sets: adapt.Sets(c), reg: registryID(regs, id), at: time.Now()}
+		if reason, result, _ := b.refusal(id, q); reason != "" {
+			b.drops.refused.drop(slog.String("entity", id), slog.String("reason", reason))
+			b.refused(id, c, reason, result)
+			return errors.New("bridge: " + reason)
+		}
 		gone, oldest, full, ok := b.cmds.add(id, q, b.command) //nolint:contextcheck // the command runs under the run's context with the request's values (requestValues)
 		if !ok {
 			b.unsent(id, []queuedCommand{q})
-			return
+			return errEnded
 		}
 		if len(gone) > 0 {
 			b.log.Debug("bridge.command_superseded", slog.String("entity", id), slog.Int("commands", len(gone)))
@@ -324,7 +331,16 @@ func (b *Bridge) onCommand(regs map[string]*ha.EntityEntry) func(context.Context
 			b.setStatus(func(s *Status) { s.CommandErrs++; s.LastCommand = "queue full" })
 			b.note(id, outcome{service: oldest.c.Method, result: resultQueueFull})
 		}
+		return nil
 	}
+}
+
+// refused counts and records a command that [Bridge.refusal] keeps from Home
+// Assistant, and carries the entity's state onto its device again.
+func (b *Bridge) refused(id string, c model.Command, reason, result string) {
+	b.setStatus(func(s *Status) { s.CommandErrs++; s.LastCommand = id + ": " + reason })
+	b.note(id, outcome{service: c.Method, result: result})
+	b.restore(id)
 }
 
 // registryID is the id of entity id's registry entry in regs, or "".
@@ -343,8 +359,8 @@ const restoreAgain = 500 * time.Millisecond
 // restore carries Home Assistant's state of id onto its device again: a
 // command that did not reach Home Assistant, or failed there, left the
 // controller's value on the device. It does so twice. go-hamapping's OnChange
-// runs after the change for a level or a setpoint, but before it for an On or
-// an Off of a switch or a light and for a fan's write: the device stores the
+// runs after the change for a level, but before it for an On or an Off of a
+// switch or a light, a colour, a setpoint and a fan's write: the device stores the
 // controller's value when OnChange has returned, over a state applied until
 // then, so a command that fails at once needs the second time. A newer command
 // that succeeded in between can be shown undone until Home Assistant reports
@@ -384,20 +400,23 @@ func (b *Bridge) onDiscard(ctx context.Context, d hamapping.Discard) {
 }
 
 // refusal is why a command does not reach Home Assistant, empty when it
-// may: the reason for the status, and the outcome's result.
+// may: the reason for the status, and the outcome's result. It is asked when
+// the command comes and again when its turn has come.
 func (b *Bridge) refusal(id string, q queuedCommand) (reason, result string, cur *ha.State) {
 	connected := b.up.Connected()
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	reg, served := b.serving[id]
 	switch {
+	case !connected:
+		return "Home Assistant is not connected", resultAway, nil
 	case !served || reg != q.reg:
 		// The command waited; a sync before it ran took its entity off the
 		// bridge, or serves another entity under the same id.
 		return "no longer exposed", resultUnserved, nil
-	case connected && b.servedGone != b.gone:
+	case b.servedGone != b.gone || b.outage.Load():
 		// Back after an outage and not read again: what is exposed may have
-		// changed meanwhile. Without a connection the call itself fails.
+		// changed meanwhile.
 		return "Home Assistant is not read again yet", resultUnread, nil
 	case b.moved[id] != 0:
 		// The registry named the id in a change of an entity's id, and the
@@ -416,9 +435,7 @@ func (b *Bridge) command(run context.Context, q queuedCommand) {
 	reason, result, cur := b.refusal(id, q)
 	if reason != "" {
 		b.log.Warn("bridge.command_unserved", slog.String("entity", id), slog.String("reason", reason))
-		b.setStatus(func(s *Status) { s.CommandErrs++; s.LastCommand = id + ": " + reason })
-		b.note(id, outcome{service: c.Method, result: result})
-		b.restore(id)
+		b.refused(id, c, reason, result)
 		return
 	}
 	sc, err := adapt.Service(c, cur)

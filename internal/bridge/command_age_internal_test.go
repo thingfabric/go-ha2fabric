@@ -267,21 +267,30 @@ func TestCommandGoesToItsEntity(t *testing.T) {
 
 // TestCommandWaitsForTheReadAfterAnOutage: after a reconnection no command
 // reaches Home Assistant until it was read again: what is exposed may have
-// changed meanwhile. While it is away the call fails as before.
+// changed meanwhile. The controller is told, as it is while there is no
+// connection, and a command that waited since before the outage is not sent.
 func TestCommandWaitsForTheReadAfterAnOutage(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		b, up, regs := commandBridge(t, nil, "lock.front")
 		b.connected.Store(true)
 		b.Disconnected(errors.New("dropped"))
 		send := b.onCommand(regs)
-		send(t.Context(), press("lock.front", "payload_unlock"))
+		if err := send(t.Context(), press("lock.front", "payload_unlock")); err == nil {
+			t.Error("the command was taken before Home Assistant was read")
+		}
+		up.connected.Store(false)
+		if err := send(t.Context(), press("lock.front", "payload_unlock")); err == nil {
+			t.Error("the command was taken without a connection")
+		}
+		up.connected.Store(true)
 		synctest.Wait()
-		if got, r := up.sent(), results(b, "lock.front"); len(got) != 0 || len(r) != 1 || r[0] != " "+resultUnread {
+		if got, r := up.sent(), results(b, "lock.front"); len(got) != 0 || !slices.Equal(r, []string{" " + resultUnread, " " + resultAway}) {
 			t.Fatalf("sent %q, outcomes %q", got, r)
 		}
 		b.mu.Lock()
 		b.servedGone = b.gone // the sync read Home Assistant
 		b.mu.Unlock()
+		b.outage.Store(false)
 		send(t.Context(), press("lock.front", "payload_unlock"))
 		synctest.Wait()
 		if got := up.sent(); len(got) != 1 {
