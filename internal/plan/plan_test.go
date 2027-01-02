@@ -203,6 +203,11 @@ func TestWarnings(t *testing.T) {
 	if len(un) != 1 || un[0].Code != plan.WarnExcludeUnmatched || !strings.Contains(un[0].Message, `"lock.frnt"`) {
 		t.Fatalf("unmatched warning %q", un)
 	}
+	// A class that only looks negated is named with the spelling that negates.
+	nn := plan.Warnings(plan.Input{Rule: expose.Rule{Include: []string{"lock.[!f]*", "lock.[^f]*"}}}, labels)
+	if len(nn) != 1 || nn[0].Code != plan.WarnPatternNotNegated || !strings.Contains(nn[0].Message, `"lock.[!f]*"`) || !strings.Contains(nn[0].Message, "[^a]") {
+		t.Fatalf("negation warning %q", nn)
+	}
 	labels.Labels = append(labels.Labels, ha.Label{LabelID: "matter_2", Name: "not_on_bridge"})
 	am := plan.Warnings(plan.Input{Rule: expose.Rule{ExcludeLabels: []string{"not_on_bridge"}}}, labels)
 	if len(am) != 1 || am[0].Code != plan.WarnLabelAmbiguous || !strings.Contains(am[0].Message, `["matter_2" "not_on_bridge"]`) {

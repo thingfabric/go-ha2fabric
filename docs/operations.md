@@ -537,6 +537,7 @@ The lines to know:
 | `bridge.label_unresolved` | warn | A label of `INCLUDE_LABELS`/`EXCLUDE_LABELS` names no Home Assistant label; it is used as a label id, or follows a renamed label by its id; an exclude label that names no label excludes nothing. Logged when the set changes; also on the web UI's status page. |
 | `bridge.label_ambiguous` | warn | A label of `EXCLUDE_LABELS` can name several Home Assistant labels; each of them excludes (Labels). Also on the web UI's status page. |
 | `bridge.exclude_unmatched` | warn | An entry of `EXCLUDE` matches no entity and excludes nothing: a typo, or an entity that is gone. Also on the web UI's status page (`exclude_unmatched`). |
+| `bridge.pattern_not_negated` | warn | A pattern of `INCLUDE` or `EXCLUDE` has a class such as `[!a]`, which does not negate: it matches the characters it lists, `!` and `a`. Write `[^a]` to match every other character; a pattern that is meant as it reads can list the `!` later in the class (`[a!]`). Also on the web UI's status page (`pattern_not_negated`). |
 | `bridge.selection_applied` | info | The web UI stored overrides. |
 | `bridge.forget` | info | An entity removed from Home Assistant's registry: its endpoint number is forgotten (`entity`, `key`); created again, it gets a fresh one. |
 | `selection.corrupt` | warn | `selection.json` did not parse and was moved aside (`moved_to`); `restored` names the last-good copy read instead, empty when none could be (Files); also on the web UI's status page. |
