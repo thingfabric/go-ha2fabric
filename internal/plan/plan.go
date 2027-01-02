@@ -24,7 +24,6 @@ import (
 	"sukramj.dev/go-hamqtt/model"
 	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/datatype"
-	"thingfabric.dev/go-fabric/device"
 	gfsurface "thingfabric.dev/go-fabric/surface"
 
 	"thingfabric.dev/go-ha2fabric/internal/adapt"
@@ -54,10 +53,13 @@ type Verdict struct {
 	// Full is go-hamapping's verdict in full (with the clusters), as the
 	// web UI shows it.
 	Full contract.EligibilityVerdict `json:"-"`
+	// NoState is an entity the rule exposes and that is left out only
+	// because it has no state: its first state is a reason to sync.
+	NoState bool `json:"-"`
 }
 
 // Group is one Home Assistant device's exposed entities, ready for
-// go-hamapping: the device, its entities in entity id order, their
+// go-hamapping: its key among the groups, the device, its entities in entity id order, their
 // registry entries, descriptions and web UI names by entity id, and the
 // signature that any change of them moves.
 type Group struct {
@@ -122,82 +124,44 @@ func Assess(s *ha.Snapshot, in Input) ([]Verdict, []*Group) {
 	for _, a := range s.Areas {
 		areas[a.AreaID] = a.Name
 	}
-	states := map[string]*ha.State{}
-	for i := range s.States {
-		states[s.States[i].EntityID] = &s.States[i]
-	}
-	unreadEnt := map[string]bool{}
-	for _, id := range s.Skipped.Entities {
-		unreadEnt[id] = true
-	}
-	unreadDev := map[string]bool{}
-	for _, id := range s.Skipped.Devices {
-		unreadDev[id] = true
-	}
-	order := candidates(s)
-
-	labels := Labels(s)
+	states := statesByID(s)
 	unit := s.Config.TemperatureUnit()
 	names := in.Names
 	groups := map[string]*Group{}
 	var keys []string
-	verdicts := make([]Verdict, 0, len(order))
-	for _, id := range order {
+	verdicts := decide(s, in, reg, devs, states)
+	for i := range verdicts {
+		v := &verdicts[i]
+		id := v.EntityID
 		r, st := reg[id], states[id]
-		e := ruleEntity(s, id, r, devs)
-		d := in.Rule.Decide(e, labels)
-		v := Verdict{EntityID: id, Exposed: d.Exposed, ExposeReason: text.Clean(d.Reason), Source: d.Source}
-		for _, l := range e.Labels {
-			if n := labels[l]; n != "" {
-				v.Labels = append(v.Labels, text.Clean(n))
-			} else {
-				v.Labels = append(v.Labels, l)
-			}
-		}
-		if r != nil && r.DeviceID != "" && devs[r.DeviceID] != nil {
-			v.Device = deviceName(devs[r.DeviceID])
-		}
-		if st != nil {
-			name, _ := st.Attributes["friendly_name"].(string)
-			v.Name = text.Clean(name)
-		}
-		if d.Exposed && st == nil {
-			v.Exposed, v.ExposeReason = false, v.ExposeReason+"; no state yet"
-		}
-		switch {
-		case unreadEnt[id]:
-			v.Exposed, v.ExposeReason = false, UnreadEntity
-		case r != nil && unreadDev[r.DeviceID]:
-			v.Exposed, v.ExposeReason = false, UnreadDevice
-		}
 		if !v.Exposed {
-			verdicts = append(verdicts, v)
 			continue
 		}
 		if !in.Cameras && isCamera(id) {
 			v.unmappable(CameraOff)
-			verdicts = append(verdicts, v)
 			continue
 		}
 		// A state over ha.MaxStateBytes came without the attributes its
 		// description is read from: mapped, it would be another device type.
 		if st.Oversized > 0 {
 			v.unmappable(OversizedReason(st.Oversized))
-			verdicts = append(verdicts, v)
 			continue
 		}
 		var md *model.Device
 		var key string
-		if r != nil && r.DeviceID != "" && devs[r.DeviceID] != nil {
+		if onDevice(r, devs) {
 			md = adapt.Device(devs[r.DeviceID], areas)
+			key = md.UID()
 		} else {
 			name, _ := st.Attributes["friendly_name"].(string)
 			if name == "" {
 				name = id
 			}
-			md = adapt.OwnDevice(id, name)
+			md = adapt.OwnDevice(in.Own.identity(id, r), name)
+			// The endpoint's key, not the device's identity: a store may hold
+			// two entities' keys under one entity id ([Own]).
+			key = ownKey(md, id, r).String()
 		}
-		key = md.UID()
 		v.Device = md.Name.Default
 		g := groups[key]
 		if g == nil {
@@ -212,7 +176,6 @@ func Assess(s *ha.Snapshot, in Input) ([]Verdict, []*Group) {
 			g.Names[id] = names[id]
 		}
 		g.Descs[id] = Describe(ent)
-		verdicts = append(verdicts, v)
 	}
 	out := make([]*Group, 0, len(keys))
 	for _, k := range keys {
@@ -237,6 +200,72 @@ func Assess(s *ha.Snapshot, in Input) ([]Verdict, []*Group) {
 		out = append(out, g)
 	}
 	return verdicts, out
+}
+
+// Decide is the rule's decision alone for each entity of s, by entity id:
+// [Assess]'s verdicts before anything is mapped.
+func Decide(s *ha.Snapshot, in Input) map[string]Verdict {
+	reg, devs := registries(s)
+	vs := decide(s, in.On(s), reg, devs, statesByID(s))
+	out := make(map[string]Verdict, len(vs))
+	for i := range vs {
+		out[vs[i].EntityID] = vs[i]
+	}
+	return out
+}
+
+func statesByID(s *ha.Snapshot) map[string]*ha.State {
+	out := make(map[string]*ha.State, len(s.States))
+	for i := range s.States {
+		out[s.States[i].EntityID] = &s.States[i]
+	}
+	return out
+}
+
+// decide is the rule's decision for every candidate of s, in order.
+func decide(s *ha.Snapshot, in Input, reg map[string]*ha.EntityEntry, devs map[string]*ha.DeviceEntry, states map[string]*ha.State) []Verdict {
+	unreadEnt := map[string]bool{}
+	for _, id := range s.Skipped.Entities {
+		unreadEnt[id] = true
+	}
+	unreadDev := map[string]bool{}
+	for _, id := range s.Skipped.Devices {
+		unreadDev[id] = true
+	}
+	labels := Labels(s)
+	order := candidates(s)
+	verdicts := make([]Verdict, 0, len(order))
+	for _, id := range order {
+		r, st := reg[id], states[id]
+		e := ruleEntity(s, id, r, devs)
+		d := in.Rule.Decide(e, labels)
+		v := Verdict{EntityID: id, Exposed: d.Exposed, ExposeReason: text.Clean(d.Reason), Source: d.Source}
+		for _, l := range e.Labels {
+			if n := labels[l]; n != "" {
+				v.Labels = append(v.Labels, text.Clean(n))
+			} else {
+				v.Labels = append(v.Labels, l)
+			}
+		}
+		if onDevice(r, devs) {
+			v.Device = deviceName(devs[r.DeviceID])
+		}
+		if st != nil {
+			name, _ := st.Attributes["friendly_name"].(string)
+			v.Name = text.Clean(name)
+		}
+		if d.Exposed && st == nil {
+			v.Exposed, v.NoState, v.ExposeReason = false, true, v.ExposeReason+"; no state yet"
+		}
+		switch {
+		case unreadEnt[id]:
+			v.Exposed, v.NoState, v.ExposeReason = false, false, UnreadEntity
+		case r != nil && unreadDev[r.DeviceID]:
+			v.Exposed, v.NoState, v.ExposeReason = false, false, UnreadDevice
+		}
+		verdicts = append(verdicts, v)
+	}
+	return verdicts
 }
 
 // unmappable makes v unmappable before go-hamapping for reason: the
@@ -266,7 +295,9 @@ func OversizedReason(n int) string {
 	return fmt.Sprintf("state over %d KiB (%d bytes): its attributes were dropped, so it is not mapped until a state under the cap", ha.MaxStateBytes>>10, n)
 }
 
-// MergeVerdicts merges go-hamapping's verdicts mv into the candidates'.
+// MergeVerdicts merges go-hamapping's verdicts mv — of every planned
+// group, in one call, since each one indexes all candidates — into the
+// candidates'.
 func MergeVerdicts(verdicts []Verdict, mv []hamapping.Verdict) {
 	idx := map[string]int{}
 	for i := range verdicts {
@@ -381,10 +412,12 @@ func mapWith(policies gfsurface.Policies, g *Group, entities []model.Entity, por
 // with in.Ports; nothing is built.
 func Dry(s *ha.Snapshot, in Input) []Verdict {
 	verdicts, groups := Assess(s, in)
+	var all []hamapping.Verdict
 	for _, g := range groups {
 		_, mv, _ := Map(g, g.Entities, in.Ports) // an error is in the verdicts
-		MergeVerdicts(verdicts, mv)
+		all = append(all, mv...)
 	}
+	MergeVerdicts(verdicts, all)
 	return verdicts
 }
 
@@ -399,32 +432,4 @@ func Candidates(s *ha.Snapshot, in Input) map[string]*Verdict {
 		out[vs[i].EntityID] = &vs[i]
 	}
 	return out
-}
-
-// RemovedKey is the stable key go-hamapping gives entityID's endpoint
-// (hamapping.StableKey with [MapOptions]), read from s, or nil when s is
-// nil or has no registry entry for it.
-func RemovedKey(s *ha.Snapshot, entityID string) device.SourceKey {
-	if s == nil {
-		return nil
-	}
-	for i := range s.Entities {
-		r := &s.Entities[i]
-		if r.EntityID != entityID || r.ID == "" {
-			continue
-		}
-		md := adapt.OwnDevice(entityID, "")
-		for j := range s.Devices {
-			if r.DeviceID != "" && s.Devices[j].ID == r.DeviceID {
-				areas := map[string]string{}
-				for _, a := range s.Areas {
-					areas[a.AreaID] = a.Name
-				}
-				md = adapt.Device(&s.Devices[j], areas)
-			}
-		}
-		regs := map[string]*ha.EntityEntry{entityID: r}
-		return hamapping.StableKey(md, &model.Basic{EntityKey: entityID}, MapOptions(regs, nil, nil))
-	}
-	return nil
 }

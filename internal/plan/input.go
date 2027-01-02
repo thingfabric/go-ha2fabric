@@ -34,6 +34,9 @@ type Input struct {
 	// --dump-plan and the web UI's previews; the bridge maps with its
 	// live hosts. MapOptions hands it through unchanged.
 	Ports func(model.Entity) any
+	// Own are the identities of the entities without a device ([OwnFrom]).
+	// They name endpoints only: a plan without a node has none.
+	Own Own
 }
 
 // Overrides are the web UI's overrides; *selection.Store implements it.
@@ -120,6 +123,9 @@ const (
 	WarnLabelAmbiguous = "label_ambiguous"
 	// WarnExcludeUnmatched: an EXCLUDE entry matches no entity.
 	WarnExcludeUnmatched = "exclude_unmatched"
+	// WarnPatternNotNegated: an INCLUDE or EXCLUDE pattern has a class that
+	// looks negated ("[!a]") and is not.
+	WarnPatternNotNegated = "pattern_not_negated"
 )
 
 // Warning is one finding of the configuration against what Home Assistant
@@ -131,7 +137,8 @@ type Warning struct{ Code, Message string }
 // matches once such a label exists (an exclude label then excludes
 // nothing); each value that follows the label it named before a rename
 // (expose.Rule.LabelIDs); each exclude label that can name several labels;
-// and each exclude pattern that matches no entity. nil is none.
+// each exclude pattern that matches no entity; and each pattern with a class
+// that looks negated and is not. nil is none.
 func Warnings(in Input, s *ha.Snapshot) []Warning {
 	labels := Labels(s)
 	var out []Warning
@@ -156,6 +163,9 @@ func Warnings(in Input, s *ha.Snapshot) []Warning {
 		for _, p := range in.Rule.Unmatched(candidates(s)) {
 			add(WarnExcludeUnmatched, "EXCLUDE entry %q matches no entity; it excludes nothing now", p)
 		}
+	}
+	for _, p := range in.Rule.ShellNegated() {
+		add(WarnPatternNotNegated, "the pattern %q does not negate with \"!\": its class matches the characters it lists; to match every other character write [^a], not [!a]", p)
 	}
 	return out
 }

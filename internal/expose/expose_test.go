@@ -5,7 +5,6 @@ package expose
 
 import (
 	"slices"
-	"strings"
 	"testing"
 )
 
@@ -173,8 +172,7 @@ func TestExcludeByEveryLabelItCanName(t *testing.T) {
 	}
 }
 
-// TestPatterns: a pattern is read in either case, and a class negated the
-// shell's way is refused instead of matching the opposite.
+// TestPatterns: a pattern is read in either case.
 func TestPatterns(t *testing.T) {
 	r := Rule{Assist: true, Exclude: []string{"Lock.Front", "LIGHT.*", "sensor.[^a]*"}}
 	for id, want := range map[string]bool{"lock.front": true, "light.a": true, "lock.back": false, "sensor.b": true, "sensor.a": false} {
@@ -182,14 +180,28 @@ func TestPatterns(t *testing.T) {
 			t.Errorf("%s excluded %v, want %v", id, !d.Exposed, want)
 		}
 	}
-	if err := (Rule{Exclude: []string{"lock.[!f]*"}}).Validate(); err == nil || !strings.Contains(err.Error(), "[^a]") {
-		t.Errorf("Validate: %v", err)
-	}
 	if err := r.Validate(); err != nil {
 		t.Error(err)
 	}
 	if got := r.Unmatched([]string{"light.a", "sensor.a"}); !slices.Equal(got, []string{"Lock.Front", "sensor.[^a]*"}) {
 		t.Errorf("Unmatched %q", got)
+	}
+}
+
+// TestShellNegatedClass: "[!f]" matches the characters it lists, the "!"
+// among them; the rule is valid and names the pattern.
+func TestShellNegatedClass(t *testing.T) {
+	r := Rule{Assist: true, Include: []string{"lock.[!f]*", "sensor.[^a]*"}, Exclude: []string{"lock.[!f]*", "light.[!k]*"}}
+	if err := r.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]bool{"lock.front": false, "lock.back": true, "light.kitchen": false, "light.hall": true} {
+		if d := r.Decide(Entity{EntityID: id, ExposedToAssist: true}, nil); d.Exposed != want {
+			t.Errorf("%s exposed %v, want %v", id, d.Exposed, want)
+		}
+	}
+	if got := r.ShellNegated(); !slices.Equal(got, []string{"lock.[!f]*", "light.[!k]*"}) {
+		t.Errorf("ShellNegated %q", got)
 	}
 }
 

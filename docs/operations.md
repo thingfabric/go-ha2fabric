@@ -184,7 +184,9 @@ warn once more when it is still pending after two minutes, and
 page and `GET /api/v1/nodes` show `state: pending` and since when, and to an
 administrator the reason: Home Assistant refuses the token, is not
 connected, its list could not be read — retrying; the error is in the log
-only, `bridge.sync_failed` —, or the list is being read. The node's other
+only, `bridge.sync_failed` —, or the list is being read. A Home Assistant
+that is connected and still starting, or in recovery mode, is waited for in
+the same way (What the daemon reads and writes). The node's other
 routes answer `503 node_pending`. A node created in the web UI is answered
 within 10 seconds, pending if Home Assistant has not answered by then; an
 erased node's come-back is pending when the erase returns. A node whose
@@ -421,9 +423,10 @@ set the variable (`-v /path/ca.pem:/ca.pem:ro -e SSL_CERT_FILE=/ca.pem`).
 | Command | When | Home Assistant core at 2026.12.2 |
 | --- | --- | --- |
 | `auth` | each connection | `websocket_api/auth.py:25-46` |
-| `subscribe_events` `state_changed`, `entity_registry_updated`, `device_registry_updated`, `label_registry_updated` | each connection | `websocket_api/commands.py:192-231`; `helpers/label_registry.py:23-26` |
-| `config/entity_registry/list`, `config/device_registry/list`, `config/area_registry/list`, `config/label_registry/list`, `get_states`, `get_config`, `homeassistant/expose_entity/list` | each connection and each registry change, one read shared by every node on the connection; a sync that failed is retried after 5 s, doubling to 5 minutes | `config/entity_registry.py:43-68`, `config/device_registry.py:75-101`, `config/area_registry.py:23-37`, `config/label_registry.py:26-40`, `websocket_api/commands.py:463-479, 752-760`, `homeassistant/exposed_entities.py:585-610` |
+| `subscribe_events` `state_changed`, `entity_registry_updated`, `device_registry_updated`, `label_registry_updated`, `core_config_updated` | each connection | `websocket_api/commands.py:192-231`; `helpers/label_registry.py:23-26`; `core.py:589-591, 626-628` |
+| `config/entity_registry/list`, `config/device_registry/list`, `config/area_registry/list`, `config/label_registry/list`, `get_states`, `get_config`, `homeassistant/expose_entity/list` | each connection and each registry change, one read shared by every node on the connection, `get_config` first; a sync that failed is retried after 5 s, doubling to 5 minutes | `config/entity_registry.py:43-68`, `config/device_registry.py:75-101`, `config/area_registry.py:23-37`, `config/label_registry.py:26-40`, `websocket_api/commands.py:463-479, 752-760`, `homeassistant/exposed_entities.py:585-610` |
 | `entity/source`, `subscribe_entities`, `unsubscribe_events` | in place of `get_states`, once that was too large to arrive (below) | `websocket_api/commands.py:532-625, 947-975, 325-342` |
+| `get_config` | every 30 s as well, while Home Assistant is connected and not ready (below) | `websocket_api/commands.py:752-760`, `core_config.py:712-714` |
 | `homeassistant/expose_entity/list` | every 15 s as well, with `EXPOSE_ASSIST`, one read shared by the nodes (Exposure without a registry entry) | `homeassistant/exposed_entities.py:182-247, 585-610` |
 | `call_service` | a controller's command | `websocket_api/commands.py:345-374` |
 | `ping` | every 30 s | `websocket_api/commands.py:824-830` |
@@ -437,14 +440,33 @@ authenticates and drops at once is not retried every second. A token Home
 Assistant refuses (`auth_invalid`) is retried after five minutes, doubling
 to hourly, and shown as the status warning `ha_token_refused` until an
 authentication succeeds (`ha.token_refused` in the log); the daemon keeps
-running and its nodes serve their last state. After each reconnect the
-daemon reads everything again, the states first. An entry that does not
+running, and every device stays and is unreachable. After each reconnect the
+daemon reads everything again, the states before the registries.
+
+Home Assistant answers before it is ready. While it starts, the entities of
+an integration that is not set up yet have no state; in recovery mode its
+entity, device and label registries are empty
+(`bootstrap.py:492-504`, `helpers/registry.py:91-98`). Read as they are,
+these lists would take every device off the controllers. The bridge
+therefore treats a Home Assistant whose state is not `RUNNING`, or that is in
+recovery mode, as one that is away: every device stays and is unreachable,
+commands are refused, none is added or removed, and a node that has not
+started waits. It reads again at `core_config_updated`, which Home Assistant
+sends when it has started, and every 30 seconds besides. There is no limit to
+the wait. The log says `bridge.waiting` once; the status page shows
+`ha_recovery_mode` at once and `ha_starting` when the start takes longer than
+five minutes. The two intervals are this daemon's judgement.
+
+An entry that does not
 decode (a field of an unexpected type) costs that entry, not the whole
 list, and `ha.entry_skipped` is logged once per list. A state's entity
 stays out until its next state. An entity registry entry's entity, and
 every entity of a device registry entry, is not exposed while the entry
 does not decode — its hidden and disabled flags and its labels are
-unknown — and the web UI shows why; an entry whose id cannot be read
+unknown — and the web UI shows why. An exposed entity that had no state gets
+its device with its first state; when the states Home Assistant lists do not
+have it then either, the daemon reads again after 5 s at the earliest,
+doubling to 5 minutes. An entry whose id cannot be read
 fails the sync. A label registry entry that does not decode fails the
 sync while `INCLUDE_LABELS` or `EXCLUDE_LABELS` name labels (an exclude
 label would exclude nothing), and is left out otherwise; so is an area.
@@ -520,7 +542,8 @@ The lines to know:
 | `ha.states_in_parts` | warn | All states together did not fit one message (`error`); they are read in parts from now on (What the daemon reads and writes). |
 | `ha.message_too_large` | warn | A command's result was over 64 MiB and was read past (`max`); the command failed, the connection stays. |
 | `ha.state_oversized` | warn, then debug | A state over 256 KiB, or one with large attributes among states that are too large altogether (`entity_id`, `bytes`, `max`), in `get_states` or a `state_changed`; its attributes were dropped, and the entity is unmappable until a state under the cap (its plan line says so). At warn the first time per entity (a `state_changed` once for each node's bridge). |
-| `bridge.synced` | info | A sync: candidates, devices, endpoints added, replaced, removed. |
+| `bridge.synced` | info, debug | A sync: candidates, devices, endpoints added, replaced, removed. At debug when it changed no endpoint and the one before it succeeded. |
+| `bridge.waiting` | warn | Home Assistant is connected and not ready (`reason`): it is still starting or in recovery mode. Every device stays and is unreachable until it is (What the daemon reads and writes). Logged when the reason changes; the next `bridge.synced` ends it. |
 | `bridge.sync_failed` | error | A sync could not read Home Assistant (`error`); the endpoints stay as the last sync left them. A batch go-fabric refused in part (`bridge.batch`) counts as a failed sync too. While Home Assistant stays connected it is tried again after 5 seconds, doubling to 5 minutes, until a sync succeeds; from the second failure in a row the status page shows `sync_failed`. |
 | `bridge.queue_full` | error | Home Assistant sent events faster than the bridge applies them; a re-sync follows once the queue is drained. One line at the first dropped event, then one every 10 seconds with the count (`dropped`) while events keep being dropped. |
 | `bridge.command_dropped` | error | More than 16 commands of one entity (`entity`) were waiting; the oldest was dropped for the newest (Commands). Logged as `bridge.queue_full` is: the first (`entity`), then a count every 10 seconds. |
@@ -537,6 +560,7 @@ The lines to know:
 | `bridge.label_unresolved` | warn | A label of `INCLUDE_LABELS`/`EXCLUDE_LABELS` names no Home Assistant label; it is used as a label id, or follows a renamed label by its id; an exclude label that names no label excludes nothing. Logged when the set changes; also on the web UI's status page. |
 | `bridge.label_ambiguous` | warn | A label of `EXCLUDE_LABELS` can name several Home Assistant labels; each of them excludes (Labels). Also on the web UI's status page. |
 | `bridge.exclude_unmatched` | warn | An entry of `EXCLUDE` matches no entity and excludes nothing: a typo, or an entity that is gone. Also on the web UI's status page (`exclude_unmatched`). |
+| `bridge.pattern_not_negated` | warn | A pattern of `INCLUDE` or `EXCLUDE` has a class such as `[!a]`, which does not negate: it matches the characters it lists, `!` and `a`. Write `[^a]` to match every other character; a pattern that is meant as it reads can list the `!` later in the class (`[a!]`). Also on the web UI's status page (`pattern_not_negated`). |
 | `bridge.selection_applied` | info | The web UI stored overrides. |
 | `bridge.forget` | info | An entity removed from Home Assistant's registry: its endpoint number is forgotten (`entity`, `key`); created again, it gets a fresh one. |
 | `selection.corrupt` | warn | `selection.json` did not parse and was moved aside (`moved_to`); `restored` names the last-good copy read instead, empty when none could be (Files); also on the web UI's status page. |
@@ -889,11 +913,15 @@ and the deciding layer (`rule:assist`, `rule:include`, `rule:label`,
 `rule:exclude`, `override:on`, `override:off`, `disabled`, `hidden`).
 Preview shows the verdicts a change would bring (go-hamapping's `Map`
 without building); apply stores the overrides in `selection.json` and
-re-plans the bridge before it answers. Turning an entity back to what the
+re-plans the bridge before it answers. While Home Assistant is away the
+choice is stored and shown, and the devices follow once it is back. Turning an entity back to what the
 rule itself decides removes its override; one turned off while it is
 disabled, hidden or without a state keeps the "off" for when it is back. An entity turned off and on again gets
 its endpoint number back — as does one disabled, hidden or left out by the
-rule and then brought back. Only an entity deleted from Home Assistant's
+rule and then brought back, and one whose entity id changes, also while the
+daemon is stopped. An entity without a registry entry — YAML without a
+`unique_id` — is known by its entity id alone, so renamed it is a new device:
+give it a `unique_id`. Only an entity deleted from Home Assistant's
 entity registry loses its number (`bridge.forget`): Home Assistant gives a
 re-created entity its old registry id, but the bridge serves it under a
 fresh number, as a new device. One deleted and re-created within the
@@ -911,7 +939,10 @@ ProductName, cut to 32 bytes (go-hamapping `docs/by_design.md` at
 v0.21.0); it states no ProductLabel, VendorID or ProductID. The status page
 lists the configuration's warnings: unresolved label values
 (`label_unresolved`), a sync with Home Assistant that keeps failing
-(`sync_failed`, with the error; `bridge.sync_failed` or `bridge.batch` in Logs), an overrides file moved aside at start
+(`sync_failed`, with the error; `bridge.sync_failed` or `bridge.batch` in Logs), a
+pattern whose class only looks negated (`pattern_not_negated`), a Home
+Assistant in recovery mode or one that does not finish its start
+(`ha_recovery_mode`, `ha_starting`; What the daemon reads and writes), an overrides file moved aside at start
 (`selection_corrupt`), the token sent unencrypted (`token_in_clear`,
 The token), the token refused by Home Assistant (`ha_token_refused`,
 What the daemon reads and writes), the public test passcode (`passcode_test_value`, Pairing), a

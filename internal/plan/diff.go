@@ -63,8 +63,9 @@ type Changes[E any] struct {
 
 // Diff is the batch that brings old to next. next is in the order
 // [Assess] returns the groups; a group whose Sig is old's is kept, with
-// no operation. forget is the stable key of every entity removed from
-// Home Assistant's registry since the last sync, by entity id.
+// no operation. forget are the stable keys whose numbers are to be freed:
+// of the entities removed from Home Assistant's registry since the last
+// sync, and the ones an entity left behind ([OwnFrom]).
 //
 // A group only in old is removed and a group only in next added; a group
 // in both with another Sig is replaced key by key: Replace for a key both
@@ -74,7 +75,7 @@ type Changes[E any] struct {
 // keeps its endpoint; one whose key no group dropped is forgotten all
 // the same, freeing the number of an entity that was not served. Removed
 // groups and those trailing forgets are in sorted key order.
-func Diff[E any](old map[string]*Built[E], next []*Built[E], forget map[string]device.SourceKey) Changes[E] {
+func Diff[E any](old map[string]*Built[E], next []*Built[E], forget []Gone) Changes[E] {
 	ch := Changes[E]{Forgotten: map[string]string{}}
 	planned := make(map[string]bool, len(next))
 	live := map[string]bool{}
@@ -85,10 +86,10 @@ func Diff[E any](old map[string]*Built[E], next []*Built[E], forget map[string]d
 		}
 	}
 	keys := map[string]device.SourceKey{}
-	for id, k := range forget {
-		if !live[k.String()] {
-			ch.Forgotten[k.String()] = id
-			keys[k.String()] = k
+	for _, f := range forget {
+		if k := f.Key.String(); !live[k] {
+			ch.Forgotten[k] = f.Entity
+			keys[k] = f.Key
 		}
 	}
 	dropped := map[string]bool{}

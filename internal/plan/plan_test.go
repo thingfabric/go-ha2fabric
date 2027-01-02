@@ -203,6 +203,11 @@ func TestWarnings(t *testing.T) {
 	if len(un) != 1 || un[0].Code != plan.WarnExcludeUnmatched || !strings.Contains(un[0].Message, `"lock.frnt"`) {
 		t.Fatalf("unmatched warning %q", un)
 	}
+	// A class that only looks negated is named with the spelling that negates.
+	nn := plan.Warnings(plan.Input{Rule: expose.Rule{Include: []string{"lock.[!f]*", "lock.[^f]*"}}}, labels)
+	if len(nn) != 1 || nn[0].Code != plan.WarnPatternNotNegated || !strings.Contains(nn[0].Message, `"lock.[!f]*"`) || !strings.Contains(nn[0].Message, "[^a]") {
+		t.Fatalf("negation warning %q", nn)
+	}
 	labels.Labels = append(labels.Labels, ha.Label{LabelID: "matter_2", Name: "not_on_bridge"})
 	am := plan.Warnings(plan.Input{Rule: expose.Rule{ExcludeLabels: []string{"not_on_bridge"}}}, labels)
 	if len(am) != 1 || am[0].Code != plan.WarnLabelAmbiguous || !strings.Contains(am[0].Message, `["matter_2" "not_on_bridge"]`) {
@@ -227,14 +232,14 @@ func TestRemovedKey(t *testing.T) {
 		}
 	}
 	for _, id := range []string{"light.kitchen", "sensor.outdoor"} {
-		if k := plan.RemovedKey(s, id); k == nil || served[id] == "" || k.String() != served[id] {
+		if k := plan.RemovedKey(s, nil, id); k == nil || served[id] == "" || k.String() != served[id] {
 			t.Errorf("%s: %v, served as %q", id, k, served[id])
 		}
 	}
-	if k := plan.RemovedKey(s, "sensor.legacy_yaml"); k != nil {
+	if k := plan.RemovedKey(s, nil, "sensor.legacy_yaml"); k != nil {
 		t.Errorf("an entity without a registry entry: %v", k)
 	}
-	if k := plan.RemovedKey(nil, "light.kitchen"); k != nil {
+	if k := plan.RemovedKey(nil, nil, "light.kitchen"); k != nil {
 		t.Errorf("no snapshot: %v", k)
 	}
 }

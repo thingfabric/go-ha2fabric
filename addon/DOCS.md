@@ -51,7 +51,8 @@ choices win over the lists, never over disabled or hidden, and live in
 `/data/selection.json`.
 
 `include` and `exclude` take entity ids or globs: `light.*`,
-`sensor.*_temperature`. The add-on never changes Home Assistant's exposure
+`sensor.*_temperature`, `lock.[^a]*` (a class negates with `^`, not with
+`!`). The add-on never changes Home Assistant's exposure
 settings. The web UI's selection page lists every candidate with its
 labels, what decided and go-hamapping's verdict.
 
