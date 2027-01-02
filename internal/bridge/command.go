@@ -57,7 +57,8 @@ func maxAge(sc ha.ServiceCall) time.Duration {
 
 // maxWaiting is how many commands of one entity wait behind the one that
 // runs. Those that set something replace each other ([lane.supersede]), so
-// only commands that count, toggle or trigger can fill it. This module's
+// only commands that count, toggle or trigger, or settings of different kinds
+// in turn, can fill it. This module's
 // judgement: a button held for a few seconds.
 const maxWaiting = 16
 
@@ -111,17 +112,24 @@ func (l *lane) next() (q queuedCommand, stop, ok bool) {
 }
 
 // supersede takes out the waiting commands q leaves nothing of, and returns
-// them: those that set only what q sets.
+// them: the last ones, as far back as they set only what q sets. One before a
+// command of another kind stays, since that command may depend on it or change
+// what it means: a climate's setpoint is the heating or the cooling one by the
+// mode it is set in.
 func (l *lane) supersede(q queuedCommand) []queuedCommand {
-	var gone []queuedCommand
-	l.waiting = slices.DeleteFunc(l.waiting, func(w queuedCommand) bool {
-		covered := len(w.sets) > 0 && !slices.ContainsFunc(w.sets, func(s string) bool { return !slices.Contains(q.sets, s) })
-		if covered {
-			gone = append(gone, w)
-		}
-		return covered
-	})
+	i := len(l.waiting)
+	for i > 0 && covers(q.sets, l.waiting[i-1].sets) {
+		i--
+	}
+	gone := slices.Clone(l.waiting[i:])
+	l.waiting = slices.Delete(l.waiting, i, len(l.waiting))
 	return gone
+}
+
+// covers reports whether a command that sets later leaves nothing of one that
+// sets earlier; a command that sets nothing has an effect of its own.
+func covers(later, earlier []string) bool {
+	return len(earlier) > 0 && !slices.ContainsFunc(earlier, func(s string) bool { return !slices.Contains(later, s) })
 }
 
 // overflow takes one command out of a full lane: the oldest that sets

@@ -495,7 +495,7 @@ func (h *Host) Restored(ctx context.Context) error {
 		return err
 	}
 	// The allocated streams are the server's: no Set takes them, only the
-	// restore that brought them (go-fabric cluster/camera/avstream.go:599-601,
+	// restore that brought them (go-fabric cluster/camera/avstream.go:602-604,
 	// 652-662 at v0.52.0).
 	kit, ok := av.Underlying().(*gfcamera.AvStream)
 	if !ok {

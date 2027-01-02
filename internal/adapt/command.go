@@ -88,8 +88,7 @@ var services = map[string]map[string]string{
 }
 
 // Service is the call_service of a controller's command. cur is the
-// entity's current state, which a climate range setpoint completes (the
-// other bound of the range), a water heater's turning on and a media
+// entity's current state, which a water heater's turning on and a media
 // player's mute key read.
 func Service(cmd model.Command, cur *ha.State) (ha.ServiceCall, error) {
 	if cmd.Entity == nil {

@@ -77,8 +77,8 @@ func method(id, name, payload string) model.Command {
 	return model.Command{Entity: e, Method: name, Payload: []byte(payload)}
 }
 
-// TestStopDoesNotWaitForTheMovement: a cover's service may return only when
-// the movement is over, so the stop goes out beside the running call; a
+// TestStopDoesNotWaitForTheMovement: a cover's service may return long
+// after the command, so the stop goes out beside the running call; a
 // movement that waited before the stop is not sent, one asked for after it
 // follows in its place.
 func TestStopDoesNotWaitForTheMovement(t *testing.T) {
@@ -203,6 +203,43 @@ func TestSettingsKeepTheirOrder(t *testing.T) {
 			t.Fatalf("%d commands counted as failed", n)
 		}
 	})
+}
+
+// TestSettingBeforeAnotherKindIsKept: what waits between two commands that set
+// the same may change what the first one means: a climate's setpoint is the
+// heating one before a mode change and the cooling one after it, and a mode
+// holds for the setpoint that follows it.
+func TestSettingBeforeAnotherKindIsKept(t *testing.T) {
+	const id = "climate.hall"
+	mode := func(m string) model.Command { return method(id, hamapping.MethodMode, m) }
+	temp := func(v string) model.Command { return method(id, hamapping.MethodTemperature, v) }
+	for name, c := range map[string]struct {
+		send []model.Command
+		want []string
+	}{
+		"setpoint, mode, setpoint": {
+			[]model.Command{mode("heat"), temp("21"), mode("cool"), temp("24"), temp("25")},
+			[]string{"0s set_hvac_mode heat", "3s set_temperature 21", "6s set_hvac_mode cool", "9s set_temperature 25"},
+		},
+		"mode, setpoint, mode": {
+			[]model.Command{temp("20"), mode("heat"), temp("21"), mode("cool")},
+			[]string{"0s set_temperature 20", "3s set_hvac_mode heat", "6s set_temperature 21", "9s set_hvac_mode cool"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				_, up, send := timedBridge(t, id, allTake(3*time.Second))
+				for _, cmd := range c.send {
+					send(t.Context(), cmd)
+				}
+				time.Sleep(time.Minute)
+				synctest.Wait()
+				if got := up.calls(); !slices.Equal(got, c.want) {
+					t.Fatalf("calls %q, want %q", got, c.want)
+				}
+			})
+		})
+	}
 }
 
 // TestFullQueueKeepsTheSetting: each toggle and each volume step counts, so

@@ -745,14 +745,17 @@ controller meant when it sent it:
   one after the other, in their order; those of different entities run side
   by side. A script or a device whose service hangs — a call may take 30
   seconds — delays its own next commands only.
-- **A stop does not wait.** Some covers' services return only when the
-  movement is over. Stopping a cover goes to Home Assistant at once, beside
+- **A stop does not wait.** Some covers' services return late: a template
+  cover's when its script has run, others a fixed time after the command.
+  Stopping a cover goes to Home Assistant at once, beside
   the call that still runs; the cover's commands that waited are not sent,
   and what is asked for after the stop follows it.
-- **The newest value counts.** A waiting command goes when a later one sets
+- **The newest value counts.** A waiting command goes when the next one sets
   the same thing: a slider's earlier positions, brightnesses and setpoints,
-  a lock behind a newer unlock. So at most one of them waits behind the call
-  that runs, and the last value is the one sent. Commands that count, toggle
+  a lock behind a newer unlock, an off behind a newer on. So at most one of them
+  waits behind the call that runs, and the last value is the one sent. A
+  setpoint followed by a mode and another setpoint is sent as all three: the
+  mode decides what the first one meant. Commands that count, toggle
   or trigger — a volume step, a button, a script — replace nothing. At most
   16 commands of an entity wait; past that the oldest that sets no value goes
   (`bridge.command_dropped`).
