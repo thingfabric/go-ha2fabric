@@ -311,6 +311,8 @@ func TestUnchangedSyncIsQuiet(t *testing.T) {
 		ls := l.levels("bridge.synced")
 		return ls[len(ls)-1]
 	}
+	// The bridge is ready a moment before it says so in the log.
+	e.eventually("the first sync's line", func() bool { return len(l.levels("bridge.synced")) > 0 })
 	if first := l.levels("bridge.synced"); first[0] != slog.LevelInfo {
 		t.Errorf("the first sync at %v", first[0])
 	}
