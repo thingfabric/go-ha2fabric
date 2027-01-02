@@ -403,13 +403,14 @@ func (e *NotReadyError) Error() string {
 }
 
 // Ready is nil when the lists of Home Assistant are the installation's, else
-// a [*NotReadyError]. While Home Assistant starts, the entities of an
-// integration that is not set up yet have no state; in recovery mode the
+// a [*NotReadyError]. While the state is NOT_RUNNING, a registered entity whose
+// integration is not set up yet has no state (at the start event Home Assistant
+// writes unavailable for each, helpers/entity_registry.py:3029-3039); in recovery mode the
 // entity, device and label registries are loaded empty and the state is
 // RUNNING all the same (homeassistant/bootstrap.py:492-504,
 // helpers/registry.py:91-98 at 2026.12.2). A config without a state is a
 // running one's, as the Supervisor reads it (supervisor
-// homeassistant/api.py:631-635 at 763328c).
+// homeassistant/api.py:620, 631-635 at 763328c).
 func (c *Config) Ready() error {
 	if c.RecoveryMode || c.State != "" && c.State != StateRunning {
 		return &NotReadyError{State: c.State, RecoveryMode: c.RecoveryMode}

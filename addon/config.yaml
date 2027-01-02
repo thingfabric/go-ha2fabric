@@ -83,10 +83,13 @@ apparmor: true
 
 # No `watchdog` URL: the image's HEALTHCHECK (addon/Dockerfile) asks the daemon
 # on its local socket whether it is alive, and with the user's watchdog switch
-# on, the Supervisor restarts an unhealthy add-on, five attempts in a row at
-# most (supervisor docker/monitor.py:136-137, apps/app.py:2343-2352,
-# apps/const.py:101 at 763328c). A URL would name the web UI's port, which
-# another program may hold while every node runs.
+# on, the Supervisor restarts an unhealthy add-on (supervisor
+# docker/monitor.py:136-137, apps/app.py:2343-2352 at 763328c). Its limit of
+# five attempts (apps/const.py:101, apps/app.py:2200-2229) counts within one
+# call, which returns while the container is starting: with this check's start
+# period it bounds an add-on that ends, not one that does not answer. A URL
+# would name the web UI's port, which another program may hold while every node
+# runs.
 
 ingress: true
 ingress_port: 8486

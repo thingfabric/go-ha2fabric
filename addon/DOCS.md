@@ -188,8 +188,8 @@ add-on's log, report it with that log; the host's log may not show the denial.
 Turn on the add-on's **Watchdog** switch to have the Supervisor start the
 add-on again when it ends or stops answering. The add-on is asked inside its
 container whether it is alive, every 30 seconds; after three failures in a row
-the Supervisor restarts it, and gives up after five attempts with an entry under
-Repairs. Home Assistant being away, a port another program holds or a node that
+the Supervisor restarts it, each time. An add-on that ends again right after its
+start is given up after five attempts, with an entry under Repairs. Home Assistant being away, a port another program holds or a node that
 does not start do not restart it: the add-on tries those again by itself and
 says so on the status page. Until the add-on's first answer, a few seconds after
 its start, Home Assistant shows it as starting.

@@ -1218,7 +1218,7 @@ func (b *Bridge) read(ctx context.Context, since time.Time) (*reading, error) {
 // storedKeys are the keys the node holds an endpoint number for: the served
 // endpoints', and those of an earlier run or of an endpoint taken off
 // (node.Aggregator.Retained, which before a start's first batch lists all of
-// them: go-fabric node/reserve.go:527-581 at v0.52.0).
+// them: go-fabric node/reserve.go:526-577 at v0.52.0).
 func (b *Bridge) storedKeys(ctx context.Context) ([]plan.StoredKey, error) {
 	agg := b.n.Aggregator()
 	retained, err := agg.Retained(ctx)

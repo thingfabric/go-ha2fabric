@@ -516,14 +516,16 @@ authentication succeeds (`ha.token_refused` in the log); the daemon keeps
 running, and every device stays and is unreachable. After each reconnect the
 daemon reads everything again, the states before the registries.
 
-Home Assistant answers before it is ready. While it starts, the entities of
-an integration that is not set up yet have no state; in recovery mode its
+Home Assistant answers before it is ready. While its state is `NOT_RUNNING`, a
+registered entity whose integration is not set up yet has no state (at the start
+event Home Assistant writes `unavailable` for each,
+`helpers/entity_registry.py:3029-3039`); in recovery mode its
 entity, device and label registries are empty
 (`bootstrap.py:492-504`, `helpers/registry.py:91-98`). Read as they are,
 these lists would take every device off the controllers. The bridge
 therefore treats a Home Assistant whose state is not `RUNNING`, or that is in
 recovery mode, as one that is away: every device stays and is unreachable,
-commands are refused, none is added or removed, and a node that has not
+no command is sent to Home Assistant, none is added or removed, and a node that has not
 started waits. It reads again at `core_config_updated`, which Home Assistant
 sends when it has started, and every 30 seconds besides. There is no limit to
 the wait. The log says `bridge.waiting` once; the status page shows
@@ -1198,10 +1200,14 @@ daemon's alone), or `--no-healthcheck`.
 
 In the add-on the Supervisor reads the same check: it shows the add-on as
 starting until the first answer, and with the user's **Watchdog** switch on it
-restarts an unhealthy add-on, five attempts in a row and ten in 30 minutes at
-most (supervisor `apps/const.py:101-103` at 763328c). The manifest declares no
-`watchdog` URL: that one asks a port, which another program may hold while
-every node runs.
+restarts an unhealthy add-on, each time it becomes so: one that never answers
+about every four and a half minutes. Its limit of five attempts, which ends in
+an entry under Repairs, holds for an add-on that ends again after its start
+(supervisor `apps/app.py:2200-2229`, `apps/const.py:101` at 763328c). So a local
+socket that cannot be opened for a reason that lasts (`ha2fabric.listener`)
+restarts the add-on over and over while the switch is on: turn the switch off
+until the cause is found. The manifest declares no `watchdog` URL: that one asks
+a port, which another program may hold while every node runs.
 
 ## Pairing
 
