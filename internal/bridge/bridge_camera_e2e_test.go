@@ -402,3 +402,35 @@ func TestCameraReplacedEndsItsSessions(t *testing.T) {
 	e.eventually("Home Assistant's session closed", func() bool { return len(e.ha.Unsubscribed()) == 1 })
 	e.eventually("the End", func() bool { return len(kit.Named("camera.provider.signal.connecting")) == signals+1 })
 }
+
+// TestCameraStreamsOfTwoControllers: two requests that do not overlap get a
+// stream each, and the camera that leaves and comes back still has both as
+// they were asked for.
+func TestCameraStreamsOfTwoControllers(t *testing.T) {
+	const id = "camera.front_door"
+	e := newEnv(t, expose.Rule{Assist: true}, func(o *setup) { o.camera = true })
+	e.commission()
+	small, large := csdef.VideoResolutionStruct{Width: 640, Height: 480}, csdef.VideoResolutionStruct{Width: 1280, Height: 720}
+	for i, r := range [][2]csdef.VideoResolutionStruct{{large, large}, {small, small}} {
+		res, err := fabrictest.Invoke(e.ctx, e.pair, e.mustEndpoint(id), csdef.VideoStreamAllocateRequest{
+			StreamUsage: csdef.StreamUsageLiveView, VideoCodec: csdef.VideoCodecH264, MinFrameRate: 15, MaxFrameRate: 30,
+			MinResolution: r[0], MaxResolution: r[1], MinBitRate: 10000, MaxBitRate: 2000000, KeyFrameInterval: 4000,
+		})
+		var out csdef.VideoStreamAllocateResponse
+		if err != nil || out.DecodeTLV(res.Fields) != nil || out.VideoStreamId != uint16(i+1) {
+			t.Fatalf("request %d: stream %d, %v", i, out.VideoStreamId, err)
+		}
+	}
+	for _, exposed := range []bool{false, true} {
+		e.ha.SetExposed(id, exposed)
+		e.eventually("the camera's exposure", func() bool { _, ok := e.endpoint(id); return ok == exposed })
+	}
+	values, err := fabrictest.ReadCluster(e.ctx, e.pair, e.mustEndpoint(id), csdef.ClusterID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, _ := csdef.StateFrom(values)
+	if s := st.AllocatedVideoStreams; len(s) != 2 || s[0].MaxResolution != large || s[0].MinResolution != large || s[1].MaxResolution != small || s[1].MinResolution != small {
+		t.Fatalf("streams %+v", s)
+	}
+}

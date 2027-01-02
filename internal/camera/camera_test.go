@@ -668,9 +668,6 @@ func TestRefusedCommandsAndNominalStreams(t *testing.T) {
 		if err := fn(camera.NominalStreamID); err != nil {
 			t.Fatal(err)
 		}
-		if err := fn(2); !errors.Is(err, camera.ErrUnknownStream) {
-			t.Fatalf("stream 2: %v", err)
-		}
 	}
 }
 

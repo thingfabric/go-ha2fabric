@@ -14,8 +14,8 @@
 // to the controller's WebRtcTransportRequestor through the kit's
 // *camera.Provider signals (go-fabric docs/guides/camera.md:115-137 at
 // v0.52.0). It never touches the media: the video, audio and snapshot
-// streams it allocates are one nominal stream each, and a snapshot is
-// Home Assistant's camera proxy still.
+// streams it allocates are nominal, and a snapshot is Home Assistant's
+// camera proxy still.
 //
 // It is the one package that imports go-fabric's cluster/camera: the
 // signals are methods of *camera.Provider, and camera.ErrPayloadTooLarge
@@ -33,6 +33,7 @@ import (
 	_ "image/jpeg" // image.DecodeConfig reads the still's size
 	"log/slog"
 	"math"
+	"slices"
 	"sync"
 	"time"
 
@@ -65,9 +66,16 @@ const (
 	ReasonUnknown = wpdef.WebRTCEndReasonUnknownReason
 )
 
-// NominalStreamID is the id of the host's one video, audio and snapshot
-// stream.
+// NominalStreamID is the id of the host's one audio stream and of its first
+// video and snapshot stream.
 const NominalStreamID uint16 = 1
+
+// MaxStreams bounds a camera's allocated video streams, and its snapshot
+// streams. A request that no allocated stream covers gets one of its own, so
+// that two controllers' wishes never meet in a stream neither asked for; the
+// streams are stored, and only a controller's Deallocate gives one back. One
+// per session the camera can hold is as many as can be in use.
+const MaxStreams = MaxSessions
 
 // Errors of the host.
 var (
@@ -78,8 +86,9 @@ var (
 	// ErrProvideAnswer refuses ProvideAnswer: without a solicited offer
 	// there is no answer to take.
 	ErrProvideAnswer = errors.New("camera: no solicited offer awaits an answer")
-	// ErrUnknownStream is a stream id other than NominalStreamID.
-	ErrUnknownStream = errors.New("camera: no stream of the id")
+	// ErrTooManyStreams refuses a stream beyond MaxStreams; it travels with
+	// RESOURCE_EXHAUSTED.
+	ErrTooManyStreams = errors.New("camera: too many allocated streams")
 	// ErrNotJPEG is a still whose content type is not image/jpeg.
 	ErrNotJPEG = errors.New("camera: the still is not a JPEG")
 	// ErrClosed is an offer to a host that was closed.
@@ -464,18 +473,51 @@ func refuseMute(_ context.Context, next csdef.State, attrID datatype.AttributeID
 	return nil
 }
 
-// Unmute sets MicrophoneMuted back to false on the attached device when it is
-// true: the attribute is stored by the node, which restores a value written
-// before writes of it were refused when it takes the device in.
-func (h *Host) Unmute(ctx context.Context) error {
-	h.mu.Lock()
-	av := h.av
-	h.mu.Unlock()
-	if av == nil || !av.Get(ctx).MicrophoneMuted {
+// Restored corrects what the node restored on the attached device when it
+// took it in, after every batch: MicrophoneMuted true, which no controller
+// can write, goes back to false, and a stream whose smallest value is above
+// its largest goes, which two requests that did not overlap left behind.
+func (h *Host) Restored(ctx context.Context) error {
+	av := h.streamServer()
+	if av == nil {
 		return nil
 	}
-	off := false
-	return av.Set(ctx, csdef.Patch{MicrophoneMuted: &off})
+	st := av.Get(ctx)
+	var err error
+	if st.MicrophoneMuted {
+		off := false
+		err = av.Set(ctx, csdef.Patch{MicrophoneMuted: &off})
+	}
+	videos := slices.DeleteFunc(slices.Clone(st.AllocatedVideoStreams), impossibleVideo)
+	snapshots := slices.DeleteFunc(slices.Clone(st.AllocatedSnapshotStreams), impossibleSnapshot)
+	gone := len(st.AllocatedVideoStreams) - len(videos) + len(st.AllocatedSnapshotStreams) - len(snapshots)
+	if gone == 0 {
+		return err
+	}
+	// The allocated streams are the server's: no Set takes them, only the
+	// restore that brought them (go-fabric cluster/camera/avstream.go:599-601,
+	// 652-662 at v0.52.0).
+	kit, ok := av.Underlying().(*gfcamera.AvStream)
+	if !ok {
+		return errors.Join(err, fmt.Errorf("camera: %T takes no streams back", av.Underlying()))
+	}
+	if rerr := kit.RestoreAttributes(ctx, csdef.Patch{AllocatedVideoStreams: &videos, AllocatedSnapshotStreams: &snapshots}); rerr != nil {
+		return errors.Join(err, rerr)
+	}
+	h.log.Info("camera.streams_dropped", slog.Int("streams", gone), slog.String("hint", "no video or picture can meet them; the controller allocates a new one"))
+	return err
+}
+
+func impossibleVideo(s csdef.VideoStreamStruct) bool {
+	return s.MinFrameRate > s.MaxFrameRate || s.MinBitRate > s.MaxBitRate || impossible(s.MinResolution, s.MaxResolution)
+}
+
+func impossibleSnapshot(s csdef.SnapshotStreamStruct) bool {
+	return impossible(s.MinResolution, s.MaxResolution)
+}
+
+func impossible(lo, hi csdef.VideoResolutionStruct) bool {
+	return lo.Width > hi.Width || lo.Height > hi.Height
 }
 
 // Close ends every session with ReasonUnknown and stops the host. The
@@ -584,7 +626,7 @@ func (h *Host) ProvideOffer(ctx context.Context, args wpdef.OfferArgs) (wpdef.We
 
 	out := wpdef.WebRTCSessionStruct{
 		Id: args.SessionID, PeerNodeId: args.PeerNodeID, PeerEndpointId: args.OriginatingEndpointID,
-		StreamUsage: args.StreamUsage, VideoStreams: streams(args.VideoStreams), AudioStreams: streams(args.AudioStreams),
+		StreamUsage: args.StreamUsage, VideoStreams: streams(args.VideoStreams, h.firstVideo(ctx)), AudioStreams: streams(args.AudioStreams, NominalStreamID),
 		FabricIndex: args.FabricIndex,
 	}
 	if args.MetadataEnabled != nil {
@@ -595,16 +637,35 @@ func (h *Host) ProvideOffer(ctx context.Context, args wpdef.OfferArgs) (wpdef.We
 }
 
 // streams is the session's stream list: the first stream of the
-// validated list, the nominal stream when the list is empty, none when
-// the offer named no stream of the kind.
-func streams(l *[]uint16) *[]uint16 {
+// validated list, auto when the list is empty (the choice is the camera's),
+// none when the offer named no stream of the kind.
+func streams(l *[]uint16, auto uint16) *[]uint16 {
 	if l == nil {
 		return nil
 	}
 	if len(*l) > 0 {
 		return &[]uint16{(*l)[0]}
 	}
-	return &[]uint16{NominalStreamID}
+	return &[]uint16{auto}
+}
+
+// firstVideo is the video stream of a session whose offer leaves the choice
+// to the camera: the first allocated one.
+func (h *Host) firstVideo(ctx context.Context) uint16 {
+	if av := h.streamServer(); av != nil {
+		if all := av.Get(ctx).AllocatedVideoStreams; len(all) > 0 {
+			return all[0].VideoStreamId
+		}
+	}
+	return NominalStreamID
+}
+
+// streamServer is the attached device's stream management, nil before
+// AttachDevice.
+func (h *Host) streamServer() *csdef.Server {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.av
 }
 
 // ProvideIceCandidates implements wpdef.ProviderPort: each candidate goes
@@ -988,49 +1049,80 @@ func (f *failures) level(err error) slog.Level {
 	return slog.LevelWarn
 }
 
-// VideoStreamAllocate implements csdef.VideoStreamPort: the nominal stream.
-func (h *Host) VideoStreamAllocate(context.Context, csdef.VideoStreamStruct) (uint16, error) {
-	return NominalStreamID, nil
+// VideoStreamAllocate implements csdef.VideoStreamPort: an allocated stream
+// that covers the request, which the server narrows to it, else one of its
+// own.
+func (h *Host) VideoStreamAllocate(ctx context.Context, args csdef.VideoStreamStruct) (uint16, error) {
+	av := h.streamServer()
+	if av == nil {
+		return NominalStreamID, nil
+	}
+	if kit := av.Host(); kit != nil {
+		if id, ok := kit.ReusableVideoStreamID(args); ok {
+			return id, nil
+		}
+	}
+	all := av.Get(ctx).AllocatedVideoStreams
+	return freeStream(func(id uint16) bool {
+		return slices.ContainsFunc(all, func(s csdef.VideoStreamStruct) bool { return s.VideoStreamId == id })
+	})
+}
+
+// freeStream is the lowest stream id that is not taken, within MaxStreams.
+func freeStream(taken func(id uint16) bool) (uint16, error) {
+	for id := NominalStreamID; id < NominalStreamID+MaxStreams; id++ {
+		if !taken(id) {
+			return id, nil
+		}
+	}
+	return 0, fmt.Errorf("%w: at most %d: %w", ErrTooManyStreams, MaxStreams,
+		contract.StatusError{Status: contract.StatusResourceExhausted, Message: ErrTooManyStreams.Error()})
 }
 
 // VideoStreamAllocated implements csdef.VideoStreamPort: nothing to start.
 func (h *Host) VideoStreamAllocated(context.Context, csdef.VideoStreamStruct, csdef.StreamAllocationAction) {
 }
 
-// VideoStreamModify implements csdef.VideoStreamPort.
-func (h *Host) VideoStreamModify(_ context.Context, id uint16, _, _ *bool) error { return nominal(id) }
+// VideoStreamModify implements csdef.VideoStreamPort: the server knows the
+// stream, and a nominal one has nothing to change. So it is for the ports'
+// other Modify and Deallocate.
+func (h *Host) VideoStreamModify(context.Context, uint16, *bool, *bool) error { return nil }
 
 // VideoStreamDeallocate implements csdef.VideoStreamPort.
-func (h *Host) VideoStreamDeallocate(_ context.Context, id uint16) error { return nominal(id) }
+func (h *Host) VideoStreamDeallocate(context.Context, uint16) error { return nil }
 
-// AudioStreamAllocate implements csdef.AudioStreamPort: the nominal stream.
+// AudioStreamAllocate implements csdef.AudioStreamPort: the one nominal
+// stream, which the server leaves as it was first allocated.
 func (h *Host) AudioStreamAllocate(context.Context, csdef.AudioStreamStruct) (uint16, error) {
 	return NominalStreamID, nil
 }
 
 // AudioStreamDeallocate implements csdef.AudioStreamPort.
-func (h *Host) AudioStreamDeallocate(_ context.Context, id uint16) error { return nominal(id) }
+func (h *Host) AudioStreamDeallocate(context.Context, uint16) error { return nil }
 
-// SnapshotStreamAllocate implements csdef.SnapshotStreamPort: the nominal
-// stream.
-func (h *Host) SnapshotStreamAllocate(context.Context, csdef.SnapshotStreamStruct) (uint16, error) {
-	return NominalStreamID, nil
+// SnapshotStreamAllocate implements csdef.SnapshotStreamPort, as
+// VideoStreamAllocate.
+func (h *Host) SnapshotStreamAllocate(ctx context.Context, args csdef.SnapshotStreamStruct) (uint16, error) {
+	av := h.streamServer()
+	if av == nil {
+		return NominalStreamID, nil
+	}
+	if kit := av.Host(); kit != nil {
+		if id, ok := kit.ReusableSnapshotStreamID(args); ok {
+			return id, nil
+		}
+	}
+	all := av.Get(ctx).AllocatedSnapshotStreams
+	return freeStream(func(id uint16) bool {
+		return slices.ContainsFunc(all, func(s csdef.SnapshotStreamStruct) bool { return s.SnapshotStreamId == id })
+	})
 }
 
 // SnapshotStreamModify implements csdef.SnapshotStreamPort.
-func (h *Host) SnapshotStreamModify(_ context.Context, id uint16, _, _ *bool) error {
-	return nominal(id)
-}
+func (h *Host) SnapshotStreamModify(context.Context, uint16, *bool, *bool) error { return nil }
 
 // SnapshotStreamDeallocate implements csdef.SnapshotStreamPort.
-func (h *Host) SnapshotStreamDeallocate(_ context.Context, id uint16) error { return nominal(id) }
-
-func nominal(id uint16) error {
-	if id != NominalStreamID {
-		return fmt.Errorf("%w: %d", ErrUnknownStream, id)
-	}
-	return nil
-}
+func (h *Host) SnapshotStreamDeallocate(context.Context, uint16) error { return nil }
 
 // CaptureSnapshot implements csdef.SnapshotCapturePort: Home Assistant's
 // camera proxy still at the requested resolution, which Home Assistant

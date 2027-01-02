@@ -558,6 +558,7 @@ The lines to know:
 | `camera.candidates_exceeded` | warn | Home Assistant signalled more than 256 candidates in one session (`session`, `max`); the session ends. |
 | `camera.candidate_refused` | warn | A candidate of Home Assistant's that cannot be carried: over 1 KiB (`bytes`, `max`) or an `sdpMLineIndex` out of range; the session stays. |
 | `camera.close_overrun` | warn | A camera's sessions did not all end within the stop's deadline or `SignalTimeout` (`sessions`); the rest was abandoned. |
+| `camera.streams_dropped` | info | Stored streams of a camera no picture can meet were dropped (`streams`, see Cameras). |
 | `camera.signal_too_large` | error | A signal with an SDP did not fit the controller's UDP session; the session ends. See Cameras. |
 | `camera.signal_failed` | warn | A signal did not reach the controller (`command`, `error`); the session ends. |
 | `camera.snapshot_failed` | warn | A controller's snapshot failed at the camera proxy (`error`: off, refused, too large, no JPEG). Repeated with the same error it is a debug line, until a snapshot succeeds. |
@@ -759,9 +760,13 @@ Limits:
   streams: an offer with an audio section gets the camera's sound, also when
   the controller allocated video only.
 - The stream declaration is nominal: Home Assistant names no codec,
-  resolution or frame rate (`camera/entity.py:513-536`); the daemon
-  allocates one video, one audio and one snapshot stream and changes
-  nothing on a controller's parameters.
+  resolution or frame rate (`camera/entity.py:513-536`). A request for a
+  video or snapshot stream that an allocated one covers takes that one,
+  which narrows to the request; any other gets a stream of its own, at most
+  8 of each kind (RESOURCE_EXHAUSTED beyond, until a controller deallocates
+  one). There is one audio stream. The allocated streams are stored; one
+  whose smallest value is above its largest, which releases up to 0.22.0
+  could leave behind, is dropped at the start (`camera.streams_dropped`).
 - A still is at most 64000 bytes (go-fabric's large-message bound) and
   Home Assistant scales a JPEG down only, by fixed factors
   (`camera/img_util.py:18-36`): a controller that asks for a large
