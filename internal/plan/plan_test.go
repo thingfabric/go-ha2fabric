@@ -232,14 +232,14 @@ func TestRemovedKey(t *testing.T) {
 		}
 	}
 	for _, id := range []string{"light.kitchen", "sensor.outdoor"} {
-		if k := plan.RemovedKey(s, id); k == nil || served[id] == "" || k.String() != served[id] {
+		if k := plan.RemovedKey(s, nil, id); k == nil || served[id] == "" || k.String() != served[id] {
 			t.Errorf("%s: %v, served as %q", id, k, served[id])
 		}
 	}
-	if k := plan.RemovedKey(s, "sensor.legacy_yaml"); k != nil {
+	if k := plan.RemovedKey(s, nil, "sensor.legacy_yaml"); k != nil {
 		t.Errorf("an entity without a registry entry: %v", k)
 	}
-	if k := plan.RemovedKey(nil, "light.kitchen"); k != nil {
+	if k := plan.RemovedKey(nil, nil, "light.kitchen"); k != nil {
 		t.Errorf("no snapshot: %v", k)
 	}
 }

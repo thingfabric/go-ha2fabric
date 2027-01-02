@@ -24,7 +24,6 @@ import (
 	"sukramj.dev/go-hamqtt/model"
 	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/datatype"
-	"thingfabric.dev/go-fabric/device"
 	gfsurface "thingfabric.dev/go-fabric/surface"
 
 	"thingfabric.dev/go-ha2fabric/internal/adapt"
@@ -60,7 +59,7 @@ type Verdict struct {
 }
 
 // Group is one Home Assistant device's exposed entities, ready for
-// go-hamapping: the device, its entities in entity id order, their
+// go-hamapping: its key among the groups, the device, its entities in entity id order, their
 // registry entries, descriptions and web UI names by entity id, and the
 // signature that any change of them moves.
 type Group struct {
@@ -150,16 +149,19 @@ func Assess(s *ha.Snapshot, in Input) ([]Verdict, []*Group) {
 		}
 		var md *model.Device
 		var key string
-		if r != nil && r.DeviceID != "" && devs[r.DeviceID] != nil {
+		if onDevice(r, devs) {
 			md = adapt.Device(devs[r.DeviceID], areas)
+			key = md.UID()
 		} else {
 			name, _ := st.Attributes["friendly_name"].(string)
 			if name == "" {
 				name = id
 			}
-			md = adapt.OwnDevice(id, name)
+			md = adapt.OwnDevice(in.Own.identity(id, r), name)
+			// The endpoint's key, not the device's identity: a store may hold
+			// two entities' keys under one entity id ([Own]).
+			key = ownKey(md, id, r).String()
 		}
-		key = md.UID()
 		v.Device = md.Name.Default
 		g := groups[key]
 		if g == nil {
@@ -245,7 +247,7 @@ func decide(s *ha.Snapshot, in Input, reg map[string]*ha.EntityEntry, devs map[s
 				v.Labels = append(v.Labels, l)
 			}
 		}
-		if r != nil && r.DeviceID != "" && devs[r.DeviceID] != nil {
+		if onDevice(r, devs) {
 			v.Device = deviceName(devs[r.DeviceID])
 		}
 		if st != nil {
@@ -430,32 +432,4 @@ func Candidates(s *ha.Snapshot, in Input) map[string]*Verdict {
 		out[vs[i].EntityID] = &vs[i]
 	}
 	return out
-}
-
-// RemovedKey is the stable key go-hamapping gives entityID's endpoint
-// (hamapping.StableKey with [MapOptions]), read from s, or nil when s is
-// nil or has no registry entry for it.
-func RemovedKey(s *ha.Snapshot, entityID string) device.SourceKey {
-	if s == nil {
-		return nil
-	}
-	for i := range s.Entities {
-		r := &s.Entities[i]
-		if r.EntityID != entityID || r.ID == "" {
-			continue
-		}
-		md := adapt.OwnDevice(entityID, "")
-		for j := range s.Devices {
-			if r.DeviceID != "" && s.Devices[j].ID == r.DeviceID {
-				areas := map[string]string{}
-				for _, a := range s.Areas {
-					areas[a.AreaID] = a.Name
-				}
-				md = adapt.Device(&s.Devices[j], areas)
-			}
-		}
-		regs := map[string]*ha.EntityEntry{entityID: r}
-		return hamapping.StableKey(md, &model.Basic{EntityKey: entityID}, MapOptions(regs, nil, nil))
-	}
-	return nil
 }

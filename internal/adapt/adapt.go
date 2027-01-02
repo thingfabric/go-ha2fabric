@@ -34,8 +34,8 @@ const (
 	// NamespaceDevice is a registry device: its id, Home Assistant's
 	// stable device identity (helpers/device_registry.py DeviceEntry.id).
 	NamespaceDevice = "ha"
-	// NamespaceEntity is the device of an entity that has none: its
-	// entity id.
+	// NamespaceEntity is the device of an entity that has none: the
+	// identity the plan chose for it (plan.Own).
 	NamespaceEntity = "ha-entity"
 )
 
@@ -77,10 +77,12 @@ func Device(d *ha.DeviceEntry, areas map[string]string) *model.Device {
 }
 
 // OwnDevice is the device of an entity without a registry device: one
-// device per entity, named as the entity (cleaned, as Device's).
-func OwnDevice(entityID, name string) *model.Device {
+// device per entity, named as the entity (cleaned, as Device's). identity
+// names it in the endpoint's stable key and is the plan's to choose
+// (plan.Own).
+func OwnDevice(identity, name string) *model.Device {
 	return &model.Device{
-		Identity: model.Identity{IDs: []model.Identifier{{Namespace: NamespaceEntity, Value: entityID}}},
+		Identity: model.Identity{IDs: []model.Identifier{{Namespace: NamespaceEntity, Value: identity}}},
 		Name:     model.Localized{Default: text.Clean(name)},
 	}
 }

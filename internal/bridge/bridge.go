@@ -266,6 +266,8 @@ type Bridge struct {
 	// them (diagnostics.go).
 	outcomes map[string][]outcome
 	last     *ha.Snapshot
+	// own are last's entities without a device (plan.OwnFrom).
+	own      plan.Own
 	all      map[string]*plan.Verdict
 	status   Status
 	warnings []Warning
@@ -631,7 +633,7 @@ func (b *Bridge) noteMoved(ids ...string) {
 func (b *Bridge) noteRemoved(entityID string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if k := plan.RemovedKey(b.last, entityID); k != nil {
+	if k := plan.RemovedKey(b.last, b.own, entityID); k != nil {
 		b.forget[entityID] = k
 		b.removals++
 		b.removedAt[entityID] = b.removals
@@ -878,15 +880,7 @@ func (b *Bridge) notReady(ctx context.Context, nr *ha.NotReadyError) {
 
 // syncConnected is the sync while Home Assistant is connected.
 func (b *Bridge) syncConnected(ctx context.Context, since time.Time) error {
-	in := b.opts.Input()
-	in.Rule.LabelIDs = b.labelIDs
-	b.mu.Lock()
-	readFrom, goneFrom, movedFrom := b.removals, b.gone, b.moves
-	b.mu.Unlock()
-	snap, err := b.snaps.Read(ctx, since, in.Rule.Assist)
-	if err == nil {
-		err = plan.Check(snap, in)
-	}
+	r, err := b.read(ctx, since)
 	if err != nil {
 		if ctx.Err() != nil {
 			// A stop, an erase or a delete ended the worker: no failure.
@@ -916,13 +910,9 @@ func (b *Bridge) syncConnected(ctx context.Context, since time.Time) error {
 			}
 		}
 	}
+	in, snap, verdicts := r.in, r.snap, r.verdicts
 	b.unit = snap.Config.TemperatureUnit()
 	registry := plan.Registry(snap)
-	if in.Overrides != nil {
-		in.Overrides.Follow(registry)
-	}
-	in = in.On(snap)
-	verdicts, plannedGroups := plan.Assess(snap, in)
 	// The candidates map with the input's dry ports: the live hosts are
 	// made for the devices the bridge builds, not for every camera.
 	all := plan.Candidates(snap, in)
@@ -958,9 +948,9 @@ func (b *Bridge) syncConnected(ctx context.Context, since time.Time) error {
 		served[k] = g.built()
 	}
 	next := map[string]*group{}
-	planned := make([]*plan.Built[*device.Device], 0, len(plannedGroups))
+	planned := make([]*plan.Built[*device.Device], 0, len(r.groups))
 	var mapped []hamapping.Verdict
-	for _, p := range plannedGroups {
+	for _, p := range r.groups {
 		if old := b.groups[p.Key]; old != nil && old.Sig == p.Sig {
 			next[p.Key] = old
 			planned = append(planned, served[p.Key])
@@ -977,8 +967,12 @@ func (b *Bridge) syncConnected(ctx context.Context, since time.Time) error {
 	forget, removedAt := b.forget, b.removedAt
 	b.forget, b.removedAt = map[string]device.SourceKey{}, map[string]uint64{}
 	b.mu.Unlock()
-	ch := plan.Diff(served, planned, forget)
-	b.keepStaleForgets(forget, removedAt, readFrom, ch.Forgotten)
+	gone := r.stale
+	for id, k := range forget {
+		gone = append(gone, plan.Gone{Entity: id, Key: k})
+	}
+	ch := plan.Diff(served, planned, gone)
+	b.keepStaleForgets(forget, removedAt, r.removals, ch.Forgotten)
 	// A batch is not a transaction (node.Partition.Batch): each operation
 	// applies or fails on its own. A call the batch holds (a key another
 	// endpoint serves at the call) answers nil and is judged after fn.
@@ -1106,12 +1100,12 @@ func (b *Bridge) syncConnected(ctx context.Context, since time.Time) error {
 		}
 	}
 	b.mu.Lock()
-	b.serving, b.servedGone = serving, goneFrom
-	maps.DeleteFunc(b.moved, func(_ string, at uint64) bool { return at <= movedFrom })
+	b.serving, b.servedGone = serving, r.gone
+	maps.DeleteFunc(b.moved, func(_ string, at uint64) bool { return at <= r.moves })
 	b.viewLabelIDs = b.labelIDs
 	b.verdicts = verdicts
 	b.plans = livePlans(next)
-	b.last = snap
+	b.last, b.own = snap, in.Own
 	b.all = all
 	b.status.Warnings = warnings
 	b.warnings = uiWarnings
@@ -1144,6 +1138,67 @@ func (b *Bridge) syncConnected(ctx context.Context, since time.Time) error {
 		b.opts.Primed(ctx)
 	}
 	return err
+}
+
+// reading is one read of Home Assistant and what this node makes of it.
+type reading struct {
+	in       plan.Input
+	snap     *ha.Snapshot
+	verdicts []plan.Verdict
+	groups   []*plan.Group
+	// stale are the stored keys no entity uses any more (plan.OwnFrom).
+	stale []plan.Gone
+	// removals, gone and moves are the bridge's counts before the read.
+	removals, gone, moves uint64
+}
+
+// read reads Home Assistant, at or after since, and assesses it.
+func (b *Bridge) read(ctx context.Context, since time.Time) (*reading, error) {
+	r := &reading{in: b.opts.Input()}
+	r.in.Rule.LabelIDs = b.labelIDs
+	b.mu.Lock()
+	r.removals, r.gone, r.moves = b.removals, b.gone, b.moves
+	b.mu.Unlock()
+	var err error
+	if r.snap, err = b.snaps.Read(ctx, since, r.in.Rule.Assist); err != nil {
+		return nil, err
+	}
+	if err := plan.Check(r.snap, r.in); err != nil {
+		return nil, err
+	}
+	stored, err := b.storedKeys(ctx)
+	if err != nil {
+		return nil, err
+	}
+	r.in.Own, r.stale = plan.OwnFrom(r.snap, stored)
+	if r.in.Overrides != nil {
+		r.in.Overrides.Follow(plan.Registry(r.snap))
+	}
+	r.in = r.in.On(r.snap)
+	r.verdicts, r.groups = plan.Assess(r.snap, r.in)
+	return r, nil
+}
+
+// storedKeys are the keys the node holds an endpoint number for: the served
+// endpoints', and those of an earlier run or of an endpoint taken off
+// (node.Aggregator.Retained, which before a start's first batch lists all of
+// them: go-fabric node/reserve.go:527-581 at v0.52.0).
+func (b *Bridge) storedKeys(ctx context.Context) ([]plan.StoredKey, error) {
+	agg := b.n.Aggregator()
+	retained, err := agg.Retained(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("the stored endpoint numbers: %w", err)
+	}
+	var out []plan.StoredKey
+	for _, ep := range agg.Endpoints() {
+		if k := ep.Spec().StableKey; k != nil {
+			out = append(out, plan.StoredKey{Key: k, Served: true})
+		}
+	}
+	for _, r := range retained {
+		out = append(out, plan.StoredKey{Key: r.Key, Number: r.EndpointID})
+	}
+	return out, nil
 }
 
 // batchCallErrors joins each entry of err's *node.BatchError Calls into

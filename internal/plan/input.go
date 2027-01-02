@@ -34,6 +34,9 @@ type Input struct {
 	// --dump-plan and the web UI's previews; the bridge maps with its
 	// live hosts. MapOptions hands it through unchanged.
 	Ports func(model.Entity) any
+	// Own are the identities of the entities without a device ([OwnFrom]).
+	// They name endpoints only: a plan without a node has none.
+	Own Own
 }
 
 // Overrides are the web UI's overrides; *selection.Store implements it.

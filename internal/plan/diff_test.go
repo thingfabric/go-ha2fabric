@@ -53,6 +53,15 @@ func ops(ch plan.Changes[string]) []string {
 	return out
 }
 
+// gone are the keys of forget, by entity id.
+func gone(forget map[string]device.SourceKey) []plan.Gone {
+	out := make([]plan.Gone, 0, len(forget))
+	for id, k := range forget {
+		out = append(out, plan.Gone{Entity: id, Key: k})
+	}
+	return out
+}
+
 func TestDiff(t *testing.T) {
 	kitchen := built("dev-kitchen", "s1", "dev-kitchen/light", "dev-kitchen/sensor")
 	hall := built("dev-hall", "s1", "dev-hall/lock")
@@ -164,7 +173,7 @@ func TestDiff(t *testing.T) {
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			ch := plan.Diff(c.old, c.next, c.forget)
+			ch := plan.Diff(c.old, c.next, gone(c.forget))
 			if got := ops(ch); !slices.Equal(got, c.ops) {
 				t.Errorf("ops\n got %q\nwant %q", got, c.ops)
 			}

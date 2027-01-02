@@ -98,6 +98,25 @@ sync, so a re-created entity — which Home Assistant gives its old registry
 id (`:1703`) — gets a fresh number (`TestRemovedEntityIsForgotten`). A
 disabled, hidden or merely unexposed entity keeps its number.
 
+## The identity of an entity without a device
+
+matter-hub keeps identities that survive a rename in a storage of its own,
+`entity-identities`, a record per Home Assistant unique id with the endpoint
+id and the entity id it was first served under, behind the flag
+`stableIdentity` (`services/storage/entity-identity-storage.ts:7-20`,
+`services/bridges/identity-resolver.ts:39-62`). go-ha2fabric has neither. An
+endpoint's stable key, from which go-fabric takes its number and its
+UniqueID, holds only ids Home Assistant keeps at a rename: the device's and
+the entity's registry ids, and for an entity without a device — a script, a
+scene, a helper — its registry id twice. Versions up to 0.22.0 put the entity
+id of the time into the key of such an entity. The stored key itself says
+which entity it is for, by the registry id it ends in, so the bridge reads the
+keys the node holds (go-fabric's `Aggregator.Retained`, `node/reserve.go:
+527-581` at `v0.52.0`) and keeps such a key for the entity's life: no device
+moves at the update, and none at a rename after it. Where renames under an
+older version left several keys for one entity, the one with its present
+entity id stays and the others are forgotten (`plan.OwnFrom`).
+
 ## Naming
 
 matter-hub names a bridged device by a custom name, then the registry name, else

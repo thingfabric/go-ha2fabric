@@ -178,7 +178,7 @@ func TestQueueFullRemoveIsForgotten(t *testing.T) {
 	b.mu.Lock()
 	k := b.forget["light.a"]
 	b.mu.Unlock()
-	if k == nil || k.String() != "ha-entity:light.a/reg-a" {
+	if k == nil || k.String() != "ha-entity:reg-a/reg-a" {
 		t.Fatalf("forget %v", k)
 	}
 }

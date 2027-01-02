@@ -915,7 +915,10 @@ choice is stored and shown, and the devices follow once it is back. Turning an e
 rule itself decides removes its override; one turned off while it is
 disabled, hidden or without a state keeps the "off" for when it is back. An entity turned off and on again gets
 its endpoint number back — as does one disabled, hidden or left out by the
-rule and then brought back. Only an entity deleted from Home Assistant's
+rule and then brought back, and one whose entity id changes, also while the
+daemon is stopped. An entity without a registry entry — YAML without a
+`unique_id` — is known by its entity id alone, so renamed it is a new device:
+give it a `unique_id`. Only an entity deleted from Home Assistant's
 entity registry loses its number (`bridge.forget`): Home Assistant gives a
 re-created entity its old registry id, but the bridge serves it under a
 fresh number, as a new device. One deleted and re-created within the
