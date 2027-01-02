@@ -307,3 +307,25 @@ func TestCameraCloseOffTheSync(t *testing.T) {
 	close(release)
 	<-ran
 }
+
+// TestUndecodedStateIsLoggedOnce: an entity whose states do not decode is at
+// Warn once and then at Debug.
+func TestUndecodedStateIsLoggedOnce(t *testing.T) {
+	up := &fakeUp{}
+	up.connected.Store(true)
+	rec := &records{}
+	b := syncBridge(t, up, func(o *Options) { o.Logger = slog.New(rec) })
+	for range 3 {
+		b.Event(ha.Event{EventType: ha.EventStateChanged, Data: []byte(`{"entity_id":"light.a","new_state":{"entity_id":"light.a","state":7}}`)})
+	}
+	waitFor(t, "three lines", func() bool { return len(rec.named("bridge.event_refused")) == 3 })
+	for i, r := range rec.named("bridge.event_refused") {
+		want := slog.LevelDebug
+		if i == 0 {
+			want = slog.LevelWarn
+		}
+		if r.Level != want {
+			t.Errorf("line %d at %v, want %v", i, r.Level, want)
+		}
+	}
+}

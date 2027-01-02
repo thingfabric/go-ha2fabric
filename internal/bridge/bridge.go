@@ -217,10 +217,22 @@ type Bridge struct {
 	// worker-owned
 	groups map[string]*group
 	owner  map[string]*group
-	known  map[string]bool
+	// known are the entities the last sync judged: a state of another one is
+	// a reason to sync. An entity the rule exposes and that had no state is
+	// none of them (plan.Verdict.NoState).
+	known map[string]bool
+	// asked bounds the syncs each entity that is not known asks for
+	// ([Bridge.resyncFor]).
+	asked map[string]asked
 	// skipped is when the last state was left to the next sync
 	// ([Bridge.stateChanged]), which must not take an older read.
 	skipped time.Time
+	// undecoded holds the entities whose state_changed that did not decode
+	// was logged at Warn.
+	undecoded map[string]bool
+	// quiet is set while the last sync succeeded: one after it that changes
+	// nothing is logged at Debug.
+	quiet bool
 	// oversized holds the entities whose state_changed over ha.MaxStateBytes
 	// was logged at Warn.
 	oversized map[string]bool
@@ -301,9 +313,10 @@ type Bridge struct {
 	gone, servedGone uint64
 	// moved are the entity ids a registry event named as given to an entity
 	// or taken from one, by the count of such events (moves), until a sync
-	// whose read began after it.
-	moved map[string]uint64
-	moves uint64
+	// whose read began after it; movedAt is the last such event's time.
+	moved   map[string]uint64
+	moves   uint64
+	movedAt time.Time
 	// viewLabelIDs is labelIDs for readers ([View]).
 	viewLabelIDs map[string][]string
 	// failures counts the syncs that failed in a row while Home Assistant
@@ -612,6 +625,7 @@ func (b *Bridge) noteMoved(ids ...string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.moves++
+	b.movedAt = time.Now()
 	for _, id := range ids {
 		if _, served := b.serving[id]; served {
 			b.moved[id] = b.moves
@@ -792,6 +806,7 @@ func (b *Bridge) logCameraOff(verdicts []plan.Verdict) {
 // or after since, the time of what the sync is for ([ha.Snapshots]).
 func (b *Bridge) sync(ctx context.Context, since time.Time) error {
 	if !b.up.Connected() {
+		b.quiet = false
 		b.unreachable(ctx)
 		b.mu.Lock()
 		b.waiting = nil
@@ -802,6 +817,7 @@ func (b *Bridge) sync(ctx context.Context, since time.Time) error {
 		since = b.skipped
 	}
 	err := b.syncConnected(ctx, since)
+	b.quiet = err == nil
 	if nr, ok := errors.AsType[*ha.NotReadyError](err); ok {
 		b.notReady(ctx, nr)
 		return err
@@ -881,6 +897,9 @@ func (b *Bridge) notReady(ctx context.Context, nr *ha.NotReadyError) {
 // syncConnected is the sync while Home Assistant is connected.
 func (b *Bridge) syncConnected(ctx context.Context, since time.Time) error {
 	r, err := b.read(ctx, since)
+	for try := 1; err == nil && try < maxReads && b.torn(r); try++ {
+		r, err = b.read(ctx, time.Now())
+	}
 	if err != nil {
 		if ctx.Err() != nil {
 			// A stop, an erase or a delete ended the worker: no failure.
@@ -923,9 +942,10 @@ func (b *Bridge) syncConnected(ctx context.Context, since time.Time) error {
 	b.known = map[string]bool{}
 	exposed := map[string]bool{}
 	for i := range verdicts {
-		b.known[verdicts[i].EntityID] = true
+		b.known[verdicts[i].EntityID] = !verdicts[i].NoState
 		exposed[verdicts[i].EntityID] = verdicts[i].Exposed
 	}
+	maps.DeleteFunc(b.asked, func(id string, a asked) bool { return b.known[id] || time.Since(a.next) > maxRetry })
 	b.hollow = map[string]bool{}
 	for i := range snap.States {
 		if st := &snap.States[i]; st.Oversized > 0 && exposed[st.EntityID] {
@@ -1125,9 +1145,14 @@ func (b *Bridge) syncConnected(ctx context.Context, since time.Time) error {
 		first = true
 	}
 	b.mu.Unlock()
-	b.log.Info("bridge.synced", slog.Int("candidates", len(verdicts)), slog.Int("devices", len(next)), slog.Int("endpoints", endpoints),
+	changed := len(ch.Added)+len(ch.Replaced)+len(ch.Removed) > 0
+	level := slog.LevelInfo
+	if b.quiet && !changed && len(moved) == 0 && err == nil {
+		level = slog.LevelDebug
+	}
+	b.log.Log(ctx, level, "bridge.synced", slog.Int("candidates", len(verdicts)), slog.Int("devices", len(next)), slog.Int("endpoints", endpoints),
 		slog.Int("added", len(ch.Added)), slog.Int("replaced", len(ch.Replaced)), slog.Int("removed", len(ch.Removed)))
-	endpointsDone := b.endpointsDone(len(ch.Added)+len(ch.Replaced)+len(ch.Removed) > 0, err)
+	endpointsDone := b.endpointsDone(changed, err)
 	if b.opts.OnChange != nil && (len(moved) > 0 || endpointsDone) {
 		for i, id := range moved {
 			moved[i] = plan.ItemKey(registry, id)
@@ -1199,6 +1224,46 @@ func (b *Bridge) storedKeys(ctx context.Context) ([]plan.StoredKey, error) {
 		out = append(out, plan.StoredKey{Key: r.Key, Number: r.EndpointID})
 	}
 	return out, nil
+}
+
+// maxReads bounds the reads of one sync while the entity ids move under them
+// ([Bridge.torn]): the last one counts as it is, so a stream of renames
+// cannot hold a sync up for good.
+const maxReads = 3
+
+// torn reports whether r lacks a served entity although entity ids moved
+// during the read: its states and its registry are then of different
+// moments, and an entity renamed between them has no state under its new id.
+func (b *Bridge) torn(r *reading) bool {
+	b.mu.Lock()
+	moved := b.movedAt.After(r.snap.Began)
+	b.mu.Unlock()
+	if !moved {
+		return false
+	}
+	planned := map[string]bool{}
+	for _, g := range r.groups {
+		for _, e := range g.Entities {
+			planned[registryKey(g.Regs, e.Key())] = true
+		}
+	}
+	for _, g := range b.groups {
+		for _, e := range g.Entities {
+			if !planned[registryKey(g.Regs, e.Key())] {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// registryKey is the id of entity id that a rename keeps: its registry
+// entry's, or the entity id without one.
+func registryKey(regs map[string]*ha.EntityEntry, id string) string {
+	if reg := registryID(regs, id); reg != "" {
+		return reg
+	}
+	return id
 }
 
 // batchCallErrors joins each entry of err's *node.BatchError Calls into
@@ -1731,11 +1796,45 @@ func (b *Bridge) stateRaw(ctx context.Context, id string, raw json.RawMessage) {
 		}
 		sc.NewState = new(ha.State)
 		if err := json.Unmarshal(raw, sc.NewState); err != nil {
-			b.log.Warn("bridge.event_refused", slog.String("event", ha.EventStateChanged), slog.String("error", err.Error()))
+			level := slog.LevelDebug
+			if !b.undecoded[id] {
+				if b.undecoded == nil {
+					b.undecoded = map[string]bool{}
+				}
+				b.undecoded[id] = true
+				level = slog.LevelWarn
+			}
+			b.log.Log(ctx, level, "bridge.event_refused", slog.String("event", ha.EventStateChanged), slog.String("entity", id), slog.String("error", err.Error()))
 			return
 		}
 	}
 	b.stateChanged(ctx, sc)
+}
+
+// asked is the last sync an entity that is not known asked for: the wait
+// that followed it, and when it may ask again.
+type asked struct {
+	wait time.Duration
+	next time.Time
+}
+
+// resyncFor schedules the sync that reads entity id, whose state the last
+// one did not have. An entity whose state no sync finds — get_states leaves
+// it out, or its entry does not decode — would ask at each of its states for
+// good, so each entity asks at once and then after Options.Retry, doubling to
+// maxRetry, until a sync has it.
+func (b *Bridge) resyncFor(id string) {
+	a, now := b.asked[id], time.Now()
+	if now.Before(a.next) {
+		return
+	}
+	a.wait = min(max(2*a.wait, b.opts.Retry), max(maxRetry, b.opts.Retry))
+	a.next = now.Add(a.wait)
+	if b.asked == nil {
+		b.asked = map[string]asked{}
+	}
+	b.asked[id] = a
+	b.resyncSoon()
 }
 
 // stateChanged applies one state_changed: the value onto the device, or a
@@ -1776,8 +1875,10 @@ func (b *Bridge) stateChanged(ctx context.Context, sc ha.StateChanged) {
 		b.applyDown(ctx, g, sc.EntityID)
 	}
 	switch {
-	case sc.NewState == nil, !b.known[sc.EntityID]:
+	case sc.NewState == nil:
 		b.resyncSoon()
+	case !b.known[sc.EntityID]:
+		b.resyncFor(sc.EntityID)
 	case g == nil:
 		if b.hollow[sc.EntityID] && sc.NewState.Oversized == 0 {
 			b.resyncSoon()

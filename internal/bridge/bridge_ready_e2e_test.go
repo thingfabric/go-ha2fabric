@@ -6,6 +6,7 @@ package bridge_test
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -125,6 +126,58 @@ func TestRecoveryModeKeepsTheDevices(t *testing.T) {
 	}
 }
 
+// TestFirstStateAfterTheSync: an entity whose first state comes after the
+// sync that read its registry entry gets its device with that state.
+func TestFirstStateAfterTheSync(t *testing.T) {
+	e := newEnv(t, expose.Rule{Assist: true})
+	before := e.mustEndpoint("light.kitchen")
+	st := e.ha.State("light.kitchen")
+	e.ha.RemoveState("light.kitchen")
+	e.eventually("gone", func() bool { _, ok := e.endpoint("light.kitchen"); return !ok })
+	e.ha.SetState("light.kitchen", "on", st["attributes"].(map[string]any))
+	e.eventually("back with its state", func() bool { _, ok := e.endpoint("light.kitchen"); return ok })
+	if again := e.mustEndpoint("light.kitchen"); again != before {
+		t.Fatalf("endpoint %d, then %d", before, again)
+	}
+}
+
+// midRead runs a function once, between the states and the registries of a
+// read.
+type midRead struct {
+	bridge.Upstream
+	mid atomic.Pointer[func()]
+}
+
+func (m *midRead) GetStates(ctx context.Context) ([]ha.State, error) {
+	s, err := m.Upstream.GetStates(ctx)
+	if f := m.mid.Swap(nil); f != nil {
+		(*f)()
+	}
+	return s, err
+}
+
+// TestRenameDuringARead: an entity renamed between the states and the
+// registry of one read keeps its device.
+func TestRenameDuringARead(t *testing.T) {
+	m := &midRead{}
+	e := newEnv(t, expose.Rule{Assist: true}, func(s *setup) {
+		s.Debounce = time.Minute // no sync but the one asked for
+		s.wrap = func(up bridge.Upstream) bridge.Upstream { m.Upstream = up; return m }
+	})
+	before, light := e.endpoints(), e.mustEndpoint("light.kitchen")
+	f := func() { e.ha.RenameEntity("light.kitchen", "light.cooking") }
+	m.mid.Store(&f)
+	if err := e.br.Resync(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.endpoints(); n != before {
+		t.Fatalf("%d endpoints, then %d", before, n)
+	}
+	if again := e.mustEndpoint("light.cooking"); again != light {
+		t.Fatalf("endpoint %d, then %d", light, again)
+	}
+}
+
 // logs is a log handler that keeps the records of the bridge's events.
 type logs struct {
 	mu   sync.Mutex
@@ -212,4 +265,91 @@ type countedConfig struct {
 func (c *countedConfig) GetConfig(ctx context.Context) (ha.Config, error) {
 	c.n.Add(1)
 	return c.Upstream.GetConfig(ctx)
+}
+
+// withoutState is an upstream whose get_states never has the entity id.
+type withoutState struct {
+	bridge.Upstream
+	id    string
+	reads atomic.Int32
+}
+
+func (w *withoutState) GetStates(ctx context.Context) ([]ha.State, error) {
+	w.reads.Add(1)
+	s, err := w.Upstream.GetStates(ctx)
+	return slices.DeleteFunc(s, func(st ha.State) bool { return st.EntityID == w.id }), err
+}
+
+// TestStateNoSyncFinds: an exposed entity whose state never is in a snapshot
+// asks for one sync, not for one at each of its states.
+func TestStateNoSyncFinds(t *testing.T) {
+	up := &withoutState{id: "light.kitchen"}
+	e := newEnv(t, expose.Rule{Assist: true}, func(s *setup) {
+		s.Debounce, s.Retry = time.Millisecond, time.Hour
+		s.wrap = func(u bridge.Upstream) bridge.Upstream { up.Upstream = u; return up }
+	})
+	before := up.reads.Load()
+	for i := range 20 {
+		e.ha.SetState("light.kitchen", []string{"on", "off"}[i%2], map[string]any{"friendly_name": "Kitchen"})
+		time.Sleep(10 * time.Millisecond)
+	}
+	if n := up.reads.Load() - before; n != 1 {
+		t.Fatalf("20 states made %d syncs, want 1", n)
+	}
+}
+
+// TestUnchangedSyncIsQuiet: a sync that changes nothing after one that
+// succeeded is logged at Debug; one that changes an endpoint at Info.
+func TestUnchangedSyncIsQuiet(t *testing.T) {
+	l := &logs{}
+	e := newEnv(t, expose.Rule{Assist: true}, func(s *setup) { s.Logger = slog.New(l) })
+	resync := func() slog.Level {
+		t.Helper()
+		if err := e.br.Resync(e.ctx); err != nil {
+			t.Fatal(err)
+		}
+		ls := l.levels("bridge.synced")
+		return ls[len(ls)-1]
+	}
+	if first := l.levels("bridge.synced"); first[0] != slog.LevelInfo {
+		t.Errorf("the first sync at %v", first[0])
+	}
+	if got := resync(); got != slog.LevelDebug {
+		t.Errorf("an unchanged sync at %v", got)
+	}
+	n := len(l.levels("bridge.synced"))
+	e.ha.RemoveEntity("light.kitchen")
+	e.eventually("the removal", func() bool { _, ok := e.endpoint("light.kitchen"); return !ok && len(l.levels("bridge.synced")) > n })
+	if got := l.levels("bridge.synced")[n]; got != slog.LevelInfo {
+		t.Errorf("a sync that removes an endpoint at %v", got)
+	}
+}
+
+// TestUnreadAttributeReplacesNothing: a changed attribute no row reads
+// leaves the device's endpoints as they are.
+func TestUnreadAttributeReplacesNothing(t *testing.T) {
+	e := newEnv(t, expose.Rule{Assist: true}, func(s *setup) { s.Debounce = time.Millisecond })
+	before, n := e.served(e.key("light.kitchen")), e.br.Status().LastSync
+	attrs := e.ha.State("light.kitchen")["attributes"].(map[string]any)
+	attrs["supported_features"] = 4 // light/const.py at 2026.12.2: EFFECT
+	e.ha.SetState("light.kitchen", "on", attrs)
+	e.eventually("the state", func() bool { return e.ha.State("light.kitchen")["state"] == "on" })
+	if err := e.br.Resync(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if after := e.served(e.key("light.kitchen")); after != before || !e.br.Status().LastSync.After(n) {
+		t.Fatal("the endpoint was replaced")
+	}
+}
+
+// key is the stable key of entity id, an entity of the fixtures on a device.
+func (e *env) key(id string) string {
+	e.t.Helper()
+	for _, ep := range e.dev.Node().Aggregator().Endpoints() {
+		if k := ep.Spec().StableKey.String(); strings.HasSuffix(k, "/"+e.regID(id)) {
+			return k
+		}
+	}
+	e.t.Fatalf("%s is not served", id)
+	return ""
 }

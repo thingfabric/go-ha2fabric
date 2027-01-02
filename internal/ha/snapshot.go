@@ -37,6 +37,8 @@ type Snapshot struct {
 	// ([SkippedError]): the entities and the devices whose entities a sync
 	// cannot judge, and the labels a rule cannot resolve.
 	Skipped Skipped
+	// Began is when the read was sent.
+	Began time.Time
 }
 
 // Skipped are a snapshot's registry entries that did not decode, by id.
@@ -50,7 +52,7 @@ type Skipped struct {
 // nothing more is read. A registry entry that does not decode is in Skipped
 // by its id, not in the lists.
 func ReadSnapshot(ctx context.Context, src Source, assist bool) (*Snapshot, error) {
-	var s Snapshot
+	s := Snapshot{Began: time.Now()}
 	var err error
 	// The configuration first: lists read before Home Assistant was ready
 	// must not pass for a ready one's.

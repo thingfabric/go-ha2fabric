@@ -463,7 +463,10 @@ list, and `ha.entry_skipped` is logged once per list. A state's entity
 stays out until its next state. An entity registry entry's entity, and
 every entity of a device registry entry, is not exposed while the entry
 does not decode — its hidden and disabled flags and its labels are
-unknown — and the web UI shows why; an entry whose id cannot be read
+unknown — and the web UI shows why. An exposed entity that had no state gets
+its device with its first state; when the states Home Assistant lists do not
+have it then either, the daemon reads again after 5 s at the earliest,
+doubling to 5 minutes. An entry whose id cannot be read
 fails the sync. A label registry entry that does not decode fails the
 sync while `INCLUDE_LABELS` or `EXCLUDE_LABELS` name labels (an exclude
 label would exclude nothing), and is left out otherwise; so is an area.
@@ -539,7 +542,7 @@ The lines to know:
 | `ha.states_in_parts` | warn | All states together did not fit one message (`error`); they are read in parts from now on (What the daemon reads and writes). |
 | `ha.message_too_large` | warn | A command's result was over 64 MiB and was read past (`max`); the command failed, the connection stays. |
 | `ha.state_oversized` | warn, then debug | A state over 256 KiB, or one with large attributes among states that are too large altogether (`entity_id`, `bytes`, `max`), in `get_states` or a `state_changed`; its attributes were dropped, and the entity is unmappable until a state under the cap (its plan line says so). At warn the first time per entity (a `state_changed` once for each node's bridge). |
-| `bridge.synced` | info | A sync: candidates, devices, endpoints added, replaced, removed. |
+| `bridge.synced` | info, debug | A sync: candidates, devices, endpoints added, replaced, removed. At debug when it changed no endpoint and the one before it succeeded. |
 | `bridge.waiting` | warn | Home Assistant is connected and not ready (`reason`): it is still starting or in recovery mode. Every device stays and is unreachable until it is (What the daemon reads and writes). Logged when the reason changes; the next `bridge.synced` ends it. |
 | `bridge.sync_failed` | error | A sync could not read Home Assistant (`error`); the endpoints stay as the last sync left them. A batch go-fabric refused in part (`bridge.batch`) counts as a failed sync too. While Home Assistant stays connected it is tried again after 5 seconds, doubling to 5 minutes, until a sync succeeds; from the second failure in a row the status page shows `sync_failed`. |
 | `bridge.queue_full` | error | Home Assistant sent events faster than the bridge applies them; a re-sync follows once the queue is drained. One line at the first dropped event, then one every 10 seconds with the count (`dropped`) while events keep being dropped. |
