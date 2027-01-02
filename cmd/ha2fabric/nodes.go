@@ -543,9 +543,11 @@ func (s *served) notBuilt(err error, comeback bool) {
 	if fresh {
 		s.logRetry(err)
 	}
-	build := s.builds
-	time.AfterFunc(retryPause(s.unbuilt), func() { s.rebuild(build, comeback) })
+	build, pause := s.builds, retryPause(s.unbuilt)
 	s.unbuilt++
+	// Last: the rebuild may run before this returns, and a caller that has not
+	// shared s yet holds no lock.
+	time.AfterFunc(pause, func() { s.rebuild(build, comeback) })
 }
 
 // rebuild tries again to begin the run that notBuilt recorded, unless an erase
