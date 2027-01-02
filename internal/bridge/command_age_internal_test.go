@@ -51,6 +51,17 @@ func (s *slowUp) sent() []string {
 // ids under the registry ids "reg:<id>", with its commands running.
 func commandBridge(t *testing.T, slow map[string]time.Duration, ids ...string) (*Bridge, *slowUp, map[string]*ha.EntityEntry) {
 	t.Helper()
+	b, up, regs := idleCommandBridge(slow, ids...)
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { b.commandLoop(ctx); close(done) }()
+	t.Cleanup(func() { stop(); <-done })
+	synctest.Wait() // commands run from now on
+	return b, up, regs
+}
+
+// idleCommandBridge is commandBridge whose commands do not run yet.
+func idleCommandBridge(slow map[string]time.Duration, ids ...string) (*Bridge, *slowUp, map[string]*ha.EntityEntry) {
 	up := &slowUp{fakeUp: &fakeUp{}, slow: slow}
 	up.connected.Store(true)
 	b := New(nil, up, Options{Input: func() plan.Input { return plan.Input{} }, Logger: discard()})
@@ -62,10 +73,6 @@ func commandBridge(t *testing.T, slow map[string]time.Duration, ids ...string) (
 		b.states[id] = &ha.State{EntityID: id, State: "x", Attributes: map[string]any{}}
 		b.owner[id] = &group{Group: &plan.Group{Key: id}}
 	}
-	ctx, stop := context.WithCancel(t.Context())
-	done := make(chan struct{})
-	go func() { b.commandLoop(ctx); close(done) }()
-	t.Cleanup(func() { stop(); <-done })
 	return b, up, regs
 }
 
@@ -159,6 +166,28 @@ func TestLateCommandIsNotSent(t *testing.T) {
 			})
 		})
 	}
+}
+
+// TestValueExpires: a value waits for the calls before it at most commandAge;
+// with a silent service the third thing set comes too late.
+func TestValueExpires(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const id = "light.dimmer"
+		b, up, regs := commandBridge(t, map[string]time.Duration{id: time.Hour}, id)
+		send := b.onCommand(regs)
+		for _, p := range []string{`{"state":"ON","brightness":9}`, `{"state":"ON","color_temp":3000}`, `{"state":"OFF"}`} {
+			send(t.Context(), method(id, "", p))
+			synctest.Wait()
+		}
+		time.Sleep(time.Hour)
+		synctest.Wait()
+		if got := up.sent(); len(got) != 2 {
+			t.Fatalf("sent %q", got)
+		}
+		if got, want := results(b, id), []string{"light.turn_on " + resultFailed, "light.turn_on " + resultFailed, "light.turn_off " + resultExpired}; !slices.Equal(got, want) {
+			t.Fatalf("outcomes %q, want %q", got, want)
+		}
+	})
 }
 
 // TestCallCarriesItsLatestTime: the call goes to the client with the time

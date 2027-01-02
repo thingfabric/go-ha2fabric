@@ -626,15 +626,16 @@ The lines to know:
 | `bridge.waiting` | warn | Home Assistant is connected and not ready (`reason`): it is still starting or in recovery mode. Every device stays and is unreachable until it is (What the daemon reads and writes). Logged when the reason changes; the next `bridge.synced` ends it. |
 | `bridge.sync_failed` | error | A sync could not read Home Assistant (`error`); the endpoints stay as the last sync left them. A batch go-fabric refused in part (`bridge.batch`) counts as a failed sync too. While Home Assistant stays connected it is tried again after 5 seconds, doubling to 5 minutes, until a sync succeeds; from the second failure in a row the status page shows `sync_failed`. |
 | `bridge.queue_full` | error | Home Assistant sent events faster than the bridge applies them; a re-sync follows once the queue is drained. One line at the first dropped event, then one every 10 seconds with the count (`dropped`) while events keep being dropped. |
-| `bridge.command_dropped` | error | More than 16 commands of one entity (`entity`) were waiting; the oldest was dropped for the newest (Commands). Logged as `bridge.queue_full` is: the first (`entity`), then a count every 10 seconds. |
+| `bridge.command_dropped` | error | More than 16 commands of one entity (`entity`) were waiting; the oldest that sets no value was dropped (Commands). Logged as `bridge.queue_full` is: the first (`entity`), then a count every 10 seconds. |
 | `ha2fabric.bridge_stop_overrun` | warn | A node's bridge did not end within a stop's or an erase's budget (a camera session whose controller went away); the node is stopped without waiting for it. |
 | `bridge.upstream_unusable` | warn | Home Assistant is away; every endpoint is unreachable. |
 | `bridge.build_refused` | warn | go-fabric refused one entity's declarations (`entity`, on the endpoint of `endpoint`: the entity itself, or the primary it rides on); that entity is unmappable with the refusal as its reason, and the device's other entities, its endpoint's primary and other riders included, are built without it. |
 | `bridge.build_failed` | warn | go-fabric refused a device go-hamapping planned and named no entity; its entities have no endpoint (the plan says why). |
 | `bridge.call_service_failed` | warn | A controller's command failed in Home Assistant; the entity's state goes back onto its endpoint. |
 | `bridge.command_unserved` | warn | A controller's command was not sent (`reason`): its entity left the bridge while it waited, the entity id went to another entity, or Home Assistant was not read again yet after an outage (Commands). Counted as a command error; the device shows Home Assistant's state again. |
-| `bridge.command_expired` | warn | A controller's command had waited too long to be sent (`call`, `waited`, `max`; Commands). Counted as a command error; the device shows Home Assistant's state again. |
+| `bridge.command_expired` | warn | A controller's command had waited too long to be sent, or Home Assistant did not answer in time (`call`, `waited`, `max`, `error`; Commands). Counted as a command error; the device shows Home Assistant's state again. |
 | `bridge.batch` | error | go-fabric refused part of a sync's batch (the operation and the key); the batch's other operations are applied (a batch is not a transaction). It counts as a failed sync: what it refused is tried again with `bridge.sync_failed`'s back-off, and the status shows it as `sync_error` until a sync succeeds (`sync_failed` from the second in a row). |
+| `bridge.commands_unsent` | warn | The node stopped while commands of an entity waited (`entity`, `commands`, `services`): they were not sent (Commands). |
 | `bridge.command_unmapped` | warn | A command the daemon's service table has no service for; the device shows Home Assistant's state again. |
 | `bridge.command_discarded` | info | A controller's command the entity has no action for (`entity`, `cluster`, `command`): an Off or OffWithEffect on a scene's, script's, automation's or button's plug. It was answered with success and nothing was called — the controller's "done" changed nothing. Counted as `discards` in the status JSON (`counters`) and on the status page, over every node (Health). |
 | `bridge.label_unresolved` | warn | A label of `INCLUDE_LABELS`/`EXCLUDE_LABELS` names no Home Assistant label; it is used as a label id, or follows a renamed label by its id; an exclude label that names no label excludes nothing. Logged when the set changes; also on the web UI's status page. |
@@ -655,15 +656,16 @@ The lines to know:
 | `selection.temporary_files` | warn | A temporary file that a killed write of `selection.json` left could not be removed (`error`). |
 | `selection.mode_tightened` | warn | `selection.json` or its last-good copy (`file`) had a mode wider than 0600 (`was`) and was set to 0600 at start; `selection.mode_wide` when that failed (Files). |
 | `bridge.camera_disabled` | info | Once per start: exposed cameras skipped because `CAMERA` is off (`skipped`). |
-| `camera.session` / `camera.session_ended` | info | A controller opened or ended a camera session (`entity_id`, `session`; `reason` on the end, the end reason's number: 8, OutOfResources, when go-fabric ended it at the bounds, see Cameras). |
+| `camera.session` / `camera.session_ended` | info | A camera session began or ended, one line for each end whoever ended it (`entity_id`, `session`; on the end `cause`, and `reason`, the end reason's number: 8, OutOfResources, when go-fabric ended it at the bounds, see Cameras). |
+| `camera.offer_failed` | warn | Home Assistant did not take a controller's offer (`session`, `error`). Repeated with the same error it is a debug line, until an offer is taken. |
 | `camera.ha_error` | warn | Home Assistant reported an error for a session (`code`, `message`, each cut to 512 bytes, e.g. `go2rtc_webrtc_offer_failed`); the session ends. |
 | `camera.candidates_exceeded` | warn | Home Assistant signalled more than 256 candidates in one session (`session`, `max`); the session ends. |
 | `camera.candidate_refused` | warn | A candidate of Home Assistant's that cannot be carried: over 1 KiB (`bytes`, `max`) or an `sdpMLineIndex` out of range; the session stays. |
 | `camera.close_overrun` | warn | A camera's sessions did not all end within the stop's deadline or `SignalTimeout` (`sessions`); the rest was abandoned. |
+| `camera.streams_dropped` | info | Stored streams of a camera no picture can meet were dropped (`streams`, see Cameras). |
 | `camera.signal_too_large` | error | A signal with an SDP did not fit the controller's UDP session; the session ends. See Cameras. |
 | `camera.signal_failed` | warn | A signal did not reach the controller (`command`, `error`); the session ends. |
-| `camera.snapshot_failed` | warn | A controller's snapshot failed at the camera proxy (`error`: off, refused, too large). |
-| `camera.session_lost` | info | The Home Assistant connection dropped; its camera sessions ended with it. |
+| `camera.snapshot_failed` | warn | A controller's snapshot failed at the camera proxy (`error`: off, refused, too large, no JPEG). Repeated with the same error it is a debug line, until a snapshot succeeds. |
 | `camera.answer_empty` | warn | Home Assistant's answer carried no SDP; the session ends. |
 
 ## Labels
@@ -740,8 +742,17 @@ controller meant when it sent it:
 - **One entity does not hold up another.** The commands of one entity run
   one after the other, in their order; those of different entities run side
   by side. A script or a device whose service hangs — a call may take 30
-  seconds — delays its own next commands only. At most 16 commands of an
-  entity wait; a further one takes the place of the oldest
+  seconds — delays its own next commands only.
+- **A stop does not wait.** Some covers' services return only when the
+  movement is over. Stopping a cover goes to Home Assistant at once, beside
+  the call that still runs; the cover's commands that waited are not sent,
+  and what is asked for after the stop follows it.
+- **The newest value counts.** A waiting command goes when a later one sets
+  the same thing: a slider's earlier positions, brightnesses and setpoints,
+  a lock behind a newer unlock. So at most one of them waits behind the call
+  that runs, and the last value is the one sent. Commands that count, toggle
+  or trigger — a volume step, a button, a script — replace nothing. At most
+  16 commands of an entity wait; past that the oldest that sets no value goes
   (`bridge.command_dropped`).
 - **A command that waited too long is not sent** (`bridge.command_expired`).
   The time counts from the controller's request: 10 seconds for a lock, a
@@ -750,7 +761,19 @@ controller meant when it sent it:
   limit: late, they still leave the entity as the controller was told it is.
   A cover's closing has one, since it moves. Neither Matter nor Home Assistant
   names such a time; the figures are this daemon's judgement. Once a call is
-  sent, Home Assistant decides when it runs.
+  sent, Home Assistant decides when it runs. So that an unlock is not
+  delivered minutes later by a connection that lost its way, a command with a
+  limit goes out only when Home Assistant sent something within the last
+  second or answers a ping first; without an answer in time it is not sent.
+  A connection the daemon gives up is reset, so the system drops what it had
+  not delivered. That helps the stand-alone daemon and the container: in the
+  add-on the Supervisor's proxy has taken the command already. What remains
+  is the moment between the answer and the call, since `call_service` carries
+  no time of its own.
+- **Nothing is kept for later.** While Home Assistant is away no command is
+  carried out, locking, closing a valve and stopping included, and none is
+  sent when it is back. Commands that still wait when the node stops are not
+  sent either (`bridge.commands_unsent`).
 - **A command goes to the entity it was meant for.** One that waited while
   its entity left the bridge is not sent, nor is one whose entity id was
   renamed, removed or given to another entity meanwhile. After an outage of
@@ -841,9 +864,13 @@ Limits:
   streams: an offer with an audio section gets the camera's sound, also when
   the controller allocated video only.
 - The stream declaration is nominal: Home Assistant names no codec,
-  resolution or frame rate (`camera/entity.py:513-536`); the daemon
-  allocates one video, one audio and one snapshot stream and changes
-  nothing on a controller's parameters.
+  resolution or frame rate (`camera/entity.py:513-536`). A request for a
+  video or snapshot stream that an allocated one covers takes that one,
+  which narrows to the request; any other gets a stream of its own, at most
+  8 of each kind (RESOURCE_EXHAUSTED beyond, until a controller deallocates
+  one). There is one audio stream. The allocated streams are stored; one
+  whose smallest value is above its largest, which releases up to 0.22.0
+  could leave behind, is dropped at the start (`camera.streams_dropped`).
 - A still is at most 64000 bytes (go-fabric's large-message bound) and
   Home Assistant scales a JPEG down only, by fixed factors
   (`camera/img_util.py:18-36`): a controller that asks for a large
@@ -890,6 +917,9 @@ Limits:
 - A re-offer whose new Home Assistant session fails ends the session with
   `End` (reason 0); an answer without an SDP ends it the same way
   (`camera.answer_empty`).
+- A camera whose endpoint is replaced, after a change of its name for
+  instance, ends its sessions with `End` (reason 12), as one that leaves the
+  bridge does; the controller opens the view again on the new endpoint.
 
 ## The web UI
 

@@ -374,7 +374,7 @@ func New(n *node.Node, up Upstream, opts Options) *Bridge {
 		synced: make(chan struct{}), ended: make(chan struct{}),
 	}
 	b.drops.work = &dropLog{log: log, msg: "bridge.queue_full", every: dropEvery, hint: "Home Assistant sends faster than the bridge applies; a re-sync follows once the queue is drained"}
-	b.drops.cmds = &dropLog{log: log, msg: "bridge.command_dropped", every: dropEvery, hint: "too many commands of the entity were waiting; the oldest was dropped"}
+	b.drops.cmds = &dropLog{log: log, msg: "bridge.command_dropped", every: dropEvery, hint: "too many commands of the entity were waiting; the oldest that sets no value was dropped"}
 	return b
 }
 
@@ -1049,8 +1049,8 @@ func (b *Bridge) syncConnected(ctx context.Context, since time.Time) error {
 		return errors.Join(opErrs...)
 	})
 	for id, h := range b.hosts {
-		if merr := h.Unmute(ctx); merr != nil {
-			b.log.Warn("bridge.camera_muted", slog.String("entity", id), slog.String("error", merr.Error()))
+		if rerr := h.Restored(ctx); rerr != nil {
+			b.log.Warn("bridge.camera_restored", slog.String("entity", id), slog.String("error", rerr.Error()))
 		}
 	}
 	if err != nil {

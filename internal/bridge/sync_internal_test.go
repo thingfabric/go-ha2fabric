@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	hamapping "sukramj.dev/go-hamapping"
+
 	"thingfabric.dev/go-ha2fabric/internal/camera"
 	"thingfabric.dev/go-ha2fabric/internal/ha"
 
@@ -265,7 +267,7 @@ func TestCommandDroppedLogsASummary(t *testing.T) {
 	b.log = slog.New(rec)
 	b.drops.cmds.log, b.drops.cmds.every = b.log, 30*time.Millisecond
 	for range maxWaiting + 10 {
-		b.onCommand(nil)(t.Context(), rangeCmd("temperature_range", `{"target_temp_low":19,"target_temp_high":24}`))
+		b.onCommand(nil)(t.Context(), method("climate.hall", hamapping.MethodToggle, "TOGGLE"))
 	}
 	if recs := rec.named("bridge.command_dropped"); len(recs) != 1 {
 		t.Fatalf("10 dropped commands wrote %d command_dropped lines", len(recs))

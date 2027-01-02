@@ -459,7 +459,8 @@ type ServiceCall struct {
 	Data     map[string]any
 	EntityID string
 	// NotAfter, when set, is the time after which the call is not sent any
-	// more and fails with ErrExpired.
+	// more and fails with ErrExpired. Home Assistant must have sent something
+	// within the last second, or answer a ping before the call goes out.
 	NotAfter time.Time
 }
 
