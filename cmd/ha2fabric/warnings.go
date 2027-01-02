@@ -26,10 +26,22 @@ const (
 	// warningTokenRefused: Home Assistant answered the access token with
 	// auth_invalid; the client retries after minutes, then hourly.
 	warningTokenRefused = "ha_token_refused"
-	// warningNodeStartFailed: a registry node's Start failed once Home
-	// Assistant's first list was applied; it is listed not enabled until
-	// the daemon restarts or the node is erased.
+	// warningNodeStartFailed: a node did not start, for a reason that does not
+	// pass by itself; it is off until the daemon restarts.
 	warningNodeStartFailed = "node_start_failed"
+	// warningNodeStartRetrying: a node did not start for a reason that can
+	// pass, and is tried again.
+	warningNodeStartRetrying = "node_start_retrying"
+	// warningNodeStartIncomplete: a node runs, and something of its start
+	// failed (go-fabric's ErrStartIncomplete).
+	warningNodeStartIncomplete = "node_start_incomplete"
+	// warningListenerRetrying, warningListenerFailed: the web UI's listener or
+	// the local socket is not open, and is tried again or not.
+	warningListenerRetrying = "listener_retrying"
+	warningListenerFailed   = "listener_failed"
+	// warningAddonAddress: the add-on's address was not read from the
+	// Supervisor yet, so the web UI listens on every interface.
+	warningAddonAddress = "addon_address_unknown"
 )
 
 // startWarnings are what the configuration holds that the daemon accepts

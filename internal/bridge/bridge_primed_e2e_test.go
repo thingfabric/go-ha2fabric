@@ -42,10 +42,11 @@ func TestPrimedHoldsTheWorker(t *testing.T) {
 	calls := 0
 	br := bridge.New(dev.Node(), cl, bridge.Options{
 		Input: func() plan.Input { return plan.Input{Rule: expose.Rule{Assist: true}} }, Debounce: 20 * time.Millisecond, Logger: logger(),
-		Primed: func(context.Context) {
+		Primed: func(context.Context) time.Duration {
 			calls++
 			close(entered)
 			<-release
+			return 0
 		},
 	})
 	fan := &ha.Fanout{}
@@ -85,5 +86,70 @@ func TestPrimedHoldsTheWorker(t *testing.T) {
 	}
 	if calls != 1 {
 		t.Fatalf("Primed called %d times, want once", calls)
+	}
+}
+
+// TestPrimedIsCalledAgain: a host whose node did not start asks for another
+// call; until then the worker applies its work, and it ends with the host's 0.
+func TestPrimedIsCalledAgain(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	t.Cleanup(cancel)
+	srv := hatest.New(t)
+	cl := ha.New(ha.Options{URL: srv.URL(), Token: hatest.Token, Logger: logger(), Events: []string{ha.EventEntityRegistryUpdated}})
+	site := fabrictest.NewSite(t, fabrictest.Options{Clock: clock.System{}, Logger: logger()})
+	dev := site.AddNode(siteNode(&config.Config{Passcode: 20202021, Discriminator: 3840, VendorID: 0xFFF1, ProductID: 0x8000, Label: "go-ha2fabric"}))
+	type call struct {
+		at   time.Time
+		sync time.Time
+	}
+	calls := make(chan call, 8)
+	var br *bridge.Bridge
+	n := 0
+	const again = 400 * time.Millisecond
+	br = bridge.New(dev.Node(), cl, bridge.Options{
+		Input: func() plan.Input { return plan.Input{Rule: expose.Rule{Assist: true}} }, Debounce: 20 * time.Millisecond, Logger: logger(),
+		Primed: func(context.Context) time.Duration {
+			n++
+			calls <- call{time.Now(), br.Status().LastSync}
+			if n < 3 {
+				return again
+			}
+			return 0
+		},
+	})
+	fan := &ha.Fanout{}
+	rctx, stop := context.WithCancel(ctx)
+	done := make(chan struct{}, 2)
+	t.Cleanup(func() {
+		stop()
+		<-done
+		<-done
+	})
+	fan.Add(br)
+	go func() { _ = br.Run(rctx); done <- struct{}{} }()
+	go func() { _ = cl.Run(rctx, fan); done <- struct{}{} }()
+	next := func() call {
+		select {
+		case c := <-calls:
+			return c
+		case <-ctx.Done():
+			t.Fatal("Primed was not called")
+			return call{}
+		}
+	}
+	first := next()
+	srv.UpdateEntity("light.kitchen", map[string]any{"name": "Kitchen ceiling"})
+	second := next()
+	if gap := second.at.Sub(first.at); gap < again {
+		t.Errorf("called again after %v, asked for %v", gap, again)
+	}
+	if !second.sync.After(first.sync) {
+		t.Error("the worker applied nothing between two calls")
+	}
+	next()
+	select {
+	case <-calls:
+		t.Error("called again after the host answered 0")
+	case <-time.After(2 * again):
 	}
 }

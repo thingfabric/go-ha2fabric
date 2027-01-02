@@ -18,7 +18,7 @@ import (
 // repository's Dockerfile: the web UI is not given a listener beyond
 // loopback — the binary's default 127.0.0.1:8099 holds unless the operator
 // sets WEB_LISTEN — the camera's TCP port is declared, the HEALTHCHECK
-// runs --health in exec form (#71), and a .dockerignore keeps the notes,
+// asks --live in exec form (#71) on a socket in the volume, and a .dockerignore keeps the notes,
 // the held files and the repository's history out of the build context.
 func TestImageDefaults(t *testing.T) {
 	b, err := os.ReadFile("../../Dockerfile")
@@ -39,16 +39,11 @@ func TestImageDefaults(t *testing.T) {
 			t.Errorf("EXPOSE %v lacks %s", expose, p)
 		}
 	}
-	// #71: the image probes the daemon with --health, in exec form (the
-	// distroless image has no shell).
-	var check []string
-	for _, in := range instructions(string(b)) {
-		if f := strings.Fields(in); len(f) > 0 && strings.EqualFold(f[0], "HEALTHCHECK") {
-			check = append(check, in)
-		}
-	}
-	if len(check) != 1 || !strings.Contains(check[0], `CMD ["/ha2fabric", "--health"]`) {
-		t.Errorf("HEALTHCHECK %q, want one in exec form running /ha2fabric --health", check)
+	checkHealth(t, string(b), `CMD ["/ha2fabric", "--live"]`)
+	// The volume is the one place the image's user may write with a read-only
+	// root file system too; a directory of its own, as listenBackup wants it.
+	if !strings.Contains(string(b), " BACKUP_SOCKET=/data/run/") {
+		t.Error("the image names no BACKUP_SOCKET in a directory of its own in /data")
 	}
 	ig, err := os.ReadFile("../../.dockerignore")
 	if err != nil {
@@ -61,6 +56,44 @@ func TestImageDefaults(t *testing.T) {
 	for _, p := range []string{".git", "notes", "held", "dist", "**/.env", "**/*.db"} {
 		if !have[p] {
 			t.Errorf(".dockerignore lacks %s", p)
+		}
+	}
+}
+
+// checkHealth holds an image's one HEALTHCHECK on cmd, in exec form (the
+// distroless image has no shell), and on a first answer that does not wait for
+// the interval: the Supervisor shows an add-on as starting until then.
+func checkHealth(t *testing.T, dockerfile, cmd string) {
+	t.Helper()
+	var check []string
+	for _, in := range instructions(dockerfile) {
+		if f := strings.Fields(in); len(f) > 0 && strings.EqualFold(f[0], "HEALTHCHECK") {
+			check = append(check, strings.Join(f, " "))
+		}
+	}
+	if len(check) != 1 || !strings.Contains(check[0], cmd) || !strings.Contains(check[0], "--start-interval=2s") {
+		t.Errorf("HEALTHCHECK %q, want one with a start interval and %s", check, cmd)
+	}
+}
+
+// TestAddonLiveness: the add-on's image asks the daemon on the socket run.sh
+// gives it, and the manifest names no port for the Supervisor to ask, which
+// another program may hold.
+func TestAddonLiveness(t *testing.T) {
+	read := func(p string) string {
+		b, err := os.ReadFile("../../" + p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	checkHealth(t, read("addon/Dockerfile"), `CMD ["/usr/bin/ha2fabric", "--live", "--backup-socket", "/run/ha2fabric/backup.sock"]`)
+	if !strings.Contains(read("script/run.sh"), `export BACKUP_SOCKET="/run/ha2fabric/backup.sock"`) {
+		t.Error("run.sh gives the daemon another socket than the health check asks")
+	}
+	for line := range strings.Lines(read("addon/config.yaml")) {
+		if strings.HasPrefix(line, "watchdog:") {
+			t.Errorf("the manifest has the Supervisor ask a port: %s", line)
 		}
 	}
 }

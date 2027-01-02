@@ -341,10 +341,10 @@ func privateDir(dir string) error {
 	return nil
 }
 
-// serveBackup serves b on l until ctx ends, then removes the socket.
-func serveBackup(ctx context.Context, l net.Listener, path string, b *hotBackup) error {
+// serveBackup serves h on l until ctx ends, then removes the socket.
+func serveBackup(ctx context.Context, l net.Listener, path string, h http.Handler) error {
 	srv := &http.Server{
-		Handler:           b.handler(),
+		Handler:           h,
 		ReadHeaderTimeout: 10 * time.Second,
 		BaseContext:       func(net.Listener) context.Context { return ctx },
 	}

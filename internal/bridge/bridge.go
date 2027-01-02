@@ -101,8 +101,10 @@ type Options struct {
 	// sync's batch — the first sync that read Home Assistant, whatever its
 	// batch answered — and before the worker takes further work: while it
 	// runs no batch is applied, so a host that starts the node inside it
-	// never has a batch beside the node's Start. ctx is the worker's.
-	Primed func(ctx context.Context)
+	// never has a batch beside the node's Start. ctx is the worker's. A
+	// result above 0 asks for another call after that time, on the worker
+	// again: until then it applies its work, as before a first Start.
+	Primed func(ctx context.Context) time.Duration
 
 	// cameraEvictIdle is the camera hosts' camera.Options.EvictIdle; 0 is
 	// camera.DefaultEvictIdle. A test's seam (SetCameraEvictIdle), no
@@ -209,6 +211,9 @@ type Bridge struct {
 	// mark are two steps, so the worker can drain the queue between them and
 	// would otherwise wait with the sync owed.
 	wake chan struct{}
+	// primeAgain is the time of Options.Primed's next call; stopped while
+	// none is due.
+	primeAgain *time.Timer
 
 	// worker-owned
 	groups map[string]*group
@@ -328,8 +333,11 @@ func New(n *node.Node, up Upstream, opts Options) *Bridge {
 	if snaps == nil {
 		snaps = ha.NewSnapshots(up)
 	}
+	primeAgain := time.NewTimer(time.Hour)
+	primeAgain.Stop()
 	b := &Bridge{
-		n: n, up: up, snaps: snaps, opts: opts, log: log,
+		primeAgain: primeAgain,
+		n:          n, up: up, snaps: snaps, opts: opts, log: log,
 		work:   make(chan func(context.Context), 1024),
 		wake:   make(chan struct{}, 1),
 		groups: map[string]*group{}, owner: map[string]*group{}, known: map[string]bool{},
@@ -350,8 +358,11 @@ func (b *Bridge) Run(ctx context.Context) error {
 	wg.Go(func() { b.commandLoop(ctx) })
 	wg.Go(func() { b.pollExposed(ctx) })
 	defer wg.Wait()
+	defer b.primeAgain.Stop()
 	for {
 		select {
+		case <-b.primeAgain.C:
+			b.prime(ctx)
 		case <-ctx.Done():
 			b.endOnce.Do(func() { close(b.ended) })
 			b.mu.Lock()
@@ -1049,9 +1060,17 @@ func (b *Bridge) syncConnected(ctx context.Context, since time.Time) error {
 		b.opts.OnChange(ctx, moved, endpointsDone)
 	}
 	if first && b.opts.Primed != nil {
-		b.opts.Primed(ctx)
+		b.prime(ctx)
 	}
 	return err
+}
+
+// prime is a call of Options.Primed, on the worker, which sets the time of
+// the next one when the host asks for it.
+func (b *Bridge) prime(ctx context.Context) {
+	if again := b.opts.Primed(ctx); again > 0 {
+		b.primeAgain.Reset(again)
+	}
 }
 
 // batchCallErrors joins each entry of err's *node.BatchError Calls into

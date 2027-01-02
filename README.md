@@ -143,10 +143,10 @@ The image's web UI listens on loopback (`127.0.0.1:8099`); to reach it from
 another machine add `-e WEB_LISTEN=0.0.0.0:8099`, and with `WEB_ADMIN=true`
 also `-e WEB_ALLOW=<the administrators' addresses>`
 ([`docs/operations.md`](docs/operations.md), The web UI). The image's
-`HEALTHCHECK` runs `ha2fabric --health` against the web UI's port from
-loopback and reports `unhealthy` while Home Assistant is not connected;
-with `WEB_LISTEN` on a specific non-loopback address, or the web UI off,
-add `--no-healthcheck` ([`docs/operations.md`](docs/operations.md), Health).
+`HEALTHCHECK` runs `ha2fabric --live`, which asks the daemon on its local
+socket whether it is alive: `unhealthy` is a daemon that does not answer, not
+Home Assistant being away, which `ha2fabric --health` tells
+([`docs/operations.md`](docs/operations.md), Health).
 
 `ws://` sends the token unencrypted to that host; use `wss://` where Home
 Assistant has TLS (the daemon warns about `ws://` to another host,
@@ -187,7 +187,7 @@ environment only and never logged or stored.
 | `INCLUDE`, `EXCLUDE` | empty | Entity ids or globs. |
 | `INCLUDE_LABELS`, `EXCLUDE_LABELS` | empty | Home Assistant labels, by name or id (comma- or newline-separated). |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error`. |
-| `BACKUP_SOCKET` | empty; add-on `/run/ha2fabric/backup.sock` | The hot backup's Unix socket: `ha2fabric --backup snapshot` and `--backup remove` ask the running daemon there for a consistent snapshot of every store and remove them ([`docs/operations.md`](docs/operations.md#hot-backup)). Empty serves none. |
+| `BACKUP_SOCKET` | empty; add-on `/run/ha2fabric/backup.sock`, image `/data/run/ha2fabric.sock` | The daemon's local Unix socket, for the health check (`--live`, `--health`) and the hot backup: `ha2fabric --backup snapshot` and `--backup remove` ask the running daemon there for a consistent snapshot of every store and remove them ([`docs/operations.md`](docs/operations.md#hot-backup)). Empty serves none. |
 | `SNAPSHOT_ON_STOP` | `false`; add-on `true` | Copy every store to its snapshot when the daemon stops, for a backup that leaves the live stores out. |
 | `NODE_LIMIT` | `8` | How many nodes the web UI may create beside the configured one, 0 to 32 ([`docs/operations.md`](docs/operations.md#nodes)). |
 | `ISSUE_URL` | this project's issue form | Where the web UI's **Open issue** files an issue about a diagnostic report, `{title}` and `{body}` its placeholders; `off` offers only the copy ([`docs/operations.md`](docs/operations.md#diagnostic-reports)). |

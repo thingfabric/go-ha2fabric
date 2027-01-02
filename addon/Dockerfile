@@ -64,6 +64,13 @@ ENV S6_CMD_RECEIVE_SIGNALS=1
 RUN cmdsig=/package/admin/s6-overlay/etc/s6-linux-init/skel/CMDSIG \
  && sed -i 's/ -- "\$pid"/ "$pid"/' "$cmdsig" \
  && grep -qF 'kill -s "${0##*/SIG}" "$pid"' "$cmdsig"
+# Liveness, over the daemon's local socket (BACKUP_SOCKET, script/run.sh): the
+# Supervisor shows the add-on as starting until the first answer, so the check
+# comes every 2 s in the start period (from Docker 25.0 on; an older one asks
+# first after the interval). The period covers run.sh's wait for the
+# Supervisor, two minutes at most.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=180s --start-interval=2s --retries=3 \
+  CMD ["/usr/bin/ha2fabric", "--live", "--backup-socket", "/run/ha2fabric/backup.sock"]
 ARG BUILD_ARCH
 ARG VERSION=addon
 ARG BUILD_VERSION=${VERSION}

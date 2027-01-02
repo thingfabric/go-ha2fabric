@@ -15,11 +15,10 @@
 #
 #   -e WEB_LISTEN=0.0.0.0:8099 -e WEB_ALLOW=192.0.2.10
 #
-# The HEALTHCHECK runs `/ha2fabric --health`, which asks the daemon's
-# GET /healthz on WEB_LISTEN's port from loopback: healthy while Home
-# Assistant is connected. With WEB_LISTEN on a specific non-loopback
-# address, or the web UI off, it cannot probe: run with --no-healthcheck
-# (docs/operations.md, Health).
+# The HEALTHCHECK runs `/ha2fabric --live`, which asks the daemon on its local
+# socket whether it is alive, whatever Home Assistant does and wherever the web
+# UI listens (docs/operations.md, Health). The socket is in the volume: the one
+# place the user may write with a read-only root file system too.
 #
 # Base images by tag and digest; Dependabot (docker ecosystem) keeps both
 # current. The licence texts of everything linked are in
@@ -48,13 +47,14 @@ COPY LICENSE THIRD-PARTY-NOTICES.md /usr/share/doc/go-ha2fabric/
 COPY licenses /usr/share/doc/go-ha2fabric/licenses
 COPY --from=build --chown=nonroot:nonroot /out/data /data
 VOLUME ["/data"]
-ENV STORE_PATH=/data/ha2fabric.db
+ENV STORE_PATH=/data/ha2fabric.db BACKUP_SOCKET=/data/run/ha2fabric.sock
 # 5540/tcp is Matter over TCP with CAMERA; 8099/tcp the web UI once
 # WEB_LISTEN leaves loopback.
 EXPOSE 5540/udp 5540/tcp 8099/tcp
 LABEL \
   org.opencontainers.image.source="https://github.com/thingfabric/go-ha2fabric" \
   org.opencontainers.image.licenses="Apache-2.0"
-HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 CMD ["/ha2fabric", "--health"]
+# --start-interval needs Docker 25.0; an older one asks first after the interval.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --start-interval=2s --retries=3 CMD ["/ha2fabric", "--live"]
 USER nonroot:nonroot
 ENTRYPOINT ["/ha2fabric"]

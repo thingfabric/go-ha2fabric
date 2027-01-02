@@ -177,18 +177,20 @@ leaves access to whoever has the socket's directory mounted (Supervisor
 `supervisor/api/sockets.py:79-80` at 35a0ef4), so a daemon dropped to an
 unprivileged user could not reach the Supervisor or Home Assistant once
 the token is gone. Dropping privileges needs an answer to that socket
-question first. The confinement is the AppArmor profile and the watchdog.
+question first. The confinement is the AppArmor profile.
 If the add-on stops or a function fails with `permission denied` in the
 add-on's log, report it with that log; the host's log may not show the denial.
 
 ## Watchdog
 
-Turn on the add-on's **Watchdog** switch to have the Supervisor restart
-the add-on when it stops answering: the Supervisor asks the add-on's
-liveness route (`/livez`) every two minutes, and two failed answers in a
-row restart it. The route answers as long as the add-on runs, whether or
-not Home Assistant is reachable, so Home Assistant being away does not
-restart the add-on.
+Turn on the add-on's **Watchdog** switch to have the Supervisor start the
+add-on again when it ends or stops answering. The add-on is asked inside its
+container whether it is alive, every 30 seconds; after three failures in a row
+the Supervisor restarts it, and gives up after five attempts with an entry under
+Repairs. Home Assistant being away, a port another program holds or a node that
+does not start do not restart it: the add-on tries those again by itself and
+says so on the status page. Until the add-on's first answer, a few seconds after
+its start, Home Assistant shows it as starting.
 
 ## More
 

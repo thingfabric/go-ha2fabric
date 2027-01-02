@@ -32,11 +32,11 @@ export LABEL="$(bashio::config 'label')"
 # The node's store (fabrics, credentials, endpoint numbers) on the add-on's
 # persistent /data: losing it unpairs the bridge.
 export STORE_PATH="/data/ha2fabric.db"
-# The hot backup (#104, addon/config.yaml backup: hot): the hooks reach the
-# daemon on this socket, inside the container; the Supervisor runs no
-# pre-backup hook while the add-on is stopped, and the backup leaves the
-# live stores out, so the daemon copies them to their snapshots at its
-# stop; the next start removes them.
+# The hot backup (#104, addon/config.yaml backup: hot): the hooks, and the
+# image's health check, reach the daemon on this socket, inside the
+# container. The Supervisor runs no pre-backup hook while the add-on is
+# stopped, and the backup leaves the live stores out, so the daemon copies
+# them to their snapshots at its stop; the next start removes them.
 export BACKUP_SOCKET="/run/ha2fabric/backup.sock"
 export SNAPSHOT_ON_STOP="true"
 
@@ -99,8 +99,8 @@ fi
 # proxy (172.30.32.2); the daemon's administrator there is a Home Assistant
 # administrator (docs/operations.md, The web UI). The daemon binds the
 # unspecified host to the address the Supervisor gives the add-on (the
-# Supervisor network's gateway, where the proxy connects), read at start;
-# not read, it stays 0.0.0.0 with a warning.
+# Supervisor network's gateway, where the proxy connects); until it is read
+# the web UI listens on 0.0.0.0, with a warning.
 export WEB_LISTEN="0.0.0.0:8486"
 export WEB_ALLOW="172.30.32.2"
 

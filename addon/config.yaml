@@ -33,7 +33,7 @@ homeassistant_api: true
 # Matter needs the host's network: the controllers find the bridge over mDNS
 # and talk to it over UDP (port, default 5540) on the LAN, IPv6 included. With
 # host networking the web UI listens on the host too: on the Supervisor
-# network's address the Supervisor gives the add-on, read at start, and the
+# network's address the Supervisor gives the add-on, and the
 # daemon serves it only to the Ingress proxy (172.30.32.2), as the
 # Supervisor's Ingress requires.
 host_network: true
@@ -81,15 +81,12 @@ timeout: 30
 # 35a0ef4) and is stated so that the profile's presence is the switch.
 apparmor: true
 
-# The Supervisor's application watchdog, when the user turns it on for
-# the add-on: every 120 s it asks GET /livez on the add-on's address
-# (with host_network the Supervisor network's gateway) and port 8486,
-# healthy below 300; two failures in a row restart the add-on (supervisor
-# apps/app.py:1104-1145, misc/tasks.py:47, 94, 338-365 at 35a0ef4). The
-# daemon answers 200 whenever its web server serves, whether or not Home
-# Assistant is reachable: restarting the add-on does not bring Home
-# Assistant back (docs/operations.md, Health).
-watchdog: "http://[HOST]:[PORT:8486]/livez"
+# No `watchdog` URL: the image's HEALTHCHECK (addon/Dockerfile) asks the daemon
+# on its local socket whether it is alive, and with the user's watchdog switch
+# on, the Supervisor restarts an unhealthy add-on, five attempts in a row at
+# most (supervisor docker/monitor.py:136-137, apps/app.py:2343-2352,
+# apps/const.py:101 at 763328c). A URL would name the web UI's port, which
+# another program may hold while every node runs.
 
 ingress: true
 ingress_port: 8486
