@@ -7,7 +7,9 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -54,9 +56,9 @@ func maxAge(sc ha.ServiceCall) time.Duration {
 }
 
 // maxWaiting is how many commands of one entity wait behind the one that
-// runs; a further one takes the place of the oldest, since the newest is
-// what the controller shows. This module's judgement: a slider moved for a
-// few seconds.
+// runs. Those that set something replace each other ([lane.supersede]), so
+// only commands that count, toggle or trigger can fill it. This module's
+// judgement: a button held for a few seconds.
 const maxWaiting = 16
 
 // queuedCommand is a controller's command waiting for its call_service.
@@ -64,6 +66,8 @@ type queuedCommand struct {
 	// ctx is the context go-hamapping's OnChange handed the bridge.
 	ctx context.Context
 	c   model.Command
+	// sets is what the command sets of its entity (adapt.Sets).
+	sets []string
 	// reg is the registry entry id of the entity the endpoint was built
 	// for, empty for an entity without an entry: the entity id alone may
 	// belong to another entity when the command runs.
@@ -74,71 +78,152 @@ type queuedCommand struct {
 	n uint64
 }
 
-// lanes are the waiting commands by entity id. Each entity with a command
-// has a goroutine of its own, so its commands run one after the other in
-// their order, and an entity whose service hangs holds up no other: every
-// waiting command is one pending call_service at most per entity, and Home
-// Assistant runs the calls of one connection side by side
-// (websocket_api/commands.py:355-374, decorators.py:31-51 at 2026.12.2, a
-// task per command).
+// lane is one entity's commands: at most one call runs, and a stop beside it.
+type lane struct {
+	waiting []queuedCommand
+	// stop is the stop that waits for the one before it; no other command
+	// starts while there is one.
+	stop *queuedCommand
+	// running and stopping are the calls in flight.
+	running, stopping bool
+}
+
+// idle reports a lane with nothing to do.
+func (l *lane) idle() bool {
+	return len(l.waiting) == 0 && l.stop == nil && !l.running && !l.stopping
+}
+
+// next takes the command that may start now: a stop beside whatever runs,
+// any other one when nothing runs, so none overtakes a stop asked for
+// before it.
+func (l *lane) next() (q queuedCommand, stop, ok bool) {
+	switch {
+	case l.stop != nil && !l.stopping:
+		q, l.stop, l.stopping = *l.stop, nil, true
+		return q, true, true
+	case l.stop == nil && !l.stopping && !l.running && len(l.waiting) > 0:
+		q = l.waiting[0]
+		l.waiting = slices.Delete(l.waiting, 0, 1)
+		l.running = true
+		return q, false, true
+	}
+	return q, false, false
+}
+
+// supersede takes out the waiting commands q leaves nothing of, and returns
+// them: those that set only what q sets.
+func (l *lane) supersede(q queuedCommand) []queuedCommand {
+	var gone []queuedCommand
+	l.waiting = slices.DeleteFunc(l.waiting, func(w queuedCommand) bool {
+		covered := len(w.sets) > 0 && !slices.ContainsFunc(w.sets, func(s string) bool { return !slices.Contains(q.sets, s) })
+		if covered {
+			gone = append(gone, w)
+		}
+		return covered
+	})
+	return gone
+}
+
+// overflow takes one command out of a full lane: the oldest that sets
+// nothing, since what an entity was set to is what the controller shows.
+func (l *lane) overflow() queuedCommand {
+	i := max(slices.IndexFunc(l.waiting, func(w queuedCommand) bool { return len(w.sets) == 0 }), 0)
+	q := l.waiting[i]
+	l.waiting = slices.Delete(l.waiting, i, i+1)
+	return q
+}
+
+// left takes everything that waits.
+func (l *lane) left() []queuedCommand {
+	out := l.waiting
+	if l.stop != nil {
+		out = append(out, *l.stop)
+	}
+	l.waiting, l.stop = nil, nil
+	return out
+}
+
+// lanes are the commands by entity id. An entity's commands run one after
+// the other in their order, but for a cover's stop, which does not wait for
+// the movement it ends; an entity whose service hangs holds up no other: at
+// most two call_service are pending per entity, and Home Assistant runs the
+// calls of one connection side by side (websocket_api/commands.py:355-374,
+// decorators.py:31-51 at 2026.12.2, a task per command).
 type lanes struct {
 	mu sync.Mutex
 	// ctx is the bridge's run; nil before it and after it, when no
 	// goroutine starts.
-	ctx     context.Context
-	wg      sync.WaitGroup
-	waiting map[string][]queuedCommand
-	running map[string]bool
-	n       uint64
+	ctx context.Context
+	// ended says that the run is over: a command that comes now is never
+	// sent.
+	ended bool
+	wg    sync.WaitGroup
+	lane  map[string]*lane
+	n     uint64
 	// newest is the number of each entity's newest command.
 	newest map[string]uint64
 }
 
-// add queues q for entity id; full reports that the oldest waiting command
-// went for it.
-func (l *lanes) add(id string, q queuedCommand, run func(context.Context, queuedCommand)) (oldest queuedCommand, full bool) {
+// add queues q for entity id; false once the run has ended. gone are the waiting commands that q makes
+// pointless; full reports that oldest went for want of room.
+func (l *lanes) add(id string, q queuedCommand, run func(context.Context, queuedCommand)) (gone []queuedCommand, oldest queuedCommand, full, ok bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.waiting == nil {
-		l.waiting, l.running, l.newest = map[string][]queuedCommand{}, map[string]bool{}, map[string]uint64{}
+	if l.ended {
+		return nil, oldest, false, false
+	}
+	if l.lane == nil {
+		l.lane, l.newest = map[string]*lane{}, map[string]uint64{}
+	}
+	e := l.lane[id]
+	if e == nil {
+		e = &lane{}
+		l.lane[id] = e
 	}
 	l.n++
 	q.n = l.n
 	l.newest[id] = q.n
-	w := l.waiting[id]
-	if len(w) >= maxWaiting {
-		oldest, full = w[0], true
-		w = slices.Delete(w, 0, 1)
+	if adapt.Stops(q.c) {
+		gone = e.left()
+		e.stop = &q
+	} else {
+		gone = e.supersede(q)
+		if len(e.waiting) >= maxWaiting {
+			oldest, full = e.overflow(), true
+		}
+		e.waiting = append(e.waiting, q)
 	}
-	l.waiting[id] = append(w, q)
-	l.start(id, run)
-	return oldest, full
+	l.start(id, e, run)
+	return gone, oldest, full, true
 }
 
-// start runs entity id's waiting commands on a goroutine of their own,
-// unless one does already. Called with mu held.
-func (l *lanes) start(id string, run func(context.Context, queuedCommand)) {
-	if l.ctx == nil || l.running[id] {
+// start runs what may start of entity id's lane e, each call on a goroutine
+// of its own; the end of a call starts the next. Called with mu held.
+func (l *lanes) start(id string, e *lane, run func(context.Context, queuedCommand)) {
+	if l.ctx == nil || l.ctx.Err() != nil {
 		return
 	}
 	ctx := l.ctx
-	l.running[id] = true
-	l.wg.Go(func() {
-		for {
-			l.mu.Lock()
-			w := l.waiting[id]
-			if len(w) == 0 || ctx.Err() != nil {
-				delete(l.waiting, id)
-				delete(l.running, id)
-				l.mu.Unlock()
-				return
-			}
-			q := w[0]
-			l.waiting[id] = slices.Delete(w, 0, 1)
-			l.mu.Unlock()
-			run(ctx, q)
+	for {
+		q, stop, ok := e.next()
+		if !ok {
+			break
 		}
-	})
+		l.wg.Go(func() {
+			run(ctx, q)
+			l.mu.Lock()
+			defer l.mu.Unlock()
+			if stop {
+				e.stopping = false
+			} else {
+				e.running = false
+			}
+			l.start(id, e, run)
+		})
+	}
+	if e.idle() {
+		delete(l.lane, id)
+	}
 }
 
 // isNewest reports whether q is still its entity's newest command, and
@@ -153,21 +238,60 @@ func (l *lanes) isNewest(id string, q queuedCommand) bool {
 	return true
 }
 
+// end ends the run: no call starts any more. It returns when the last call
+// has ended, with the commands by entity id that were never sent.
+func (l *lanes) end() map[string][]queuedCommand {
+	l.mu.Lock()
+	l.ctx, l.ended = nil, true
+	l.mu.Unlock()
+	l.wg.Wait()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	out := map[string][]queuedCommand{}
+	for id, e := range l.lane {
+		if left := e.left(); len(left) > 0 {
+			out[id] = left
+		}
+	}
+	l.lane = nil
+	return out
+}
+
 // commandLoop runs the entities' commands until ctx ends, and returns when
 // the last call has.
 func (b *Bridge) commandLoop(ctx context.Context) {
 	l := &b.cmds
 	l.mu.Lock()
 	l.ctx = ctx
-	for id := range l.waiting {
-		l.start(id, b.command) //nolint:contextcheck // l.ctx is ctx, set above
+	for id, e := range l.lane {
+		l.start(id, e, b.command) //nolint:contextcheck // l.ctx is ctx, set above
 	}
 	l.mu.Unlock()
 	<-ctx.Done()
-	l.mu.Lock()
-	l.ctx = nil
-	l.mu.Unlock()
-	l.wg.Wait()
+	left := l.end()
+	for _, id := range slices.Sorted(maps.Keys(left)) {
+		b.unsent(id, left[id])
+	}
+}
+
+// unsent logs the commands of entity id that a stop, an erase or a delete of
+// the node left unsent: the controller had its success for them.
+func (b *Bridge) unsent(id string, left []queuedCommand) {
+	b.mu.Lock()
+	cur := b.states[id]
+	b.mu.Unlock()
+	var services []string
+	for i := range left {
+		name := left[i].c.Method
+		if sc, err := adapt.Service(left[i].c, cur); err == nil {
+			name = sc.Domain + "." + sc.Service
+		}
+		if !slices.Contains(services, name) {
+			services = append(services, name)
+		}
+	}
+	b.log.Warn("bridge.commands_unsent", slog.String("entity", id), slog.Int("commands", len(left)), slog.String("services", strings.Join(services, ", ")),
+		slog.String("hint", "the node stopped before these commands were sent to Home Assistant"))
 }
 
 // onCommand is the OnChange of the plan of regs: it runs inline in the
@@ -178,7 +302,15 @@ func (b *Bridge) commandLoop(ctx context.Context) {
 func (b *Bridge) onCommand(regs map[string]*ha.EntityEntry) func(context.Context, model.Command) {
 	return func(ctx context.Context, c model.Command) {
 		id := c.Entity.Key()
-		oldest, full := b.cmds.add(id, queuedCommand{ctx: ctx, c: c, reg: registryID(regs, id), at: time.Now()}, b.command) //nolint:contextcheck // the command runs under the run's context with the request's values (requestValues)
+		q := queuedCommand{ctx: ctx, c: c, sets: adapt.Sets(c), reg: registryID(regs, id), at: time.Now()}
+		gone, oldest, full, ok := b.cmds.add(id, q, b.command) //nolint:contextcheck // the command runs under the run's context with the request's values (requestValues)
+		if !ok {
+			b.unsent(id, []queuedCommand{q})
+			return
+		}
+		if len(gone) > 0 {
+			b.log.Debug("bridge.command_superseded", slog.String("entity", id), slog.Int("commands", len(gone)))
+		}
 		if full {
 			b.drops.cmds.drop(slog.String("entity", id))
 			b.setStatus(func(s *Status) { s.CommandErrs++; s.LastCommand = "queue full" })

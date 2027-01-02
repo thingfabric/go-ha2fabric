@@ -523,7 +523,7 @@ The lines to know:
 | `bridge.synced` | info | A sync: candidates, devices, endpoints added, replaced, removed. |
 | `bridge.sync_failed` | error | A sync could not read Home Assistant (`error`); the endpoints stay as the last sync left them. A batch go-fabric refused in part (`bridge.batch`) counts as a failed sync too. While Home Assistant stays connected it is tried again after 5 seconds, doubling to 5 minutes, until a sync succeeds; from the second failure in a row the status page shows `sync_failed`. |
 | `bridge.queue_full` | error | Home Assistant sent events faster than the bridge applies them; a re-sync follows once the queue is drained. One line at the first dropped event, then one every 10 seconds with the count (`dropped`) while events keep being dropped. |
-| `bridge.command_dropped` | error | More than 16 commands of one entity (`entity`) were waiting; the oldest was dropped for the newest (Commands). Logged as `bridge.queue_full` is: the first (`entity`), then a count every 10 seconds. |
+| `bridge.command_dropped` | error | More than 16 commands of one entity (`entity`) were waiting; the oldest that sets no value was dropped (Commands). Logged as `bridge.queue_full` is: the first (`entity`), then a count every 10 seconds. |
 | `ha2fabric.bridge_stop_overrun` | warn | A node's bridge did not end within a stop's or an erase's budget (a camera session whose controller went away); the node is stopped without waiting for it. |
 | `bridge.upstream_unusable` | warn | Home Assistant is away; every endpoint is unreachable. |
 | `bridge.build_refused` | warn | go-fabric refused one entity's declarations (`entity`, on the endpoint of `endpoint`: the entity itself, or the primary it rides on); that entity is unmappable with the refusal as its reason, and the device's other entities, its endpoint's primary and other riders included, are built without it. |
@@ -532,6 +532,7 @@ The lines to know:
 | `bridge.command_unserved` | warn | A controller's command was not sent (`reason`): its entity left the bridge while it waited, the entity id went to another entity, or Home Assistant was not read again yet after an outage (Commands). Counted as a command error; the device shows Home Assistant's state again. |
 | `bridge.command_expired` | warn | A controller's command had waited too long to be sent (`call`, `waited`, `max`; Commands). Counted as a command error; the device shows Home Assistant's state again. |
 | `bridge.batch` | error | go-fabric refused part of a sync's batch (the operation and the key); the batch's other operations are applied (a batch is not a transaction). It counts as a failed sync: what it refused is tried again with `bridge.sync_failed`'s back-off, and the status shows it as `sync_error` until a sync succeeds (`sync_failed` from the second in a row). |
+| `bridge.commands_unsent` | warn | The node stopped while commands of an entity waited (`entity`, `commands`, `services`): they were not sent (Commands). |
 | `bridge.command_unmapped` | warn | A command the daemon's service table has no service for; the device shows Home Assistant's state again. |
 | `bridge.command_discarded` | info | A controller's command the entity has no action for (`entity`, `cluster`, `command`): an Off or OffWithEffect on a scene's, script's, automation's or button's plug. It was answered with success and nothing was called — the controller's "done" changed nothing. Counted as `discards` in the status JSON (`counters`) and on the status page, over every node (Health). |
 | `bridge.label_unresolved` | warn | A label of `INCLUDE_LABELS`/`EXCLUDE_LABELS` names no Home Assistant label; it is used as a label id, or follows a renamed label by its id; an exclude label that names no label excludes nothing. Logged when the set changes; also on the web UI's status page. |
@@ -636,8 +637,17 @@ controller meant when it sent it:
 - **One entity does not hold up another.** The commands of one entity run
   one after the other, in their order; those of different entities run side
   by side. A script or a device whose service hangs — a call may take 30
-  seconds — delays its own next commands only. At most 16 commands of an
-  entity wait; a further one takes the place of the oldest
+  seconds — delays its own next commands only.
+- **A stop does not wait.** Some covers' services return only when the
+  movement is over. Stopping a cover goes to Home Assistant at once, beside
+  the call that still runs; the cover's commands that waited are not sent,
+  and what is asked for after the stop follows it.
+- **The newest value counts.** A waiting command goes when a later one sets
+  the same thing: a slider's earlier positions, brightnesses and setpoints,
+  a lock behind a newer unlock. So at most one of them waits behind the call
+  that runs, and the last value is the one sent. Commands that count, toggle
+  or trigger — a volume step, a button, a script — replace nothing. At most
+  16 commands of an entity wait; past that the oldest that sets no value goes
   (`bridge.command_dropped`).
 - **A command that waited too long is not sent** (`bridge.command_expired`).
   The time counts from the controller's request: 10 seconds for a lock, a
@@ -647,6 +657,10 @@ controller meant when it sent it:
   A cover's closing has one, since it moves. Neither Matter nor Home Assistant
   names such a time; the figures are this daemon's judgement. Once a call is
   sent, Home Assistant decides when it runs.
+- **Nothing is kept for later.** While Home Assistant is away no command is
+  carried out, locking, closing a valve and stopping included, and none is
+  sent when it is back. Commands that still wait when the node stops are not
+  sent either (`bridge.commands_unsent`).
 - **A command goes to the entity it was meant for.** One that waited while
   its entity left the bridge is not sent, nor is one whose entity id was
   renamed, removed or given to another entity meanwhile. After an outage of

@@ -245,6 +245,102 @@ func Service(cmd model.Command, cur *ha.State) (ha.ServiceCall, error) {
 	return ha.ServiceCall{}, fmt.Errorf("%w: %s method %q payload %q", ErrCommand, id, cmd.Method, payload)
 }
 
+// Stops reports whether cmd stops its entity's movement: the StopMotion of a
+// cover, stop_cover or stop_cover_tilt.
+func Stops(cmd model.Command) bool {
+	if cmd.Entity == nil || ha.Domain(cmd.Entity.Key()) != "cover" {
+		return false
+	}
+	if cmd.Method != "" {
+		return cmd.Method == hamapping.MethodStopTilt
+	}
+	stop, ok := catalogPayload(cmd.Entity, "payload_stop")
+	return ok && strings.TrimSpace(string(cmd.Payload)) == stop
+}
+
+// settings are the named methods that set something of their entity, per
+// domain, and what they set: a later command that sets the same makes the
+// earlier one pointless. A method that is not listed counts, toggles or
+// triggers, so each of its commands has an effect of its own.
+var settings = map[string]map[string]string{
+	"climate": {
+		hamapping.MethodTurnOn: "on", hamapping.MethodTurnOff: "off", hamapping.MethodMode: "mode",
+		hamapping.MethodTemperature: "temperature", hamapping.MethodTemperatureRange: "range", hamapping.MethodFanMode: "fan_mode",
+	},
+	"cover": {
+		hamapping.MethodSetPosition: "position", hamapping.MethodTilt: "tilt",
+		hamapping.MethodOpenTilt: "tilt", hamapping.MethodCloseTilt: "tilt",
+	},
+	"fan": {
+		hamapping.MethodPercentage: "percentage", hamapping.MethodPresetMode: "preset_mode",
+		hamapping.MethodOscillation: "oscillating", hamapping.MethodDirection: "direction",
+	},
+	"media_player": {
+		hamapping.MethodTurnOn: "power", hamapping.MethodTurnOff: "power",
+		hamapping.MethodMediaPlay: "play", hamapping.MethodMediaPause: "pause", hamapping.MethodMediaStop: "stop",
+		hamapping.MethodVolumeMute: "mute", hamapping.MethodVolumeLevel: "volume",
+	},
+	"select": {hamapping.MethodSelectOption: "option"},
+	"vacuum": {
+		hamapping.MethodPause: "pause", hamapping.MethodResume: "resume", hamapping.MethodGoHome: "home",
+		hamapping.MethodRunMode: "run_mode",
+	},
+	"valve":        {hamapping.MethodOpenValve: "position", hamapping.MethodCloseValve: "position"},
+	"water_heater": {hamapping.MethodOperationMode: "mode", hamapping.MethodTemperature: "temperature"},
+}
+
+// Sets names what cmd sets of its entity. A later command that sets all of it
+// leaves nothing of cmd. None is a command that counts, toggles or triggers,
+// which no other one replaces. Different names say only that neither command
+// is known to cover the other.
+func Sets(cmd model.Command) []string {
+	if cmd.Entity == nil {
+		return nil
+	}
+	domain := ha.Domain(cmd.Entity.Key())
+	if cmd.Method != "" {
+		if s, ok := settings[domain][cmd.Method]; ok {
+			return []string{s}
+		}
+		return nil
+	}
+	switch domain {
+	case "light":
+		return lightSets(cmd)
+	case "switch", "fan":
+		return []string{"power"}
+	case "lock":
+		return []string{"lock"}
+	case "cover":
+		if !Stops(cmd) {
+			return []string{"position"}
+		}
+	}
+	return nil
+}
+
+// lightSets is Sets of a light's JSON payload: light.turn_on with data turns
+// the light on as well, and every form of colour replaces any other.
+func lightSets(cmd model.Command) []string {
+	sc, err := light(cmd.Entity.Key(), cmd.Payload)
+	if err != nil {
+		return nil
+	}
+	out := []string{"power"}
+	colour := false
+	for key := range sc.Data {
+		if key == "brightness" {
+			out = append(out, key)
+		} else {
+			colour = true
+		}
+	}
+	if colour {
+		out = append(out, "color")
+	}
+	return out
+}
+
 // VacuumEntityFeature.STOP and RETURN_HOME (vacuum/const.py:55-71).
 const (
 	vacuumStop       = 8
