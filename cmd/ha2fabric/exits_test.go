@@ -37,8 +37,10 @@ func TestCreateRollback(t *testing.T) {
 		t.Fatalf("after a failed start: nodes %+v, files %v", l, leftovers())
 	}
 
-	// nodes.json as a directory: the node starts, its record cannot be
-	// written.
+	// nodes.json as a directory: the record cannot be written.
+	if err := os.Remove(filepath.Join(dir, "nodes.json")); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Mkdir(filepath.Join(dir, "nodes.json"), 0o700); err != nil {
 		t.Fatal(err)
 	}

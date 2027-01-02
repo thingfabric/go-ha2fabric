@@ -124,7 +124,8 @@ The add-on keeps two files: `/data/ha2fabric.db`, the paired controllers,
 their keys and the endpoint numbers, and `/data/selection.json`, the web
 UI's per-entity choices. Each node created in the web UI adds its own
 pair, `/data/ha2fabric-<key>.db` and `/data/selection-<key>.json`, and
-`/data/nodes.json` lists those nodes with their ports and passcodes;
+`/data/nodes.json` lists those nodes with their ports and passcodes, and
+`/data/nodes.json.bak` is its last-good copy, read when the file is damaged;
 `/data/passcode.json` holds the bridge's own random passcode when the
 `passcode` option is unset. Losing the store unpairs the bridge
 everywhere. A Home Assistant backup does not stop the add-on: just before

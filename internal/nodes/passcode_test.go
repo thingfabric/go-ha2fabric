@@ -21,9 +21,9 @@ import (
 // moved aside and a new one drawn.
 func TestConfiguredPasscode(t *testing.T) {
 	dir := t.TempDir()
-	p, created, err := open(t, dir).ConfiguredPasscode()
-	if err != nil || !created || node.ValidateSetupPIN(p) != nil {
-		t.Fatalf("first start: %d %v %v", p, created, err)
+	p, err := open(t, dir).ConfiguredPasscode()
+	if err != nil || !p.Created || p.Replaced != "" || node.ValidateSetupPIN(p.Value) != nil {
+		t.Fatalf("first start: %+v %v", p, err)
 	}
 	st, err := os.Stat(filepath.Join(dir, nodes.PasscodeFile))
 	if err != nil {
@@ -32,20 +32,20 @@ func TestConfiguredPasscode(t *testing.T) {
 	if runtime.GOOS != "windows" && st.Mode().Perm() != 0o600 {
 		t.Fatalf("mode %v", st.Mode().Perm())
 	}
-	again, created, err := open(t, dir).ConfiguredPasscode()
-	if err != nil || created || again != p {
-		t.Fatalf("second start: %d (first %d) %v %v", again, p, created, err)
+	again, err := open(t, dir).ConfiguredPasscode()
+	if err != nil || again.Created || again.Value != p.Value {
+		t.Fatalf("second start: %+v (first %+v) %v", again, p, err)
 	}
 	for _, bad := range []string{`{`, `{"passcode":11111111}`, `{"passcode":0}`} {
 		if err := os.WriteFile(filepath.Join(dir, nodes.PasscodeFile), []byte(bad), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		q, created, err := open(t, dir).ConfiguredPasscode()
-		if err != nil || !created || node.ValidateSetupPIN(q) != nil {
-			t.Fatalf("%s: %d %v %v", bad, q, created, err)
+		q, err := open(t, dir).ConfiguredPasscode()
+		if err != nil || !q.Created || node.ValidateSetupPIN(q.Value) != nil {
+			t.Fatalf("%s: %+v %v", bad, q, err)
 		}
-		if aside, _ := filepath.Glob(filepath.Join(dir, nodes.PasscodeFile+".corrupt-*")); len(aside) == 0 {
-			t.Fatalf("%s: not moved aside", bad)
+		if aside, err := os.ReadFile(q.Replaced); err != nil || string(aside) != bad {
+			t.Fatalf("%s: moved aside %q, %v", bad, aside, err)
 		}
 	}
 }
@@ -63,8 +63,8 @@ func TestConfiguredPasscodeNotKept(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, nodes.PasscodeFile, "x"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	p, created, err := open(t, dir).ConfiguredPasscode()
-	if !errors.Is(err, nodes.ErrPasscodeNotKept) || !created || node.ValidateSetupPIN(p) != nil {
-		t.Fatalf("%d %v %v", p, created, err)
+	p, err := open(t, dir).ConfiguredPasscode()
+	if !errors.Is(err, nodes.ErrPasscodeNotKept) || !p.Created || node.ValidateSetupPIN(p.Value) != nil {
+		t.Fatalf("%+v %v", p, err)
 	}
 }
