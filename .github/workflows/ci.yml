@@ -213,6 +213,33 @@ jobs:
         run: docker build --build-arg BUILD_ARCH=amd64 -f addon/Dockerfile -t go-ha2fabric-addon:ci .
       - name: the daemon image runs
         run: docker run --rm go-ha2fabric:ci --version
+      # Each image as it is installed: its health check must find the daemon on
+      # the local socket, and a stop must end the daemon itself, with its exit
+      # code, before Docker's kill. Home Assistant is away in both.
+      - name: the daemon image starts, is healthy and stops, with a read-only root too
+        run: |
+          set -euo pipefail
+          docker run -d --name daemon --network none --read-only -v /data \
+            -e HA_URL=ws://127.0.0.1:1/api/websocket -e HA_TOKEN=ci go-ha2fabric:ci
+          script/image_test.sh daemon
+      - name: the add-on image starts, is healthy and stops
+        run: |
+          set -euo pipefail
+          # bashio reads the options from the Supervisor's API (GET
+          # /addons/self/options/config): files under the name "supervisor"
+          # answer it. The first start meets no Supervisor at all, as when it
+          # restarts beside the add-on.
+          www="$RUNNER_TEMP/supervisor"
+          mkdir -p "$www/addons/self/options"
+          options='{"port":5540,"discriminator":3840,"vendor_id":65521,"product_id":32769,"label":"","expose_assist":true,"camera":false,"window_while_unpaired":false,"include":[],"exclude":[],"include_labels":[],"exclude_labels":[],"log_level":"info","node_limit":8,"mdns_interfaces":[],"issue_url":""}'
+          echo "{\"result\":\"ok\",\"data\":$options}" >"$www/addons/self/options/config"
+          docker network create --internal addon-ci
+          docker run -d --name addon --network addon-ci -v /data -e SUPERVISOR_TOKEN=ci go-ha2fabric-addon:ci
+          sleep 3
+          docker run -d --name supervisor --network addon-ci -v "$www:/www:ro" \
+            busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec httpd -f -p 80 -h /www
+          script/image_test.sh addon
+          docker rm -f supervisor
       - name: both images carry the licence texts
         run: |
           for img in go-ha2fabric:ci go-ha2fabric-addon:ci; do
