@@ -54,6 +54,9 @@ type Verdict struct {
 	// Full is go-hamapping's verdict in full (with the clusters), as the
 	// web UI shows it.
 	Full contract.EligibilityVerdict `json:"-"`
+	// NoState is an entity the rule exposes and that is left out only
+	// because it has no state: its first state is a reason to sync.
+	NoState bool `json:"-"`
 }
 
 // Group is one Home Assistant device's exposed entities, ready for
@@ -122,68 +125,27 @@ func Assess(s *ha.Snapshot, in Input) ([]Verdict, []*Group) {
 	for _, a := range s.Areas {
 		areas[a.AreaID] = a.Name
 	}
-	states := map[string]*ha.State{}
-	for i := range s.States {
-		states[s.States[i].EntityID] = &s.States[i]
-	}
-	unreadEnt := map[string]bool{}
-	for _, id := range s.Skipped.Entities {
-		unreadEnt[id] = true
-	}
-	unreadDev := map[string]bool{}
-	for _, id := range s.Skipped.Devices {
-		unreadDev[id] = true
-	}
-	order := candidates(s)
-
-	labels := Labels(s)
+	states := statesByID(s)
 	unit := s.Config.TemperatureUnit()
 	names := in.Names
 	groups := map[string]*Group{}
 	var keys []string
-	verdicts := make([]Verdict, 0, len(order))
-	for _, id := range order {
+	verdicts := decide(s, in, reg, devs, states)
+	for i := range verdicts {
+		v := &verdicts[i]
+		id := v.EntityID
 		r, st := reg[id], states[id]
-		e := ruleEntity(s, id, r, devs)
-		d := in.Rule.Decide(e, labels)
-		v := Verdict{EntityID: id, Exposed: d.Exposed, ExposeReason: text.Clean(d.Reason), Source: d.Source}
-		for _, l := range e.Labels {
-			if n := labels[l]; n != "" {
-				v.Labels = append(v.Labels, text.Clean(n))
-			} else {
-				v.Labels = append(v.Labels, l)
-			}
-		}
-		if r != nil && r.DeviceID != "" && devs[r.DeviceID] != nil {
-			v.Device = deviceName(devs[r.DeviceID])
-		}
-		if st != nil {
-			name, _ := st.Attributes["friendly_name"].(string)
-			v.Name = text.Clean(name)
-		}
-		if d.Exposed && st == nil {
-			v.Exposed, v.ExposeReason = false, v.ExposeReason+"; no state yet"
-		}
-		switch {
-		case unreadEnt[id]:
-			v.Exposed, v.ExposeReason = false, UnreadEntity
-		case r != nil && unreadDev[r.DeviceID]:
-			v.Exposed, v.ExposeReason = false, UnreadDevice
-		}
 		if !v.Exposed {
-			verdicts = append(verdicts, v)
 			continue
 		}
 		if !in.Cameras && isCamera(id) {
 			v.unmappable(CameraOff)
-			verdicts = append(verdicts, v)
 			continue
 		}
 		// A state over ha.MaxStateBytes came without the attributes its
 		// description is read from: mapped, it would be another device type.
 		if st.Oversized > 0 {
 			v.unmappable(OversizedReason(st.Oversized))
-			verdicts = append(verdicts, v)
 			continue
 		}
 		var md *model.Device
@@ -212,7 +174,6 @@ func Assess(s *ha.Snapshot, in Input) ([]Verdict, []*Group) {
 			g.Names[id] = names[id]
 		}
 		g.Descs[id] = Describe(ent)
-		verdicts = append(verdicts, v)
 	}
 	out := make([]*Group, 0, len(keys))
 	for _, k := range keys {
@@ -237,6 +198,72 @@ func Assess(s *ha.Snapshot, in Input) ([]Verdict, []*Group) {
 		out = append(out, g)
 	}
 	return verdicts, out
+}
+
+// Decide is the rule's decision alone for each entity of s, by entity id:
+// [Assess]'s verdicts before anything is mapped.
+func Decide(s *ha.Snapshot, in Input) map[string]Verdict {
+	reg, devs := registries(s)
+	vs := decide(s, in.On(s), reg, devs, statesByID(s))
+	out := make(map[string]Verdict, len(vs))
+	for i := range vs {
+		out[vs[i].EntityID] = vs[i]
+	}
+	return out
+}
+
+func statesByID(s *ha.Snapshot) map[string]*ha.State {
+	out := make(map[string]*ha.State, len(s.States))
+	for i := range s.States {
+		out[s.States[i].EntityID] = &s.States[i]
+	}
+	return out
+}
+
+// decide is the rule's decision for every candidate of s, in order.
+func decide(s *ha.Snapshot, in Input, reg map[string]*ha.EntityEntry, devs map[string]*ha.DeviceEntry, states map[string]*ha.State) []Verdict {
+	unreadEnt := map[string]bool{}
+	for _, id := range s.Skipped.Entities {
+		unreadEnt[id] = true
+	}
+	unreadDev := map[string]bool{}
+	for _, id := range s.Skipped.Devices {
+		unreadDev[id] = true
+	}
+	labels := Labels(s)
+	order := candidates(s)
+	verdicts := make([]Verdict, 0, len(order))
+	for _, id := range order {
+		r, st := reg[id], states[id]
+		e := ruleEntity(s, id, r, devs)
+		d := in.Rule.Decide(e, labels)
+		v := Verdict{EntityID: id, Exposed: d.Exposed, ExposeReason: text.Clean(d.Reason), Source: d.Source}
+		for _, l := range e.Labels {
+			if n := labels[l]; n != "" {
+				v.Labels = append(v.Labels, text.Clean(n))
+			} else {
+				v.Labels = append(v.Labels, l)
+			}
+		}
+		if r != nil && r.DeviceID != "" && devs[r.DeviceID] != nil {
+			v.Device = deviceName(devs[r.DeviceID])
+		}
+		if st != nil {
+			name, _ := st.Attributes["friendly_name"].(string)
+			v.Name = text.Clean(name)
+		}
+		if d.Exposed && st == nil {
+			v.Exposed, v.NoState, v.ExposeReason = false, true, v.ExposeReason+"; no state yet"
+		}
+		switch {
+		case unreadEnt[id]:
+			v.Exposed, v.NoState, v.ExposeReason = false, false, UnreadEntity
+		case r != nil && unreadDev[r.DeviceID]:
+			v.Exposed, v.NoState, v.ExposeReason = false, false, UnreadDevice
+		}
+		verdicts = append(verdicts, v)
+	}
+	return verdicts
 }
 
 // unmappable makes v unmappable before go-hamapping for reason: the

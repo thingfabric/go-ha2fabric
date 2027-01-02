@@ -890,7 +890,8 @@ and the deciding layer (`rule:assist`, `rule:include`, `rule:label`,
 `rule:exclude`, `override:on`, `override:off`, `disabled`, `hidden`).
 Preview shows the verdicts a change would bring (go-hamapping's `Map`
 without building); apply stores the overrides in `selection.json` and
-re-plans the bridge before it answers. Turning an entity back to what the
+re-plans the bridge before it answers. While Home Assistant is away the
+choice is stored and shown, and the devices follow once it is back. Turning an entity back to what the
 rule itself decides removes its override; one turned off while it is
 disabled, hidden or without a state keeps the "off" for when it is back. An entity turned off and on again gets
 its endpoint number back — as does one disabled, hidden or left out by the

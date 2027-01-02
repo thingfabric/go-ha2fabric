@@ -150,9 +150,38 @@ func (p *Provider) view() *view {
 	}
 	if v.snap != nil {
 		v.registry = plan.Registry(v.snap)
-		v.names = p.opts.Input().On(v.snap).Names
+		in := p.input(v)
+		v.names = in.Names
+		v.verdicts = v.decided(in)
 	}
 	return v
+}
+
+// decided are the last sync's verdicts with each entity's exposure as in
+// decides it now: an update is stored when Apply returns, and the page then
+// lists what is stored, also while no sync can follow. go-fabric-ui compares
+// the next update of an item with it (its ExposureProvider.List, which says
+// so from v0.38.0 on). An entity the sync decided otherwise shows the verdict
+// it has with every entity exposed, as an entity that is off does.
+func (v *view) decided(in plan.Input) []plan.Verdict {
+	now := plan.Decide(v.snap, in)
+	out := slices.Clone(v.verdicts)
+	for i := range out {
+		c := &out[i]
+		d, ok := now[c.EntityID]
+		if !ok || d.Exposed == c.Exposed {
+			if ok {
+				c.Source, c.ExposeReason = d.Source, d.ExposeReason
+			}
+			continue
+		}
+		c.Exposed, c.Source, c.ExposeReason = d.Exposed, d.Source, d.ExposeReason
+		c.Full = contract.EligibilityVerdict{}
+		if a := v.all[c.EntityID]; a != nil && a.Exposed {
+			c.Full = a.Full
+		}
+	}
+	return out
 }
 
 // item is one candidate as the page shows it.
@@ -206,7 +235,7 @@ func (v *view) item(c *plan.Verdict) fabricui.Item {
 }
 
 // List implements fabricui.ExposureProvider: one item per candidate of
-// the last sync.
+// the last sync, with the exposure and the name the selection has now.
 func (p *Provider) List(context.Context) ([]fabricui.Item, error) {
 	v := p.view()
 	out := make([]fabricui.Item, 0, len(v.verdicts))

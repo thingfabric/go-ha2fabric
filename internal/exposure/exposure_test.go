@@ -166,6 +166,64 @@ func TestProviderBeforeSync(t *testing.T) {
 	}
 }
 
+// TestListShowsWhatIsStored: once Apply has returned, the list, the preview
+// and the next Apply start from what is stored, also when no sync follows
+// (Home Assistant is away): a stale page's update cannot pass for a current
+// one.
+func TestListShowsWhatIsStored(t *testing.T) {
+	sel, err := selection.Open("", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := func() plan.Input { return plan.Effective(expose.Rule{Assist: true}, sel, false, nil) }
+	p := New(synced(t, in(), time.Now()), Options{Input: in, Selection: sel})
+	item := func(id string) fabricui.Item {
+		t.Helper()
+		items, err := p.List(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, it := range items {
+			if it.Fields[fieldEntityID] == id {
+				return it
+			}
+		}
+		t.Fatalf("no item of %s", id)
+		return fabricui.Item{}
+	}
+	apply := func(us ...fabricui.Update) {
+		t.Helper()
+		if _, err := p.Apply(t.Context(), us); err != nil {
+			t.Fatal(err)
+		}
+	}
+	light, outdoor := item("light.kitchen"), item("sensor.outdoor")
+	if !light.Enabled || outdoor.Enabled || outdoor.Verdict.State.String() != "mappable" {
+		t.Fatalf("the fixtures: light on %v, outdoor on %v, %s", light.Enabled, outdoor.Enabled, outdoor.Verdict.State)
+	}
+	name := "Mine"
+	apply(fabricui.Update{Key: light.Key}, fabricui.Update{Key: outdoor.Key, Enabled: true, Name: &name})
+	if it := item("light.kitchen"); it.Enabled || it.Source != expose.SourceOverrideOff || it.Verdict.DeviceType != light.Verdict.DeviceType {
+		t.Errorf("turned off: %+v", it)
+	}
+	if it := item("sensor.outdoor"); !it.Enabled || it.Source != expose.SourceOverrideOn || it.Name != name || it.Verdict.State != outdoor.Verdict.State || it.Verdict.DeviceType != outdoor.Verdict.DeviceType {
+		t.Errorf("turned on: %+v", it)
+	}
+	// The preview compares with the same state: nothing but the update itself.
+	got, err := p.Preview(t.Context(), []fabricui.Update{{Key: light.Key}})
+	if err != nil || len(got) != 1 || got[0].Key != light.Key || got[0].Enabled {
+		t.Errorf("preview of what is stored: %d items, %v", len(got), err)
+	}
+	empty := ""
+	apply(fabricui.Update{Key: light.Key, Enabled: true}, fabricui.Update{Key: outdoor.Key, Name: &empty})
+	if it := item("light.kitchen"); !it.Enabled || it.Source != expose.SourceAssist {
+		t.Errorf("back to the rule: %+v", it)
+	}
+	if it := item("sensor.outdoor"); it.Enabled || it.Name != outdoor.Name || it.Source != outdoor.Source {
+		t.Errorf("back to the rule: %+v", it)
+	}
+}
+
 // TestProviderSyncFailed: a sync that keeps failing, whatever the cause,
 // is a warning on the status page.
 func TestProviderSyncFailed(t *testing.T) {
