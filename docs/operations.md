@@ -552,15 +552,15 @@ The lines to know:
 | `selection.temporary_files` | warn | A temporary file that a killed write of `selection.json` left could not be removed (`error`). |
 | `selection.mode_tightened` | warn | `selection.json` or its last-good copy (`file`) had a mode wider than 0600 (`was`) and was set to 0600 at start; `selection.mode_wide` when that failed (Files). |
 | `bridge.camera_disabled` | info | Once per start: exposed cameras skipped because `CAMERA` is off (`skipped`). |
-| `camera.session` / `camera.session_ended` | info | A controller opened or ended a camera session (`entity_id`, `session`; `reason` on the end, the end reason's number: 8, OutOfResources, when go-fabric ended it at the bounds, see Cameras). |
+| `camera.session` / `camera.session_ended` | info | A camera session began or ended, one line for each end whoever ended it (`entity_id`, `session`; on the end `cause`, and `reason`, the end reason's number: 8, OutOfResources, when go-fabric ended it at the bounds, see Cameras). |
+| `camera.offer_failed` | warn | Home Assistant did not take a controller's offer (`session`, `error`). Repeated with the same error it is a debug line, until an offer is taken. |
 | `camera.ha_error` | warn | Home Assistant reported an error for a session (`code`, `message`, each cut to 512 bytes, e.g. `go2rtc_webrtc_offer_failed`); the session ends. |
 | `camera.candidates_exceeded` | warn | Home Assistant signalled more than 256 candidates in one session (`session`, `max`); the session ends. |
 | `camera.candidate_refused` | warn | A candidate of Home Assistant's that cannot be carried: over 1 KiB (`bytes`, `max`) or an `sdpMLineIndex` out of range; the session stays. |
 | `camera.close_overrun` | warn | A camera's sessions did not all end within the stop's deadline or `SignalTimeout` (`sessions`); the rest was abandoned. |
 | `camera.signal_too_large` | error | A signal with an SDP did not fit the controller's UDP session; the session ends. See Cameras. |
 | `camera.signal_failed` | warn | A signal did not reach the controller (`command`, `error`); the session ends. |
-| `camera.snapshot_failed` | warn | A controller's snapshot failed at the camera proxy (`error`: off, refused, too large). |
-| `camera.session_lost` | info | The Home Assistant connection dropped; its camera sessions ended with it. |
+| `camera.snapshot_failed` | warn | A controller's snapshot failed at the camera proxy (`error`: off, refused, too large, no JPEG). Repeated with the same error it is a debug line, until a snapshot succeeds. |
 | `camera.answer_empty` | warn | Home Assistant's answer carried no SDP; the session ends. |
 
 ## Labels
@@ -808,6 +808,9 @@ Limits:
 - A re-offer whose new Home Assistant session fails ends the session with
   `End` (reason 0); an answer without an SDP ends it the same way
   (`camera.answer_empty`).
+- A camera whose endpoint is replaced, after a change of its name for
+  instance, ends its sessions with `End` (reason 12), as one that leaves the
+  bridge does; the controller opens the view again on the new endpoint.
 
 ## The web UI
 

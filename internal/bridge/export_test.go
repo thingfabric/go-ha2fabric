@@ -133,3 +133,9 @@ func Device(ctx context.Context, b *Bridge, id string) *device.Device {
 		return nil
 	}
 }
+
+// Records is a log handler that keeps its records.
+type Records = records
+
+// Named are the records with message msg.
+func (r *records) Named(msg string) []slog.Record { return r.named(msg) }

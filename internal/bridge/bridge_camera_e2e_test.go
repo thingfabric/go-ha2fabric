@@ -8,6 +8,7 @@ import (
 	"errors"
 	"image"
 	"image/jpeg"
+	"log/slog"
 	"slices"
 	"testing"
 	"time"
@@ -375,4 +376,29 @@ func TestCameraMicrophoneIsNeverShownMuted(t *testing.T) {
 	if cam = e.mustEndpoint(id); muted() {
 		t.Fatal("the camera came back muted")
 	}
+}
+
+// TestCameraReplacedEndsItsSessions: a camera whose endpoint is replaced, its
+// name changed, ends its live view on both sides: Home Assistant's session
+// is unsubscribed, and go-fabric's kit sends the controller an End. The
+// controller of fabrictest serves no requestor, so the kit's attempt is what
+// can be seen.
+func TestCameraReplacedEndsItsSessions(t *testing.T) {
+	const id = "camera.front_door"
+	kit := &bridge.Records{}
+	old := slog.Default()
+	slog.SetDefault(slog.New(kit))
+	t.Cleanup(func() { slog.SetDefault(old) })
+	e := newEnv(t, expose.Rule{Assist: true}, func(o *setup) { o.camera = true })
+	e.commission()
+	cam := e.mustEndpoint(id)
+	video := e.cameraVideo(cam)
+	e.ha.SetWebRTCScript(func(o hatest.Offer) []map[string]any { return []map[string]any{hatest.SessionEvent(o.SessionID)} })
+	if _, err := e.cameraSession(cam, video); err != nil {
+		t.Fatal(err)
+	}
+	signals := len(kit.Named("camera.provider.signal.connecting"))
+	e.ha.UpdateEntity(id, map[string]any{"name": "Other name"})
+	e.eventually("Home Assistant's session closed", func() bool { return len(e.ha.Unsubscribed()) == 1 })
+	e.eventually("the End", func() bool { return len(kit.Named("camera.provider.signal.connecting")) == signals+1 })
 }

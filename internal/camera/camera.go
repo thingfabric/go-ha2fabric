@@ -59,8 +59,9 @@ const (
 	// signal did not reach the controller.
 	ReasonICEFailed = wpdef.WebRTCEndReasonIceFailed
 	// ReasonUnknown (12, Enums.xml:262) ends the sessions of a camera that
-	// went away: the entity left the bridge, or the connection to Home
-	// Assistant dropped. The enum has no value closer to it.
+	// went away: the entity left the bridge, its endpoint was replaced, or the
+	// connection to Home Assistant dropped. The enum has no value closer to
+	// it.
 	ReasonUnknown = wpdef.WebRTCEndReasonUnknownReason
 )
 
@@ -272,6 +273,9 @@ type Host struct {
 	// still is the latest camera proxy request, shared by the snapshots
 	// that arrive while it runs and reused for StillReuse.
 	still *still
+
+	// offers and stills are the runs of refused offers and snapshots.
+	offers, stills failures
 }
 
 // session is one WebRTC session: the controller's id and Home Assistant's.
@@ -348,18 +352,22 @@ func New(entityID string, up Upstream, opts Options) *Host {
 func (h *Host) Entity() string { return h.entity }
 
 // Attach sets the signaller, the *camera.Provider of the device the plan
-// built. A different signaller — a rebuilt device — drops the sessions of
-// the previous one: the controller held them with that provider.
+// built. A different signaller — a rebuilt device — ends the sessions of
+// the previous one with ReasonUnknown, through that one: the controller
+// held them with that provider. They end beside the caller, which is the
+// bridge's worker, on the host's context; Close waits for them.
+//
+//nolint:contextcheck // the ends outlive the sync that attaches
 func (h *Host) Attach(s Signaller) {
 	h.mu.Lock()
 	prev := h.sig
 	h.sig = s
 	var stale []*session
 	if prev != nil && prev != s {
-		for id, ss := range h.sessions {
-			delete(h.sessions, id)
-			stale = append(stale, ss)
-		}
+		stale = h.takeAll()
+	}
+	if len(stale) > 0 {
+		h.wg.Add(1)
 	}
 	select {
 	case <-h.ready:
@@ -367,9 +375,47 @@ func (h *Host) Attach(s Signaller) {
 		close(h.ready)
 	}
 	h.mu.Unlock()
-	for _, ss := range stale {
-		h.unsubscribe(h.ctx, ss)
+	if len(stale) == 0 {
+		return
 	}
+	go func() {
+		defer h.wg.Done()
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(h.ctx), h.opts.SignalTimeout)
+		defer cancel()
+		h.endAll(ctx, prev, stale, "the camera's endpoint was replaced")
+	}()
+}
+
+// takeAll takes every session out of the host. Called with mu held.
+func (h *Host) takeAll() []*session {
+	out := make([]*session, 0, len(h.sessions))
+	for id, ss := range h.sessions {
+		delete(h.sessions, id)
+		out = append(out, ss)
+	}
+	return out
+}
+
+// endAll ends sessions the host holds no more, together: each one's
+// unsubscribe and its End with ReasonUnknown through sig, which may be nil,
+// go out at once. ctx bounds them all.
+func (h *Host) endAll(ctx context.Context, sig Signaller, all []*session, cause string) {
+	var ends sync.WaitGroup
+	for _, ss := range all {
+		h.ended(ss.id, ReasonUnknown, cause)
+		ends.Go(func() {
+			if err := ss.stream.Unsubscribe(ctx); err != nil {
+				h.log.Debug("camera.unsubscribe", slog.Int("session", int(ss.id)), slog.String("error", err.Error()))
+			}
+		})
+		ends.Go(func() { h.signalEnd(ctx, sig, ss.id, ReasonUnknown) })
+	}
+	ends.Wait()
+}
+
+// ended logs the end of a session, one line for each.
+func (h *Host) ended(id uint16, reason wpdef.WebRTCEndReasonEnum, cause string) {
+	h.log.Info("camera.session_ended", slog.Int("session", int(id)), slog.Int("reason", int(reason)), slog.String("cause", cause))
 }
 
 // ErrNoProvider is a device without the kit's *camera.Provider: one the
@@ -447,11 +493,7 @@ func (h *Host) Close(ctx context.Context) {
 	}
 	h.closed = true
 	sig := h.sig
-	all := make([]*session, 0, len(h.sessions))
-	for id, ss := range h.sessions {
-		delete(h.sessions, id)
-		all = append(all, ss)
-	}
+	all := h.takeAll()
 	h.mu.Unlock()
 	deadline := time.Now().Add(h.opts.SignalTimeout)
 	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
@@ -459,25 +501,10 @@ func (h *Host) Close(ctx context.Context) {
 	}
 	ectx, cancel := context.WithDeadline(context.WithoutCancel(ctx), deadline)
 	defer cancel()
-	var ends sync.WaitGroup
-	for _, ss := range all {
-		ends.Go(func() {
-			if err := ss.stream.Unsubscribe(ectx); err != nil {
-				h.log.Debug("camera.unsubscribe", slog.Int("session", int(ss.id)), slog.String("error", err.Error()))
-			}
-		})
-		if sig != nil {
-			ends.Go(func() {
-				if err := sig.End(ectx, ss.id, ReasonUnknown); err != nil {
-					h.log.Debug("camera.end", slog.Int("session", int(ss.id)), slog.String("error", err.Error()))
-				}
-			})
-		}
-	}
 	h.cancel()
 	done := make(chan struct{})
 	go func() {
-		ends.Wait()
+		h.endAll(ectx, sig, all, "the camera left the bridge, or the daemon stops")
 		h.wg.Wait()
 		close(done)
 	}()
@@ -533,14 +560,16 @@ func (h *Host) ProvideOffer(ctx context.Context, args wpdef.OfferArgs) (wpdef.We
 	}
 	stream, err := h.up.Subscribe(ctx, h.entity, args.Sdp)
 	if err != nil {
-		h.log.Warn("camera.offer_failed", slog.Int("session", int(args.SessionID)), slog.String("error", err.Error()))
+		h.log.Log(ctx, h.offers.level(err), "camera.offer_failed", slog.Int("session", int(args.SessionID)), slog.String("error", err.Error()))
 		if old != nil {
 			// The kit keeps a session whose re-offer failed; its stream is
 			// gone, so end it.
+			h.ended(args.SessionID, ReasonICEFailed, "its new offer failed")
 			h.tell(ctx, args.SessionID, ReasonICEFailed)
 		}
 		return wpdef.WebRTCSessionStruct{}, err
 	}
+	h.offers.level(nil)
 	ss := &session{id: args.SessionID, stream: stream}
 	h.mu.Lock()
 	if h.closed {
@@ -642,7 +671,7 @@ func (h *Host) EndSession(ctx context.Context, sessionID uint16, reason wpdef.We
 	delete(h.sessions, sessionID)
 	h.mu.Unlock()
 	if ss != nil {
-		h.log.Info("camera.session_ended", slog.Int("session", int(sessionID)), slog.Int("reason", int(reason)))
+		h.ended(sessionID, reason, "by the controller, or by go-fabric at the bounds")
 		h.unsubscribe(ctx, ss)
 	}
 	return nil
@@ -740,8 +769,7 @@ func (h *Host) relay(ctx context.Context, ss *session) {
 	// The subscription ended: unsubscribed by the host, or the
 	// connection dropped (Err set) — then the session went with it.
 	if err := ss.stream.Err(); err != nil && h.own(ss) {
-		h.log.Info("camera.session_lost", slog.Int("session", int(ss.id)), slog.String("error", err.Error()))
-		h.end(ctx, ss, ReasonUnknown)
+		h.end(ctx, ss, ReasonUnknown, "Home Assistant's side is gone: "+err.Error())
 	}
 }
 
@@ -772,7 +800,7 @@ func (h *Host) event(ctx context.Context, ss *session, ev ha.WebRTCEvent) bool {
 			// No SDP to relay: the session cannot stand, as after Home
 			// Assistant's error.
 			h.log.Warn("camera.answer_empty", slog.Int("session", int(ss.id)))
-			h.end(ctx, ss, ReasonICEFailed)
+			h.end(ctx, ss, ReasonICEFailed, "an answer without an SDP")
 			return false
 		}
 		return h.signal(ctx, ss, "Answer", func(ctx context.Context, s Signaller) error { return s.Answer(ctx, ss.id, ev.Answer) })
@@ -791,7 +819,7 @@ func (h *Host) event(ctx context.Context, ss *session, ev ha.WebRTCEvent) bool {
 		h.mu.Unlock()
 		if got > MaxSessionCandidates {
 			h.log.Warn("camera.candidates_exceeded", slog.Int("session", int(ss.id)), slog.Int("max", MaxSessionCandidates))
-			h.end(ctx, ss, ReasonICEFailed)
+			h.end(ctx, ss, ReasonICEFailed, "too many candidates of Home Assistant")
 			return false
 		}
 		if n := candidateBytes(ev.Candidate.Candidate, ev.Candidate.SdpMid); n > MaxCandidateBytes {
@@ -808,7 +836,7 @@ func (h *Host) event(ctx context.Context, ss *session, ev ha.WebRTCEvent) bool {
 		})
 	case ha.WebRTCError:
 		h.log.Warn("camera.ha_error", slog.Int("session", int(ss.id)), slog.String("code", ha.Excerpt(ev.Code)), slog.String("message", ha.Excerpt(ev.Message)))
-		h.end(ctx, ss, ReasonICEFailed)
+		h.end(ctx, ss, ReasonICEFailed, "Home Assistant reported an error")
 		return false
 	default:
 		h.log.Debug("camera.event_ignored", slog.Int("session", int(ss.id)), slog.String("type", ev.Type))
@@ -837,7 +865,7 @@ func (h *Host) signal(ctx context.Context, ss *session, command string, fn func(
 	s := h.signaller(ctx)
 	if s == nil {
 		h.log.Error("camera.signal_failed", slog.Int("session", int(ss.id)), slog.String("command", command), slog.String("error", "no WebRtcTransportProvider attached"))
-		h.drop(ctx, ss)
+		h.drop(ctx, ss, ReasonICEFailed, "no provider attached")
 		return false
 	}
 	var err error
@@ -866,38 +894,64 @@ func (h *Host) signal(ctx context.Context, ss *session, command string, fn func(
 	} else {
 		h.log.Warn("camera.signal_failed", slog.Int("session", int(ss.id)), slog.String("command", command), slog.String("error", err.Error()))
 	}
-	h.end(ctx, ss, ReasonICEFailed)
+	h.end(ctx, ss, ReasonICEFailed, "a signal did not reach the controller")
 	return false
 }
 
 // end drops the session and tells the controller.
-func (h *Host) end(ctx context.Context, ss *session, reason wpdef.WebRTCEndReasonEnum) {
-	if !h.drop(ctx, ss) {
+func (h *Host) end(ctx context.Context, ss *session, reason wpdef.WebRTCEndReasonEnum, cause string) {
+	if !h.drop(ctx, ss, reason, cause) {
 		return
 	}
 	h.tell(ctx, ss.id, reason)
 }
 
 // tell sends the controller End for the session of id, also when ctx has
-// ended, bounded by SignalTimeout; the kit takes the session out of
-// CurrentSessions whether or not the command arrives.
+// ended, bounded by SignalTimeout.
 func (h *Host) tell(ctx context.Context, id uint16, reason wpdef.WebRTCEndReasonEnum) {
 	h.mu.Lock()
 	s := h.sig
 	h.mu.Unlock()
+	ectx, cancel := context.WithTimeout(context.WithoutCancel(ctx), h.opts.SignalTimeout)
+	defer cancel()
+	h.signalEnd(ectx, s, id, reason)
+}
+
+// signalEnd sends End through s, which may be nil; the kit takes the
+// session out of CurrentSessions whether or not the command arrives. A
+// session can end before the kit stored it ([Options].Retries), so End is
+// tried again as the other signals are, unless the id went to a session of a
+// new offer meanwhile.
+func (h *Host) signalEnd(ctx context.Context, s Signaller, id uint16, reason wpdef.WebRTCEndReasonEnum) {
 	if s == nil {
 		return
 	}
-	ectx, cancel := context.WithTimeout(context.WithoutCancel(ctx), h.opts.SignalTimeout)
-	defer cancel()
-	if err := s.End(ectx, id, reason); err != nil {
-		h.log.Debug("camera.end", slog.Int("session", int(id)), slog.String("error", err.Error()))
+	for attempt := 1; ; attempt++ {
+		err := s.End(ctx, id, reason)
+		if err == nil {
+			return
+		}
+		if !errors.Is(err, gfcamera.ErrUnknownSession) || attempt >= h.opts.Retries {
+			h.log.Debug("camera.end", slog.Int("session", int(id)), slog.String("error", err.Error()))
+			return
+		}
+		select {
+		case <-time.After(h.opts.RetryInterval):
+		case <-ctx.Done():
+			return
+		}
+		h.mu.Lock()
+		again := h.sessions[id] != nil
+		h.mu.Unlock()
+		if again {
+			return
+		}
 	}
 }
 
 // drop removes the session and closes Home Assistant's; false when it
 // was gone already.
-func (h *Host) drop(ctx context.Context, ss *session) bool {
+func (h *Host) drop(ctx context.Context, ss *session, reason wpdef.WebRTCEndReasonEnum, cause string) bool {
 	h.mu.Lock()
 	ours := h.sessions[ss.id] == ss
 	if ours {
@@ -905,9 +959,33 @@ func (h *Host) drop(ctx context.Context, ss *session) bool {
 	}
 	h.mu.Unlock()
 	if ours {
+		h.ended(ss.id, reason, cause)
 		h.unsubscribe(ctx, ss)
 	}
 	return ours
+}
+
+// failures keeps a controller that asks again and again from filling the
+// log: the first failure of a run and each one with another reason is a
+// warning, the same one again a Debug line.
+type failures struct {
+	mu   sync.Mutex
+	last string
+}
+
+// level is the level to log err at; nil, a success, ends the run.
+func (f *failures) level(err error) slog.Level {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err == nil {
+		f.last = ""
+		return slog.LevelDebug
+	}
+	if f.last == err.Error() {
+		return slog.LevelDebug
+	}
+	f.last = err.Error()
+	return slog.LevelWarn
 }
 
 // VideoStreamAllocate implements csdef.VideoStreamPort: the nominal stream.
@@ -960,9 +1038,16 @@ func nominal(id uint16) error {
 // runs per camera at a time; a snapshot of the size it asks shares its
 // result, and a still younger than StillReuse is reused.
 func (h *Host) CaptureSnapshot(ctx context.Context, _ *uint16, res csdef.VideoResolutionStruct) (csdef.CaptureSnapshotResponse, error) {
+	out, err := h.snapshot(ctx, res)
+	if level := h.stills.level(err); err != nil {
+		h.log.Log(ctx, level, "camera.snapshot_failed", slog.String("error", err.Error()))
+	}
+	return out, err
+}
+
+func (h *Host) snapshot(ctx context.Context, res csdef.VideoResolutionStruct) (csdef.CaptureSnapshotResponse, error) {
 	data, ct, err := h.image(ctx, int(res.Width), int(res.Height))
 	if err != nil {
-		h.log.Warn("camera.snapshot_failed", slog.String("error", err.Error()))
 		return csdef.CaptureSnapshotResponse{}, err
 	}
 	if ct != "image/jpeg" {
