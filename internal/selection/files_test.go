@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"thingfabric.dev/go-ha2fabric/internal/datadir"
 )
 
 // readOnly takes mode's missing rights from dir until the test ends.
@@ -148,7 +150,7 @@ func TestNameCutOnACharacter(t *testing.T) {
 // parse starts empty and says so.
 func TestDamagedCopyAlone(t *testing.T) {
 	path := filepath.Join(t.TempDir(), fileName)
-	writeFile(t, path+BackupSuffix, `{trunc`)
+	writeFile(t, path+datadir.CopySuffix, `{trunc`)
 	s, log := open(t, path)
 	r, ok := s.Recovered()
 	if !ok || !r.Missing || r.Restored != "" || r.Err == "" || len(s.Entries()) != 0 || !strings.Contains(r.Message(), "exposed again") {
@@ -160,22 +162,44 @@ func TestDamagedCopyAlone(t *testing.T) {
 }
 
 // TestRecoveryInAReadOnlyDirectory: a last-good copy applies although it
-// cannot be written back; a damaged file that cannot be moved aside is an
-// error, so that no later write replaces it.
+// cannot be written back, also in place of a damaged file that cannot be moved
+// aside; a later write moves that one first.
 func TestRecoveryInAReadOnlyDirectory(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, fileName)
-	writeFile(t, path+BackupSuffix, v1)
+	writeFile(t, path+datadir.CopySuffix, v1)
 	damaged := filepath.Join(dir, "damaged.json")
 	writeFile(t, damaged, `{trunc`)
+	writeFile(t, damaged+datadir.CopySuffix, v1)
 	readOnly(t, dir, 0o500)
 	s, log := open(t, path)
 	same(t, "from the copy", enabled(s, home), v1Choices)
 	if !strings.Contains(log.String(), "selection.restore_failed") {
 		t.Fatalf("log %s", log)
 	}
-	if _, err := Open(damaged, quietLog); err == nil || !strings.Contains(err.Error(), "cannot be moved aside") {
-		t.Fatalf("a damaged file that stays: %v", err)
+	s, log = open(t, damaged)
+	same(t, "from the damaged file's copy", enabled(s, home), v1Choices)
+	if r, _ := s.Recovered(); r.MovedTo != "" || r.Restored == "" || !strings.Contains(r.Message(), "could not be moved aside") || !strings.Contains(log.String(), "selection.not_moved") {
+		t.Fatalf("recovered %+v: %s\n%s", r, r.Message(), log)
+	}
+	if err := s.Set(home, map[string]Entry{"light.desk": {}}, nil); err == nil {
+		t.Fatal("a write into a read-only directory")
+	}
+	if b, _ := os.ReadFile(damaged); string(b) != `{trunc` {
+		t.Fatalf("the damaged file now holds %s", b)
+	}
+	if err := os.Chmod(dir, 0o700); err != nil { //nolint:gosec // a directory
+		t.Fatal(err)
+	}
+	if err := s.Set(home, map[string]Entry{"light.desk": {}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	aside, _ := filepath.Glob(damaged + ".corrupt-*")
+	if len(aside) != 1 {
+		t.Fatalf("moved aside %v", aside)
+	}
+	if b, _ := os.ReadFile(aside[0]); string(b) != `{trunc` {
+		t.Fatalf("aside holds %s", b)
 	}
 }
 
@@ -185,7 +209,7 @@ func TestCopyThatCannotBeKept(t *testing.T) {
 	path := filepath.Join(t.TempDir(), fileName)
 	writeFile(t, path, v1)
 	// A directory that is not empty cannot be replaced by a file.
-	if err := os.MkdirAll(filepath.Join(path+BackupSuffix, "full"), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Join(path+datadir.CopySuffix, "full"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	s, log := open(t, path)
@@ -198,17 +222,16 @@ func TestCopyThatCannotBeKept(t *testing.T) {
 }
 
 // TestDirectoryThatDoesNotSync: the file is in place, so the change is taken
-// and only logged as not durable; leftovers that cannot be listed do not stop
-// it either.
+// and only logged as not durable.
 func TestDirectoryThatDoesNotSync(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, fileName)
 	s, log := open(t, path)
-	readOnly(t, dir, 0o300) // written and entered, not read: neither listed nor synced
+	readOnly(t, dir, 0o300) // written and entered, not read: not synced
 	if err := s.Set(home, map[string]Entry{"light.desk": {Enabled: true}}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if l := log.String(); !strings.Contains(l, "selection.not_synced") || !strings.Contains(l, "selection.temporary_files") {
+	if l := log.String(); !strings.Contains(l, "selection.not_synced") {
 		t.Fatalf("log %s", l)
 	}
 	again, _ := open(t, path)
@@ -218,27 +241,78 @@ func TestDirectoryThatDoesNotSync(t *testing.T) {
 }
 
 // TestTemporaryFiles: what a killed write left stays when the file is only
-// read, which another process may do beside the daemon, and goes at the next
-// write; other files stay.
+// read, which another process may do beside the daemon, and goes when the daemon
+// opens it; other files stay.
 func TestTemporaryFiles(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, fileName)
-	for _, f := range []string{path + ".tmp-1", path + BackupSuffix + ".tmp-2", filepath.Join(dir, "other.json.tmp-3")} {
+	for _, f := range []string{path + ".tmp-1", path + datadir.CopySuffix + ".tmp-2", filepath.Join(dir, "other.json.tmp-3")} {
 		writeFile(t, f, "{")
 	}
 	left := func() int {
 		names, _ := filepath.Glob(filepath.Join(dir, "*.tmp-*"))
 		return len(names)
 	}
-	s, _ := open(t, path)
-	if left() != 3 {
+	if _, err := Read(path, quietLog); err != nil || left() != 3 {
+		t.Fatalf("%d left by Read, %v", left(), err)
+	}
+	open(t, path)
+	if left() != 1 {
 		t.Fatalf("%d left by Open", left())
 	}
+}
+
+// TestReadChangesNothing: a reader beside a running daemon takes the last-good
+// copy for a damaged file and leaves both as they are.
+func TestReadChangesNothing(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, fileName)
+	writeFile(t, path, `{trunc`)
+	writeFile(t, path+datadir.CopySuffix, v1)
+	s, err := Read(path, quietLog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	same(t, "from the copy", enabled(s, home), v1Choices)
+	names, _ := filepath.Glob(filepath.Join(dir, "*"))
+	if b, _ := os.ReadFile(path); string(b) != `{trunc` || len(names) != 2 {
+		t.Fatalf("the file holds %s beside %v", b, names)
+	}
+}
+
+// TestFirstWriteIsKept: a file damaged after its first write comes back whole,
+// so an entity turned off stays off.
+func TestFirstWriteIsKept(t *testing.T) {
+	path := filepath.Join(t.TempDir(), fileName)
+	s, _ := open(t, path)
+	if err := s.Set(nil, map[string]Entry{"lock.front_door": {}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(path, 0); err != nil {
+		t.Fatal(err)
+	}
+	s, _ = open(t, path)
+	same(t, "after the damage", enabled(s, nil), map[string]bool{"lock.front_door": false})
+}
+
+// TestDamageWithoutACopyIsNamedAgain: when the overrides are lost, every start
+// says so until the selection is saved again.
+func TestDamageWithoutACopyIsNamedAgain(t *testing.T) {
+	path := filepath.Join(t.TempDir(), fileName)
+	writeFile(t, path, "")
+	for _, start := range []string{"first", "second"} {
+		s, _ := open(t, path)
+		if r, ok := s.Recovered(); !ok || r.MovedTo == "" || !strings.Contains(r.Message(), "exposed again") {
+			t.Fatalf("%s start: %+v %v", start, r, ok)
+		}
+	}
+	s, _ := open(t, path)
 	if err := s.Set(nil, map[string]Entry{"light.a": {}}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if left() != 1 {
-		t.Fatalf("%d left by a write", left())
+	s, _ = open(t, path)
+	if r, ok := s.Recovered(); ok {
+		t.Fatalf("after a save: %+v", r)
 	}
 }
 
@@ -249,7 +323,7 @@ func TestFileModes(t *testing.T) {
 		t.Skip("no POSIX modes on Windows")
 	}
 	path := filepath.Join(t.TempDir(), fileName)
-	files := []string{path, path + BackupSuffix}
+	files := []string{path, path + datadir.CopySuffix}
 	for _, f := range files {
 		writeFile(t, f, v1)
 		if err := os.Chmod(f, 0o644); err != nil { //nolint:gosec // the mode under test

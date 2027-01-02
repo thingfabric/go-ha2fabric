@@ -209,9 +209,9 @@ store, `selection.json`, `nodes.json`, and a refused setting.
 
 `selection.json` is `{"version": 2, "entities": {"<entity_id>": {"enabled":
 true, "name": "…", "id": "<registry entry id>"}}}`, written atomically
-and synced, the directory too, with mode 0600, and read at start; before each
-write the file it replaces is kept as `selection.json.bak`, the last-good copy,
-and a temporary file (`selection.json.tmp-*`, `selection.json.bak.tmp-*`) that
+and synced, the directory too, with mode 0600, and read at start. Its
+last-good copy is `selection.json.bak`: before each write the file it replaces
+is kept there, and at each start the file that was read. A temporary file (`selection.json.tmp-*`, `selection.json.bak.tmp-*`) that
 a killed write left is removed. A file system that does not sync a directory is
 logged (`selection.not_synced`) and otherwise accepted. A file or copy that is
 there with a wider mode is set to 0600 at start (`selection.mode_tightened`).
@@ -233,7 +233,8 @@ Which entity a choice is for:
 - **A file of version 1** (go-ha2fabric up to 0.21.0; also as `.bak`, or
   restored from an older backup) knows entity ids only. The first sync after
   the start binds each choice to the entry its entity id has then
-  (`selection.taken_over`) and keeps the old file as the last-good copy.
+  (`selection.taken_over`); the old file is the last-good copy until the next
+  write or start.
   Entity ids without a registry entry are named once in the log
   (`selection.no_registry_entry`); their choices are kept as those of entities
   without an entry, so none of them exposes a registered entity. After an
@@ -649,6 +650,7 @@ The lines to know:
 | `selection.write_failed` | warn | `selection.json` could not be written after a takeover or a rename (`error`); the choices hold, and the next sync tries again. |
 | `selection.version` | warn | `selection.json` is of another version (`version`) and was read leniently (Files); also on the web UI's status page. |
 | `selection.missing` | warn | `selection.json` was missing beside its last-good copy; `restored` names the copy read and written back, empty when it could not be read (Files); also on the web UI's status page. |
+| `selection.not_moved` | warn | A damaged `selection.json` or last-good copy (`file`) could not be moved aside (`error`); it stays as it is, and is not overwritten (Files). |
 | `selection.restore_failed` | warn | The last-good copy read at start could not be written back as `selection.json` (`error`); the next start reads the copy again. |
 | `selection.backup_failed` | warn | The last-good copy could not be written before a change (`error`); the change itself is stored. |
 | `selection.not_synced` | warn | The data directory did not sync (`error`) after `selection.json` or its last-good copy (`file`) was written: the change is made, but a power failure may undo it (Files). |

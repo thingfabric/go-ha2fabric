@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"thingfabric.dev/go-ha2fabric/internal/datadir"
 )
 
 // v1 is a file as version 1 wrote it: entity ids only.
@@ -75,7 +77,7 @@ func TestTakeover(t *testing.T) {
 	if l := log.String(); !strings.Contains(l, "selection.taken_over") || !strings.Contains(l, "selection.no_registry_entry") || !strings.Contains(l, "light.gone") || strings.Contains(l, "light.desk") {
 		t.Fatalf("log %s", l)
 	}
-	if b, _ := os.ReadFile(path + BackupSuffix); string(b) != v1 {
+	if b, _ := os.ReadFile(path + datadir.CopySuffix); string(b) != v1 {
 		t.Fatalf("the last-good copy %s", b)
 	}
 
@@ -96,7 +98,7 @@ func TestTakeoverOfTheBackup(t *testing.T) {
 	for name, body := range map[string]string{"corrupt": `{"version": 1, "ent`, "missing": ""} {
 		t.Run(name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), fileName)
-			writeFile(t, path+BackupSuffix, v1)
+			writeFile(t, path+datadir.CopySuffix, v1)
 			if body != "" {
 				writeFile(t, path, body)
 			}
