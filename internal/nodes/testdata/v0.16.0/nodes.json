@@ -1,0 +1,12 @@
+{
+  "nodes": [
+    {
+      "key": "alexa",
+      "label": "Alexa",
+      "listen": ":5541",
+      "discriminator": 1142,
+      "passcode": 36913187,
+      "created_at": "2027-01-02T08:24:42Z"
+    }
+  ]
+}

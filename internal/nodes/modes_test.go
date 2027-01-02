@@ -38,7 +38,7 @@ func TestSecretFileModesTightened(t *testing.T) {
 	if err := r.Add(n); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := r.ConfiguredPasscode(); err != nil {
+	if _, err := r.ConfiguredPasscode(); err != nil {
 		t.Fatal(err)
 	}
 	for _, f := range []string{nodes.File, nodes.PasscodeFile} {
@@ -50,8 +50,8 @@ func TestSecretFileModesTightened(t *testing.T) {
 	if len(r.Nodes()) != 1 {
 		t.Fatal("the registry lost its node")
 	}
-	if _, created, err := r.ConfiguredPasscode(); err != nil || created {
-		t.Fatalf("passcode: created %v, %v", created, err)
+	if p, err := r.ConfiguredPasscode(); err != nil || p.Created {
+		t.Fatalf("passcode: %+v, %v", p, err)
 	}
 	for _, f := range []string{nodes.File, nodes.PasscodeFile} {
 		if m := mode(t, filepath.Join(dir, f)); m != 0o600 {

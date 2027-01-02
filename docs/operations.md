@@ -267,18 +267,48 @@ its selection alone, so without overrides it exposes nothing. Keys that are
 neither entity ids nor their entry's `id` are ignored and names longer than 256 bytes cut. The
 add-on's backup holds the file with the store.
 
-`nodes.json` is the node registry, `{"nodes": [{"key", "label",
-"listen", "discriminator", "passcode", "created_at"}]}`: written
+`nodes.json` is the node registry, `{"version": 2, "nodes": [{"key", "label",
+"listen", "discriminator", "passcode", "created_at", "serial", "state",
+"label_pending"}]}`: written
 atomically and synced, the directory too, with mode 0600 — it holds the
 nodes' passcodes, protect it like the store — and read at start, which also
 removes a temporary file (`nodes.json.tmp-*`, `passcode.json.tmp-*`) that a
 killed write left. A file system that does not sync a directory is logged
-(`nodes.not_synced`) and otherwise accepted. A file that does not parse, or holds a node
-whose key, address, discriminator or passcode is unusable, is renamed to
-`nodes.json.corrupt-<unix seconds>`, logged (`nodes.corrupt`), and the
-daemon starts with its configured node only; the nodes' files stay, and no
-new node takes a key whose files exist, so restoring the file brings them
-back. A `nodes.json` or `passcode.json` that is there with a wider mode —
+(`nodes.not_synced`) and otherwise accepted.
+
+- **What is under way** is in the record. `state` is `creating` from before
+  the node's first file until its store exists, and `deleting` from before the
+  node leaves its fabrics until its last file is gone; `label_pending` is a name
+  the node has not taken yet. So a create, a delete or a rename that a power
+  failure or a kill cut short is finished at the next start: the node comes up, is
+  removed (`ha2fabric.node_deleted` at warn), or gets its name.
+- **`serial`** is a random serial number the node shows its controllers
+  (BasicInformation's SerialNumber), which makes two nodes of one name two
+  devices. A node created by a version up to 0.22.0 has none and keeps the
+  identity it has.
+- **A damaged file** — it does not parse, or holds a node whose key, address,
+  discriminator, passcode or serial number is unusable — is renamed to
+  `nodes.json.corrupt-<unix seconds>` and logged (`nodes.corrupt`), and the
+  last-good copy `nodes.json.bak`, kept as `selection.json`'s is, is read
+  instead and written back; a missing file beside a copy is restored the same way
+  (`nodes.missing`). The copy can lack the last change: the status warning
+  `nodes_corrupt` says so until the next start. A node that was being deleted
+  by the copy's word and whose store is there is kept (`nodes.delete_undone`).
+  Without a usable copy the daemon starts with its configured node only.
+- **A store that no node has** is never removed. The log
+  (`ha2fabric.store_unlisted`) and the status page (`store_unlisted`) name
+  each `ha2fabric-*.db` beside the store at every start, and no new node takes
+  its key: restore `nodes.json` from a backup that lists it, with the daemon
+  stopped, or move the store away. To start without any of these nodes, delete
+  them in the web UI; deleting `nodes.json` alone restores the copy.
+- **A file without a version** (go-ha2fabric up to 0.22.0) is read as it is and
+  rewritten at the next change to a node. **A downgrade** to such a version
+  reads this file and runs every node in it, also one whose delete was not
+  finished — delete it again there; its next write drops the added fields,
+  which a later upgrade does without. A file of a later version is read as far
+  as this one understands it (`nodes.version`, and the status page).
+
+A `nodes.json`, its copy or `passcode.json` that is there with a wider mode —
 restored from a backup, copied from another host — is set to 0600 when it
 is read, and so is one moved aside as corrupt (`nodes.mode_tightened`).
 A node label in `nodes.json` with a control or bidirectional control character —
@@ -292,7 +322,8 @@ concern.
 (atomically, 0600) on the first start without `PASSCODE`. One that does not
 parse or holds an invalid passcode is renamed to
 `passcode.json.corrupt-<unix seconds>`, logged (`nodes.passcode_corrupt`),
-and a new one is drawn; a paired node keeps its fabrics, since the passcode
+and a new one is drawn, which the status warning `passcode_replaced` says: the
+codes noted before no longer pair the node; a paired node keeps its fabrics, since the passcode
 opens only the node's own window (`WINDOW_WHILE_UNPAIRED`). One that
 cannot be read, moved aside or written does not stop the daemon: the node
 runs on a random passcode for that start only, logged at error
@@ -608,6 +639,16 @@ The lines to know:
 | `web.connections_refused` | warn | The web server closed connections because too many were open (`clients`: `admitted`, `loopback` or `refused`, those `WEB_ALLOW` does not list; the `last` address; how many since the last line, `refused`). At most one line per minute and kind (The web UI). |
 | `ha2fabric.supervisor_unreadable` | warn, then debug | Add-on: `GET /info` failed (`error`); retried every 30 s, every 10 minutes once a version was read; until a version is read the web UI is the status page only, and a gate that passed stays open. |
 | `ha2fabric.node_erased` | info | A node was erased in the web UI (`node=<key>` for a registry node): `fabrics_removed`, `elapsed`; the node comes back next, with `ha2fabric.fabrics count=0` and `ha2fabric.pairing`. At warn with `error` when the reset failed part-way. |
+| `ha2fabric.in_use` | error | Another daemon runs on this `store`; this one changed nothing and exits 1 (Files). |
+| `ha2fabric.not_locked` | warn | The daemon could not take its lock beside the `store` (`error`), in a directory it cannot write, say; it goes on without (Files). |
+| `ha2fabric.store_unlisted` | warn | At every start: a `store` that no node in `nodes.json` has; its node does not run and the file stays (Files). |
+| `ha2fabric.node_delete` | error | At start: a `node` whose delete was cut short could not be removed completely (`error`); it stays listed, off (Nodes). |
+| `ha2fabric.node_record` | warn | A `node` runs, and its new name or the end of its create could not be recorded or handed over (`error`); done when it is built next (Files). |
+| `nodes.corrupt` | error | `nodes.json` was damaged and was moved aside (`moved_to`); `restored` names the last-good copy read instead, empty when none could be (Files); also on the web UI's status page. |
+| `nodes.missing` | error | `nodes.json` was missing beside its last-good copy or one moved aside; `restored` as above (Files); also on the web UI's status page. |
+| `nodes.version` | warn | `nodes.json` is of a later version (`version`) and was read as far as it is understood (Files); also on the web UI's status page. |
+| `nodes.delete_undone` | warn | The last-good copy says that a `node` was being deleted and its `store` is there: the node is kept (Files). |
+| `nodes.not_moved`, `nodes.restore_failed`, `nodes.backup_failed`, `nodes.temporary_files` | warn | As the `selection.` lines of these names, for `nodes.json`. |
 | `ha2fabric.node_limit` | warn | At start: `nodes.json` holds more nodes (`nodes`) than `NODE_LIMIT` (`limit`) allows; all start, the web UI creates no more (Nodes). |
 | `nodes.label_refused` | warn | A node's label in `nodes.json` (`node`) carries a control or bidirectional control character; the node runs with it cleaned (`label`) until it is renamed in the web UI (Files). |
 | `nodes.not_synced` | warn | The data directory did not sync (`error`) after `nodes.json` or `passcode.json` was written or a deleted node's files were removed: the change is made, but a power failure may undo it (Files). |
@@ -1031,7 +1072,10 @@ Assistant in recovery mode or one that does not finish its start
 (`selection_corrupt`), the token sent unencrypted (`token_in_clear`,
 The token), the token refused by Home Assistant (`ha_token_refused`,
 What the daemon reads and writes), the public test passcode (`passcode_test_value`, Pairing), a
-passcode that could not be kept (`passcode_not_kept`, Files), a node that does
+passcode that could not be kept (`passcode_not_kept`, Files) or was replaced
+(`passcode_replaced`, Files), a node list that was not read as it is
+(`nodes_corrupt`, Files), a store no node has (`store_unlisted`, Files), a
+delete that did not end (`node_delete_unfinished`, Nodes), a node that does
 not start, is tried again or runs incompletely (`node_start_failed`,
 `node_start_retrying`, `node_start_incomplete`, Files), one that got another
 port (`node_port_moved`, Ports and addresses), a listener that is not open
@@ -1239,10 +1283,11 @@ for all its fabrics, so a different scope is a different node.
   `alexa`, `apple-home`), its port (the first above `LISTEN`'s port that
   no node names and that binds now, over TCP too with `CAMERA`), its
   discriminator (random in 12 bits, unique among the nodes) and its
-  passcode (random, valid), begins it, waits up to 10 seconds for it to
-  start, and writes `nodes.json`; the log says `ha2fabric.node_created`.
+  passcode and serial number (random), writes `nodes.json`, begins the node and
+  waits up to 10 seconds for it to start; the log says `ha2fabric.node_created`.
   A node still pending then is answered pending; one whose start failed
-  is rolled back. The node shares the vendor and product
+  is rolled back, as by Delete. A create cut short leaves a node that the next
+  start begins. The node shares the vendor and product
   ids and `CAMERA` with the configured node.
 - **Its scope** is its own selection page alone: a new node serves
   nothing until its entities are picked there. `EXPOSE_ASSIST`,
@@ -1254,16 +1299,20 @@ for all its fabrics, so a different scope is a different node.
   the running node's `NodeLabel` (cut to 32 bytes), at once: the node
   persists it and reports it to its controllers' subscriptions (go-fabric
   `Node.SetNodeLabel`), so a rename reaches the controllers without a
-  restart (`ha2fabric.node_renamed`; at warn with `error` when the node
-  refused it, which leaves the registry's name standing). A controller
+  restart (`ha2fabric.node_renamed`). A node that is off or pending can be
+  renamed too; one that did not take the name (`ha2fabric.node_renamed` at
+  warn with `error`) gets it when it starts next. A controller
   that writes a name later wins in turn.
-- **Delete** is final: the node leaves every fabric it holds (its
+- **Delete** is final: `nodes.json` notes it first, and when that fails (500)
+  nothing else happened. Then the node leaves every fabric it holds (its
   controllers lose it), stops, and its store, its selection (with its
   `.bak` and any copy moved aside) and its record are removed (`ha2fabric.node_deleted`). A node that does not
-  stop (`ha2fabric.node_stop` at warn with `error`) is not deleted, but it
-  has already left its fabrics (the controllers lost it): the Delete
-  answers 500, its record and its files stay, it is listed not enabled,
-  and a second Delete tries the stop again (`fabrics_removed=0`). The configured node
+  stop (`ha2fabric.node_stop` at warn with `error`), or a file that cannot be
+  removed, ends the Delete with 500 after the controllers lost the node: it
+  stays listed, not enabled, with the status warning
+  `node_delete_unfinished`; a second Delete or the next start of the daemon
+  finishes it. A node that does not run cannot tell its controllers, which keep
+  a bridge that no longer answers until it is removed there. The configured node
   cannot be deleted (409 `node_is_default`).
 - **Erase** starts the node over for the controllers and keeps it: as
   for the configured node (Erase and factory reset), its fabrics, its
@@ -1274,7 +1323,8 @@ for all its fabrics, so a different scope is a different node.
   after its bridge's first sync (Files, the start order). One that cannot is
   tried again or off (Files, A start that fails), and every node's status page
   names it; deleting it removes its files. A
-  pending node can be deleted; it cannot be erased until it runs.
+  pending node can be deleted; it cannot be erased until it runs, for only a
+  running node can take leave of the controllers it is paired with.
 - **Limit**: `NODE_LIMIT` (`--node-limit`, the add-on's `node_limit`,
   default 8, 0 to 32) bounds how many nodes the web UI may create beside
   the configured one; one more is refused with 409 `node_limit`. Nodes
@@ -1345,8 +1395,8 @@ ordinary stop (exit 0).
 The manual way: stop the daemon and delete the store file, a `-journal` next
 to it and its snapshot (`ha2fabric.db.snapshot`), which `SNAPSHOT_ON_STOP`,
 always on in the add-on, wrote at that stop; for every node, delete the
-`ha2fabric-*.db`, `ha2fabric-*.db.snapshot` and `selection-*.json` files
-and `nodes.json` too, or delete one node in the web UI. A snapshot left
+`ha2fabric-*.db`, `ha2fabric-*.db.snapshot`, `selection-*.json` and
+`selection-*.json.bak` files, `nodes.json` and `nodes.json.bak` too, or delete one node in the web UI. A snapshot left
 without its store is taken for a restored backup: the next start adopts it
 (`ha2fabric.backup.adopted`), and every controller has its access again.
 The next start pairs from nothing; the controllers keep a dead bridge until

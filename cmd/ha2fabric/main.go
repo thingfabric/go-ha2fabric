@@ -162,10 +162,11 @@ func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.W
 		logger.Error("ha2fabric.nodes", slog.String("error", err.Error()))
 		return 1
 	}
+	startup = append(startup, registryWarnings(reg, filepath.Base(cfg.StorePath), logger, started)...)
 	startup = append(startup, vacate(reg, cfg, logger, started)...)
 	if cfg.Passcode == 0 {
 		// No PASSCODE: the random one beside the store, as a registry node's.
-		p, created, err := reg.ConfiguredPasscode()
+		p, err := reg.ConfiguredPasscode()
 		switch {
 		case errors.Is(err, nodes.ErrPasscodeNotKept):
 			// A paired node serves without its passcode: run on this
@@ -177,13 +178,20 @@ func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.W
 				Message: "the configured node's passcode could not be kept (" + err.Error() + "): it is random for this start only, so an unpaired node's pairing codes change at the next start; fix the data directory, or set PASSCODE",
 				Since:   started,
 			})
-			created = false
+			p.Created = false
 		case err != nil:
 			logger.Error("ha2fabric.passcode", slog.String("error", err.Error()))
 			return 1
 		}
-		cfg.Passcode = p
-		if created {
+		if p.Replaced != "" {
+			startup = append(startup, fabricui.Warning{
+				Code:    warningPasscodeReplaced,
+				Message: "the file of the configured node's passcode was damaged and was moved to " + p.Replaced + ": the node has a new random passcode. Its pairings stay; pairing codes noted before no longer pair it, the new ones are on the pairing page",
+				Since:   started,
+			})
+		}
+		cfg.Passcode = p.Value
+		if p.Created {
 			logger.Info("ha2fabric.passcode_created", slog.String("file", reg.Path(nodes.PasscodeFile)),
 				slog.String("hint", "PASSCODE is unset, so the configured node got a random passcode, kept in this file; the pairing codes follow in ha2fabric.pairing and are on the web UI's pairing page"))
 		}
@@ -204,7 +212,7 @@ func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.W
 	fan := &ha.Fanout{}
 	var wg sync.WaitGroup
 	wg.Go(func() { _ = client.Run(rctx, fan) })
-	def, err := serve(rctx, client, fan, cfg.Node(logger), input, sel, logger, false)
+	def, err := serve(rctx, client, fan, cfg.Node(logger), input, sel, logger, nil)
 	if err != nil {
 		// The connection ends before run returns: it already runs.
 		cancel()

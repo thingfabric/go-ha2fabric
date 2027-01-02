@@ -140,8 +140,9 @@ func TestAllocate(t *testing.T) {
 // has is drawn again.
 func TestAllocateDiscriminatorCollision(t *testing.T) {
 	r := open(t, t.TempDir())
-	// big-endian 2-byte draws: 3840 (the configured one), then 7.
-	r.SetSources(bytes.NewReader([]byte{0x0f, 0x00, 0x00, 0x07, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08}), func(string, string) bool { return true }, nil)
+	// big-endian 2-byte draws: 3840 (the configured one), then 7; then the
+	// passcode and the serial number.
+	r.SetSources(bytes.NewReader([]byte{0x0f, 0x00, 0x00, 0x07, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f, 0x10}), func(string, string) bool { return true }, nil)
 	n, err := r.Allocate("a", nodes.Configured{Listen: ":5540", Discriminator: 3840})
 	if err != nil {
 		t.Fatal(err)
@@ -241,7 +242,7 @@ func TestPersistence(t *testing.T) {
 }
 
 // TestCorruptFile: a file that does not parse, or holds a node that is not
-// usable, is moved aside and the registry starts empty.
+// usable, is moved aside, and without a copy the registry starts empty.
 func TestCorruptFile(t *testing.T) {
 	for name, body := range map[string]string{
 		"syntax":     "{",
@@ -250,6 +251,7 @@ func TestCorruptFile(t *testing.T) {
 		"listen":     `{"nodes":[{"key":"a","passcode":34567890}]}`,
 		"passcode":   `{"nodes":[{"key":"a","listen":":5541","passcode":12345678}]}`,
 		"discrimin.": `{"nodes":[{"key":"a","listen":":5541","passcode":34567890,"discriminator":4096}]}`,
+		"serial":     `{"nodes":[{"key":"a","listen":":5541","passcode":34567890,"serial":"` + strings.Repeat("x", 33) + `"}]}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()

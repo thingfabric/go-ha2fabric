@@ -400,19 +400,17 @@ func TestEraseStopsAnEarlierStaleNode(t *testing.T) {
 	}
 }
 
-// TestCreateRollbackStopFails: a Create whose record cannot be written
-// stops the started node within the stop budget, not with the request's
-// context without a deadline; when that stop fails, Create answers the
-// error, the node's files stay and the daemon's stop stops the node.
+// TestCreateRollbackStopFails: a Create whose node does not start stops it
+// within the stop budget, not with the request's context without a deadline;
+// when that stop fails, Create answers the error, the node stays listed, not
+// enabled, with its files, and the daemon's stop stops it.
 func TestCreateRollbackStopFails(t *testing.T) {
 	restoreSeams(t)
 	env, web := eraseEnv(t)
 	d := startDaemon(t, env, web)
 	storePath, _ := env("STORE_PATH")
 	dir := filepath.Dir(storePath)
-	if err := os.Mkdir(filepath.Join(dir, "nodes.json"), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	startNode = func(*node.Node, context.Context) error { return errors.New("the sentinel's start failed") }
 	var (
 		mu       sync.Mutex
 		first    *node.Node
@@ -441,6 +439,9 @@ func TestCreateRollbackStopFails(t *testing.T) {
 	}
 	if m, _ := filepath.Glob(filepath.Join(dir, "*alexa*")); len(m) == 0 {
 		t.Fatal("the files of a node that did not stop were removed")
+	}
+	if st := d.status("/api/v1/node/status"); d.state("alexa") != "disabled" || !st.warned(warningNodeDeleteUnfinished, "node alexa: ") {
+		t.Errorf("alexa is %q, warnings %+v", d.state("alexa"), st.Warnings)
 	}
 	d.stop()
 	mu.Lock()
