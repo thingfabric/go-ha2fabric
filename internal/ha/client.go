@@ -18,12 +18,14 @@ package ha
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"strings"
 	"sync"
@@ -43,7 +45,8 @@ var (
 	// ErrDisconnected is a command whose connection dropped before its
 	// result arrived.
 	ErrDisconnected = errors.New("ha: connection dropped")
-	// ErrExpired is a service call that was not sent before its NotAfter.
+	// ErrExpired is a service call that was not sent before its NotAfter: it
+	// came too late, or Home Assistant did not answer until then.
 	ErrExpired = errors.New("ha: the call came too late to be sent")
 	// ErrReadLimit is a message of Home Assistant over the read limit:
 	// Options.ReadLimit, or that of a proxy between (the Supervisor's), which
@@ -69,6 +72,12 @@ const (
 	// most (supervisor homeassistant/websocket.py:43 at 35a0ef4).
 	DefaultReadLimit = 64 << 20
 )
+
+// answeredWithin is how lately Home Assistant must have sent something for a
+// call with a latest time ([ServiceCall.NotAfter]) to go out without a ping
+// before it. This module's judgement: a busy installation sends its events
+// closer together than that.
+const answeredWithin = time.Second
 
 // Options configure a [Client].
 type Options struct {
@@ -321,12 +330,41 @@ type session struct {
 	err     error
 	// timeout bounds a command's write (CallTimeout).
 	timeout time.Duration
+	// heard is when the last message arrived, since began.
+	began time.Time
+	heard atomic.Int64
+	// tcp is the connection's socket, nil when it is none (the add-on's Unix
+	// socket).
+	tcp *net.TCPConn
+}
+
+// hear records that a message arrived.
+func (s *session) hear() { s.heard.Store(int64(time.Since(s.began))) }
+
+// answers makes sure that Home Assistant reads the connection, before a call
+// that must not run late: what is written into one that lost its way stays in
+// the system's buffers and is delivered whenever the way is free again, long
+// after the call was given up. Without a message in the last answeredWithin a
+// ping asks, and no answer by notAfter is ErrExpired.
+func (s *session) answers(ctx context.Context, notAfter time.Time) error {
+	if time.Since(s.began)-time.Duration(s.heard.Load()) < answeredWithin {
+		return nil
+	}
+	pctx, cancel := context.WithDeadline(ctx, notAfter)
+	defer cancel()
+	_, err := s.call(pctx, map[string]any{"type": TypePing}, false)
+	if err != nil && ctx.Err() == nil && pctx.Err() != nil {
+		return fmt.Errorf("%w: Home Assistant did not answer a ping", ErrExpired)
+	}
+	return err
 }
 
 // serve runs one connection; authed reports whether it authenticated, up
 // how long it was authenticated.
 func (c *Client) serve(ctx context.Context, h Handler) (up time.Duration, authed bool, err error) {
 	dctx, cancel := context.WithTimeout(ctx, c.opts.CallTimeout)
+	var tcp *net.TCPConn
+	dctx = httptrace.WithClientTrace(dctx, &httptrace.ClientTrace{GotConn: func(i httptrace.GotConnInfo) { tcp = tcpOf(i.Conn) }})
 	ws, _, err := websocket.Dial(dctx, c.opts.URL, &websocket.DialOptions{HTTPClient: c.dial}) //nolint:bodyclose // the response body is the connection's
 	cancel()
 	if err != nil {
@@ -347,7 +385,7 @@ func (c *Client) serve(ctx context.Context, h Handler) (up time.Duration, authed
 	c.setRefused(false)
 	began := time.Now()
 	defer func() { up = time.Since(began) }()
-	s := &session{ws: ws, pending: map[int64]chan Message{}, subs: map[int64]bool{}, streams: map[int64]*Subscription{}, done: make(chan struct{}), timeout: c.opts.CallTimeout}
+	s := &session{ws: ws, pending: map[int64]chan Message{}, subs: map[int64]bool{}, streams: map[int64]*Subscription{}, done: make(chan struct{}), timeout: c.opts.CallTimeout, began: began, tcp: tcp}
 	rctx, stop := context.WithCancel(ctx)
 	readDone := make(chan struct{})
 	go func() {
@@ -402,6 +440,15 @@ func (c *Client) serve(ctx context.Context, h Handler) (up time.Duration, authed
 			}
 		}
 	}
+}
+
+// tcpOf is the TCP socket of a dialled connection, nil for any other.
+func tcpOf(c net.Conn) *net.TCPConn {
+	if t, ok := c.(*tls.Conn); ok {
+		c = t.NetConn()
+	}
+	tcp, _ := c.(*net.TCPConn)
+	return tcp
 }
 
 // auth runs the handshake: auth_required, auth, auth_ok or auth_invalid
@@ -473,6 +520,9 @@ func (c *Client) read(ctx context.Context, s *session, h Handler) {
 			c.log.Warn("ha.message_too_large", slog.Int64("max", c.opts.ReadLimit), slog.String("hint", "a command's result was read past and the command failed"))
 			continue
 		}
+		if err == nil {
+			s.hear()
+		}
 		if err != nil {
 			if websocket.CloseStatus(err) == websocket.StatusMessageTooBig {
 				// Named, so the sync's error says why.
@@ -540,7 +590,9 @@ func dropped(cause error) error {
 	return fmt.Errorf("%w: %w", ErrDisconnected, cause)
 }
 
-// fail ends the session once and fails every pending command.
+// fail ends the session once and fails every pending command. The socket is
+// reset, not closed: a close would go on delivering the commands that were
+// written and not taken yet, after they failed here.
 func (s *session) fail(err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -558,6 +610,9 @@ func (s *session) fail(err error) {
 	for id, sub := range s.streams {
 		delete(s.streams, id)
 		sub.close(fmt.Errorf("%w: %w", ErrDisconnected, err))
+	}
+	if s.tcp != nil {
+		_ = s.tcp.SetLinger(0)
 	}
 	_ = s.ws.CloseNow()
 }
@@ -728,6 +783,11 @@ func (c *Client) callBefore(ctx context.Context, cmd map[string]any, out any, no
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, c.opts.CallTimeout)
 		defer cancel()
+	}
+	if !notAfter.IsZero() && time.Now().Before(notAfter) {
+		if err := s.answers(ctx, notAfter); err != nil {
+			return err
+		}
 	}
 	m, err := s.callWith(ctx, cmd, false, nil, notAfter)
 	if err != nil {

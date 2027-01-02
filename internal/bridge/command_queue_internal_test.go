@@ -62,7 +62,8 @@ func timedBridge(t *testing.T, id string, took func(ha.ServiceCall) time.Duratio
 	b, slow, regs := commandBridge(t, nil, id)
 	up := &timedUp{fakeUp: slow.fakeUp, took: took, from: time.Now()}
 	b.up = up
-	return b, up, b.onCommand(regs)
+	send := b.onCommand(regs)
+	return b, up, send
 }
 
 // allTake is a took of the same duration for every call.

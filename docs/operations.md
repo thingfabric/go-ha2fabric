@@ -530,7 +530,7 @@ The lines to know:
 | `bridge.build_failed` | warn | go-fabric refused a device go-hamapping planned and named no entity; its entities have no endpoint (the plan says why). |
 | `bridge.call_service_failed` | warn | A controller's command failed in Home Assistant; the entity's state goes back onto its endpoint. |
 | `bridge.command_unserved` | warn | A controller's command was not sent (`reason`): its entity left the bridge while it waited, the entity id went to another entity, or Home Assistant was not read again yet after an outage (Commands). Counted as a command error; the device shows Home Assistant's state again. |
-| `bridge.command_expired` | warn | A controller's command had waited too long to be sent (`call`, `waited`, `max`; Commands). Counted as a command error; the device shows Home Assistant's state again. |
+| `bridge.command_expired` | warn | A controller's command had waited too long to be sent, or Home Assistant did not answer in time (`call`, `waited`, `max`, `error`; Commands). Counted as a command error; the device shows Home Assistant's state again. |
 | `bridge.batch` | error | go-fabric refused part of a sync's batch (the operation and the key); the batch's other operations are applied (a batch is not a transaction). It counts as a failed sync: what it refused is tried again with `bridge.sync_failed`'s back-off, and the status shows it as `sync_error` until a sync succeeds (`sync_failed` from the second in a row). |
 | `bridge.commands_unsent` | warn | The node stopped while commands of an entity waited (`entity`, `commands`, `services`): they were not sent (Commands). |
 | `bridge.command_unmapped` | warn | A command the daemon's service table has no service for; the device shows Home Assistant's state again. |
@@ -656,7 +656,15 @@ controller meant when it sent it:
   limit: late, they still leave the entity as the controller was told it is.
   A cover's closing has one, since it moves. Neither Matter nor Home Assistant
   names such a time; the figures are this daemon's judgement. Once a call is
-  sent, Home Assistant decides when it runs.
+  sent, Home Assistant decides when it runs. So that an unlock is not
+  delivered minutes later by a connection that lost its way, a command with a
+  limit goes out only when Home Assistant sent something within the last
+  second or answers a ping first; without an answer in time it is not sent.
+  A connection the daemon gives up is reset, so the system drops what it had
+  not delivered. That helps the stand-alone daemon and the container: in the
+  add-on the Supervisor's proxy has taken the command already. What remains
+  is the moment between the answer and the call, since `call_service` carries
+  no time of its own.
 - **Nothing is kept for later.** While Home Assistant is away no command is
   carried out, locking, closing a valve and stopping included, and none is
   sent when it is back. Commands that still wait when the node stops are not

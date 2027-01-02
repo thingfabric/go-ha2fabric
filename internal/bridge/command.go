@@ -218,7 +218,7 @@ func (l *lanes) start(id string, e *lane, run func(context.Context, queuedComman
 			} else {
 				e.running = false
 			}
-			l.start(id, e, run)
+			l.start(id, e, run) //nolint:contextcheck // l.ctx is ctx while the run lasts, nil after it
 		})
 	}
 	if e.idle() {
@@ -439,8 +439,8 @@ func (b *Bridge) command(run context.Context, q queuedCommand) {
 	}
 	if errors.Is(err, ha.ErrExpired) {
 		waited := time.Since(q.at).Round(time.Millisecond)
-		b.log.Warn("bridge.command_expired", slog.String("call", sc.String()), slog.Duration("waited", waited), slog.Duration("max", maxAge(sc)),
-			slog.String("hint", "the entity's earlier commands took too long; the command was not sent, and the device shows Home Assistant's state again"))
+		b.log.Warn("bridge.command_expired", slog.String("call", sc.String()), slog.Duration("waited", waited), slog.Duration("max", maxAge(sc)), slog.String("error", err.Error()),
+			slog.String("hint", "the entity's earlier commands took too long, or Home Assistant did not answer; the command was not sent, and the device shows Home Assistant's state again"))
 		b.setStatus(func(s *Status) { s.CommandErrs++; s.LastCommand = sc.String() + ": expired" })
 		b.note(id, outcome{service: sc.Domain + "." + sc.Service, result: resultExpired})
 		b.restore(id)
