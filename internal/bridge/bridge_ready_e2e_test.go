@@ -221,7 +221,7 @@ func TestFirstSyncWaitsForHomeAssistant(t *testing.T) {
 	primed := make(chan struct{})
 	opts := bridge.Options{
 		Input: func() plan.Input { return plan.Input{Rule: expose.Rule{Assist: true}} }, Debounce: 5 * time.Millisecond, Logger: slog.New(l),
-		Primed: func(context.Context) { close(primed) },
+		Primed: func(context.Context) time.Duration { close(primed); return 0 },
 	}
 	bridge.SetRecheck(&opts, 20*time.Millisecond)
 	br := bridge.New(dev.Node(), counted, opts)

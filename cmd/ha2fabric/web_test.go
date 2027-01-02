@@ -54,26 +54,13 @@ func TestRights(t *testing.T) {
 	}
 }
 
-// TestWebOptionsWatchdog: the add-on serves /healthz to the Supervisor's
-// watchdog (web.Options.Watchdog); stand-alone the route stays
-// loopback-only.
-func TestWebOptionsWatchdog(t *testing.T) {
-	quiet := slog.New(slog.DiscardHandler)
-	for _, addon := range []bool{true, false} {
-		cfg := &config.Config{Addon: addon, WebAllow: []string{config.IngressProxy}}
-		if got := webOptions(cfg, nil, quiet, func() bool { return true }, fabricui.Options{}).Watchdog; got != addon {
-			t.Fatalf("add-on %v: Watchdog %v", addon, got)
-		}
-	}
-}
-
 // TestWebOptionsIssueURL: the configured issue template reaches the web
 // UI (fabricui.Options.IssueURL, contract 0.24.0's issue_url).
 func TestWebOptionsIssueURL(t *testing.T) {
 	quiet := slog.New(slog.DiscardHandler)
 	for _, u := range []string{config.DefaultIssueURL, ""} {
 		cfg := &config.Config{IssueURL: u}
-		if got := webOptions(cfg, nil, quiet, func() bool { return true }, fabricui.Options{}).UI.IssueURL; got != u {
+		if got := webOptions(cfg, nil, quiet, nil, fabricui.Options{}).UI.IssueURL; got != u {
 			t.Fatalf("IssueURL %q, want %q", got, u)
 		}
 	}

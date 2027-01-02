@@ -7,7 +7,6 @@ import (
 	"context"
 	"io"
 	"log/slog"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -142,38 +141,34 @@ func TestAdmin(t *testing.T) {
 	}
 }
 
-func TestRun(t *testing.T) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	addr := ln.Addr().String()
-	_ = ln.Close()
-	ctx, cancel := context.WithCancel(context.Background())
-	s := mustNew(t, Options{Listen: addr})
-	done := make(chan error, 1)
-	go func() { done <- s.Run(ctx) }()
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		res, err := http.Get("http://" + addr + "/api/v1/node/status") //nolint:noctx // a test against its own server
-		if err == nil {
-			_ = res.Body.Close()
-			if res.StatusCode != http.StatusOK {
-				t.Fatalf("status %d", res.StatusCode)
-			}
-			break
-		}
-		if time.Now().After(deadline) {
+// TestServe: a server serves the listener it opened until its context ends,
+// and serves again after that, as when its address moves; an address that
+// cannot be bound is Listen's error.
+func TestServe(t *testing.T) {
+	s := mustNew(t, Options{Logger: slog.New(slog.DiscardHandler)})
+	for range 2 {
+		ctx, cancel := context.WithCancel(context.Background())
+		ln, err := s.Listen(ctx, "127.0.0.1:0")
+		if err != nil {
 			t.Fatal(err)
 		}
-		time.Sleep(10 * time.Millisecond)
+		done := make(chan error, 1)
+		go func() { done <- s.Serve(ctx, ln) }()
+		res, err := http.Get("http://" + ln.Addr().String() + "/api/v1/node/status") //nolint:noctx // a test against its own server
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("status %d", res.StatusCode)
+		}
+		cancel()
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
 	}
-	cancel()
-	if err := <-done; err != nil {
-		t.Fatal(err)
-	}
-	if err := mustNew(t, Options{Listen: "256.0.0.1:1"}).Run(context.Background()); err == nil {
-		t.Fatal("a bad address served")
+	if _, err := s.Listen(context.Background(), "256.0.0.1:1"); err == nil {
+		t.Fatal("a bad address is open")
 	}
 }
 
@@ -208,34 +203,31 @@ func TestIngressAdmin(t *testing.T) {
 	}
 }
 
-// TestRunLoopback: a server that must be on loopback — WEB_ADMIN without
+// TestListenLoopback: a server that must be on loopback — WEB_ADMIN without
 // WEB_ALLOW, accepted because WEB_LISTEN names loopback, "localhost" by
-// name — refuses an address that bound to anything else, and serves one
+// name — refuses an address that bound to anything else, and opens one
 // that bound to loopback.
-func TestRunLoopback(t *testing.T) {
-	err := mustNew(t, Options{Listen: "0.0.0.0:0", Loopback: true}).Run(context.Background())
-	if err == nil || !strings.Contains(err.Error(), "loopback") {
-		t.Fatalf("a wildcard listener served: %v", err)
+func TestListenLoopback(t *testing.T) {
+	s := mustNew(t, Options{Loopback: true, Logger: slog.New(slog.DiscardHandler)})
+	if _, err := s.Listen(context.Background(), "0.0.0.0:0"); err == nil || !strings.Contains(err.Error(), "loopback") {
+		t.Fatalf("a wildcard listener is open: %v", err)
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
-	go func() { done <- mustNew(t, Options{Listen: "127.0.0.1:0", Loopback: true}).Run(ctx) }()
-	time.Sleep(100 * time.Millisecond)
-	cancel()
-	if err := <-done; err != nil {
+	ln, err := s.Listen(context.Background(), "127.0.0.1:0")
+	if err != nil {
 		t.Fatalf("a loopback listener: %v", err)
 	}
+	_ = ln.Close()
 }
 
 // TestHealthz (#71): GET /healthz answers a loopback client ahead of the
 // client filter — also when WEB_ALLOW lacks loopback — under a loopback
 // Host, with 200 "ok" or 503 "unavailable"; another client, another Host
-// or another method gets the web UI's answer, and without Healthy there
+// or another method gets the web UI's answer, and without Health there
 // is no such route.
 func TestHealthz(t *testing.T) {
 	quiet := slog.New(slog.DiscardHandler)
 	up := true
-	s := mustNew(t, Options{Allow: []string{"192.0.2.10"}, Healthy: func() bool { return up }, Logger: quiet, UI: fabricui.Options{Logger: quiet}})
+	s := mustNew(t, Options{Allow: []string{"192.0.2.10"}, Health: func() Health { return Health{Connected: up} }, Logger: quiet, UI: fabricui.Options{Logger: quiet}})
 	for _, remote := range []string{"127.0.0.1:4000", "[::1]:4000", "[::ffff:127.0.0.1]:4000"} {
 		if code, body := get(t, s.Handler(), HealthPath, remote); code != http.StatusOK || string(body) != "ok\n" {
 			t.Fatalf("%s: %d %q", remote, code, body)
@@ -269,114 +261,25 @@ func TestHealthz(t *testing.T) {
 
 	none := mustNew(t, Options{Allow: []string{"192.0.2.10"}, Logger: quiet, UI: fabricui.Options{Logger: quiet}})
 	if code, _ := get(t, none.Handler(), HealthPath, "127.0.0.1:4000"); code != http.StatusForbidden {
-		t.Fatalf("without Healthy a loopback client outside WEB_ALLOW: %d", code)
+		t.Fatalf("without Health a loopback client outside WEB_ALLOW: %d", code)
 	}
 }
 
-// TestHealthzWatchdog: with Watchdog, GET /healthz answers a client in
-// Allow that names the listener's own address as the Host — the
-// Supervisor's watchdog asking http://<ip_address>:<port>/healthz — and
-// still refuses a DNS name or another address as the Host and a client
-// outside Allow; without Watchdog the same request gets the web UI's
-// answer (TestHealthz).
-func TestHealthzWatchdog(t *testing.T) {
-	quiet := slog.New(slog.DiscardHandler)
-	up := true
-	opts := Options{Allow: []string{"172.30.32.2"}, Healthy: func() bool { return up }, Logger: quiet, UI: fabricui.Options{Logger: quiet}}
-	probe := func(h http.Handler, remote, host string) (int, string) {
-		req := httptest.NewRequest(http.MethodGet, HealthPath, http.NoBody)
-		req.RemoteAddr, req.Host = remote, host
-		req = req.WithContext(context.WithValue(req.Context(), http.LocalAddrContextKey, &net.TCPAddr{IP: net.ParseIP("172.30.32.1"), Port: 8486}))
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, req)
-		return rec.Code, rec.Body.String()
-	}
-	off := mustNew(t, opts)
-	if code, body := probe(off.Handler(), "172.30.32.2:40000", "172.30.32.1:8486"); body == "ok\n" {
-		t.Fatalf("without Watchdog the Supervisor's probe got the health answer: %d", code)
-	}
-	opts.Watchdog = true
-	on := mustNew(t, opts)
-	if code, body := probe(on.Handler(), "172.30.32.2:40000", "172.30.32.1:8486"); code != http.StatusOK || body != "ok\n" {
-		t.Fatalf("the Supervisor's probe: %d %q", code, body)
-	}
-	if code, body := probe(on.Handler(), "172.30.32.2:40000", "172.30.32.1"); code != http.StatusOK || body != "ok\n" {
-		t.Fatalf("the probe without a port in the Host: %d %q", code, body)
-	}
-	up = false
-	if code, body := probe(on.Handler(), "172.30.32.2:40000", "172.30.32.1:8486"); code != http.StatusServiceUnavailable || body != "unavailable\n" {
-		t.Fatalf("Home Assistant away: %d %q", code, body)
-	}
-	for _, c := range []struct{ remote, host string }{
-		{"172.30.32.2:40000", "homeassistant.local:8486"},
-		{"172.30.32.2:40000", "192.0.2.1:8486"},
-		{"192.0.2.30:40000", "172.30.32.1:8486"},
-	} {
-		if code, body := probe(on.Handler(), c.remote, c.host); body == "unavailable\n" || body == "ok\n" {
-			t.Fatalf("client %s, Host %s got the health answer: %d", c.remote, c.host, code)
-		}
-	}
-	if code, body := get(t, on.Handler(), HealthPath, "127.0.0.1:4000"); code != http.StatusServiceUnavailable || body == nil {
-		t.Fatalf("loopback with Watchdog: %d", code)
-	}
-	// A connection without a known local address is not the probe.
-	if code, body := getHost(t, on.Handler(), HealthPath, "172.30.32.2:40000", "172.30.32.1:8486"); string(body) == "unavailable\n" {
-		t.Fatalf("a request without a local address got the health answer: %d", code)
-	}
-	// An IPv6 listener, its address in brackets as the Host.
-	v6 := mustNew(t, Options{Allow: []string{"fd00::2"}, Healthy: func() bool { return true }, Watchdog: true, Logger: quiet, UI: fabricui.Options{Logger: quiet}})
-	for _, host := range []string{"[fd00::1]:8486", "[fd00::1]"} {
-		req := httptest.NewRequest(http.MethodGet, HealthPath, http.NoBody)
-		req.RemoteAddr, req.Host = "[fd00::2]:40000", host
-		req = req.WithContext(context.WithValue(req.Context(), http.LocalAddrContextKey, &net.TCPAddr{IP: net.ParseIP("fd00::1"), Port: 8486}))
-		rec := httptest.NewRecorder()
-		v6.Handler().ServeHTTP(rec, req)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("IPv6 probe, Host %s: %d", host, rec.Code)
-		}
-	}
-}
-
-// TestLivez: GET /livez answers 200 "ok" whenever the server serves —
-// also while Healthy reports false and without Healthy — under the gate
-// of /healthz: a loopback client, and with Watchdog a client in Allow
-// whose Host is the listener's own address; without Watchdog, under
-// another Host or from a client outside Allow it gets the web UI's answer.
+// TestLivez: GET /livez answers a loopback client 200 "ok" whenever the
+// server serves, whatever Health says and without it; another client or
+// another Host gets the web UI's answer.
 func TestLivez(t *testing.T) {
 	quiet := slog.New(slog.DiscardHandler)
-	down := func() bool { return false }
-	probe := func(h http.Handler, remote, host string) (int, string) {
-		req := httptest.NewRequest(http.MethodGet, LivePath, http.NoBody)
-		req.RemoteAddr, req.Host = remote, host
-		req = req.WithContext(context.WithValue(req.Context(), http.LocalAddrContextKey, &net.TCPAddr{IP: net.ParseIP("172.30.32.1"), Port: 8486}))
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, req)
-		return rec.Code, rec.Body.String()
-	}
-	opts := Options{Allow: []string{"172.30.32.2"}, Healthy: down, Logger: quiet, UI: fabricui.Options{Logger: quiet}}
-	off := mustNew(t, opts)
-	if code, body := get(t, off.Handler(), LivePath, "127.0.0.1:4000"); code != http.StatusOK || string(body) != "ok\n" {
-		t.Fatalf("loopback, Home Assistant away: %d %q", code, body)
-	}
-	if code, body := probe(off.Handler(), "172.30.32.2:40000", "172.30.32.1:8486"); body == "ok\n" {
-		t.Fatalf("without Watchdog the Supervisor's probe got the live answer: %d", code)
-	}
-	opts.Watchdog = true
-	on := mustNew(t, opts)
-	if code, body := probe(on.Handler(), "172.30.32.2:40000", "172.30.32.1:8486"); code != http.StatusOK || body != "ok\n" {
-		t.Fatalf("the Supervisor's probe, Home Assistant away: %d %q", code, body)
-	}
-	for _, c := range []struct{ remote, host string }{
-		{"172.30.32.2:40000", "homeassistant.local:8486"},
-		{"192.0.2.30:40000", "172.30.32.1:8486"},
-	} {
-		if code, body := probe(on.Handler(), c.remote, c.host); body == "ok\n" {
-			t.Fatalf("client %s, Host %s got the live answer: %d", c.remote, c.host, code)
+	for _, health := range []func() Health{nil, func() Health { return Health{Down: []string{"node alexa: failed"}} }} {
+		h := mustNew(t, Options{Allow: []string{"192.0.2.10"}, Health: health, Logger: quiet, UI: fabricui.Options{Logger: quiet}}).Handler()
+		if code, body := get(t, h, LivePath, "127.0.0.1:4000"); code != http.StatusOK || string(body) != "ok\n" {
+			t.Fatalf("loopback: %d %q", code, body)
 		}
-	}
-	opts.Healthy = nil
-	none := mustNew(t, opts)
-	if code, body := probe(none.Handler(), "172.30.32.2:40000", "172.30.32.1:8486"); code != http.StatusOK || body != "ok\n" {
-		t.Fatalf("without Healthy: %d %q", code, body)
+		if code, body := getHost(t, h, LivePath, "127.0.0.1:4000", "evil.example"); string(body) == "ok\n" {
+			t.Fatalf("a non-loopback Host got the live answer: %d", code)
+		}
+		if code, body := get(t, h, LivePath, "192.0.2.10:4000"); string(body) == "ok\n" {
+			t.Fatalf("an allowed non-loopback client got the live answer: %d", code)
+		}
 	}
 }

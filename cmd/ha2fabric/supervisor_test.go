@@ -223,42 +223,55 @@ func TestAddonAddress(t *testing.T) {
 	}
 }
 
-// TestAddonWebListen binds the add-on's web UI to the Supervisor's address
-// of the add-on when it is found, and keeps WEB_LISTEN with one warning
-// when it is not.
-func TestAddonWebListen(t *testing.T) {
-	found := func(context.Context) (netip.Addr, error) { return netip.MustParseAddr("172.30.32.1"), nil }
+// TestAddonListen: the add-on's web UI listens on the Supervisor's address of
+// the add-on once it is read; without it on WEB_LISTEN as given, with one line
+// in the log and one on the status page; a later read mends both, and the last
+// address read stays when a read fails.
+func TestAddonListen(t *testing.T) {
+	var found bool
 	var calls int
-	missing := func(context.Context) (netip.Addr, error) {
+	read := func(context.Context) (netip.Addr, error) {
 		calls++
-		return netip.Addr{}, errors.New("supervisor: GET /addons/self/info answered 502")
+		if !found {
+			return netip.Addr{}, errors.New("supervisor: GET /addons/self/info answered 502")
+		}
+		return netip.MustParseAddr("172.30.32.1"), nil
 	}
-	for _, c := range []struct {
-		listen string
-		read   func(context.Context) (netip.Addr, error)
-		want   string
-		warn   bool
-	}{
-		{"0.0.0.0:8486", found, "172.30.32.1:8486", false},
-		{":8486", found, "172.30.32.1:8486", false},
-		{"[::]:8486", found, "172.30.32.1:8486", false},
-		{"0.0.0.0:8486", missing, "0.0.0.0:8486", true},
-		// A host set explicitly stays.
-		{"192.0.2.7:8486", found, "192.0.2.7:8486", false},
-		{"localhost:8486", found, "localhost:8486", false},
-	} {
-		var logs safeBuffer
-		log := slog.New(slog.NewTextHandler(&logs, nil))
-		calls = 0
-		if got := addonWebListen(context.Background(), c.listen, c.read, time.Millisecond, log); got != c.want {
-			t.Errorf("%s: %s, want %s", c.listen, got, c.want)
+	var logs safeBuffer
+	place := func(listen string) *addonListen {
+		return &addonListen{listen: listen, read: read, wait: 20 * time.Millisecond, pause: time.Millisecond, log: slog.New(slog.NewTextHandler(&logs, nil))}
+	}
+	// A host set explicitly stays, and nobody is asked.
+	for _, listen := range []string{"192.0.2.7:8486", "localhost:8486"} {
+		if got, final := place(listen).address(context.Background()); got != listen || !final || calls != 0 {
+			t.Errorf("%s: %s, final %v, %d reads", listen, got, final, calls)
 		}
-		if warned := strings.Contains(logs.String(), "level=WARN msg=ha2fabric.web_listen"); warned != c.warn {
-			t.Errorf("%s: warned %v, want %v (%s)", c.listen, warned, c.warn, logs.String())
+	}
+	for _, listen := range []string{"0.0.0.0:8486", ":8486", "[::]:8486"} {
+		a := place(listen)
+		found = false
+		for range 2 {
+			if got, final := a.address(context.Background()); got != listen || final {
+				t.Errorf("%s without an address: %s, final %v", listen, got, final)
+			}
 		}
-		if c.warn && calls != addressTries {
-			t.Errorf("%s: %d reads, want %d", c.listen, calls, addressTries)
+		if w := a.Warnings(); len(w) != 1 || w[0].Code != warningAddonAddress || !strings.Contains(w[0].Message, "answered 502") {
+			t.Errorf("%s: warnings %+v", listen, w)
 		}
+		if calls < 3 {
+			t.Errorf("%s: %d reads, want more than one in the wait", listen, calls)
+		}
+		found = true
+		if got, final := a.address(context.Background()); got != "172.30.32.1:8486" || !final || len(a.Warnings()) != 0 {
+			t.Errorf("%s: %s, final %v, warnings %+v", listen, got, final, a.Warnings())
+		}
+		found = false
+		if got, final := a.address(context.Background()); got != "172.30.32.1:8486" || !final {
+			t.Errorf("%s after a failed read: %s, final %v", listen, got, final)
+		}
+	}
+	if got := strings.Count(logs.String(), "level=WARN msg=ha2fabric.web_listen"); got != 3 {
+		t.Errorf("%d warnings in the log, want one for each\n%s", got, logs.String())
 	}
 }
 

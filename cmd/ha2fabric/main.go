@@ -49,7 +49,7 @@ import (
 )
 
 func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(context.Background(), stopSignals()...)
 	// The first signal starts the stop; a second one ends the process
 	// at once (the default action), also while the stop runs.
 	go func() {
@@ -61,12 +61,28 @@ func main() {
 	os.Exit(code)
 }
 
+// stopSignals are the signals of an orderly stop. SIGHUP is one: a terminal
+// that closes sends it to a daemon in the foreground, and its default action
+// ends the process before any node stopped. A daemon started with SIGHUP
+// ignored, as nohup does, keeps ignoring it.
+func stopSignals() []os.Signal {
+	sig := []os.Signal{os.Interrupt, syscall.SIGTERM}
+	if !signal.Ignored(syscall.SIGHUP) {
+		sig = append(sig, syscall.SIGHUP)
+	}
+	return sig
+}
+
 // defaultStopBudget bounds the whole stop, below the add-on's stop
 // timeout (addon/config.yaml timeout: 30); stopBudget is it, which the
 // daemon test shortens.
 const defaultStopBudget = 25 * time.Second
 
 var stopBudget = defaultStopBudget
+
+// stopMargin is how long the nodes' stops may outlast the budget, for what they
+// log of it: a stop that does not end with its context is not waited for.
+const stopMargin = time.Second
 
 // events are the subscriptions the bridge reads.
 var events = bridge.Events()
@@ -84,8 +100,11 @@ func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.W
 		_, _ = fmt.Fprintln(stdout, version.String())
 		return 0
 	}
-	if cfg.Health {
-		return health(ctx, cfg, stderr)
+	switch {
+	case cfg.Live:
+		return probe(ctx, cfg, web.LivePath, stderr)
+	case cfg.Health:
+		return probe(ctx, cfg, web.HealthPath, stderr)
 	}
 	if cfg.Backup != "" {
 		return backupHook(ctx, cfg, stdout, stderr)
@@ -108,7 +127,7 @@ func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.W
 	if cfg.DumpPlan {
 		return dumpPlan(ctx, client, input, stdout, logger)
 	}
-	logger.Info("ha2fabric.start", slog.String("version", version.String()), slog.String("ha_url", ha.LogURL(cfg.HAURL)), slog.Bool("addon", cfg.Addon), slog.Bool("camera", cfg.Camera))
+	logger.Info("ha2fabric.start", slog.String("version", version.String()), slog.String("ha_url", ha.LogURL(cfg.HAURL)), slog.Bool("addon", cfg.Addon), slog.Bool("camera", cfg.Camera), slog.String("store", absolute(cfg.StorePath)))
 	startup := startWarnings(cfg, logger, started)
 	// In the add-on the web UI has an administrator only on a Supervisor
 	// that names the Ingress user's groups (supervisorGate).
@@ -131,6 +150,7 @@ func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.W
 		logger.Error("ha2fabric.nodes", slog.String("error", err.Error()))
 		return 1
 	}
+	startup = append(startup, vacate(reg, cfg, logger, started)...)
 	if cfg.Passcode == 0 {
 		// No PASSCODE: the random one beside the store, as a registry node's.
 		p, created, err := reg.ConfiguredPasscode()
@@ -165,20 +185,14 @@ func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.W
 	// configured node's and the registry's. Nothing here waits for Home Assistant:
 	// every node is built and pending, its bridge's worker starts it after its
 	// first batch (served.primed) and never without one, and the web UI comes up
-	// at once and shows why a node is pending. A configured node whose Start then
-	// fails ends the daemon through startFailed, exit 1.
+	// at once and shows why a node is pending. A node whose Start fails takes
+	// nothing else down (served.primed).
 	rctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	fan := &ha.Fanout{}
 	var wg sync.WaitGroup
 	wg.Go(func() { _ = client.Run(rctx, fan) })
-	startFailed := make(chan error, 1)
-	def, err := serve(rctx, client, fan, cfg.Node(logger), input, sel, logger, func(err error) {
-		select {
-		case startFailed <- err:
-		default:
-		}
-	})
+	def, err := serve(rctx, client, fan, cfg.Node(logger), input, sel, logger, false)
 	if err != nil {
 		// The connection ends before run returns: it already runs.
 		cancel()
@@ -208,31 +222,50 @@ func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.W
 	if gate != nil {
 		wg.Go(func() { gate.run(rctx) })
 	}
-	if cfg.BackupSocket != "" {
-		// The hot backup's socket (#104): opened once every node is built;
-		// a snapshot of a pending node waits for a Start under way
-		// (hotBackup.snapshot); the hook waits for the socket.
-		if l, err := listenBackup(rctx, cfg.BackupSocket); err != nil {
-			logger.Error("ha2fabric.backup", slog.String("socket", cfg.BackupSocket), slog.String("error", err.Error()),
-				slog.String("hint", "the daemon serves no hot backup: the add-on's backups fail until the socket opens"))
-		} else {
-			wg.Go(func() {
-				if err := serveBackup(rctx, l, cfg.BackupSocket, hb); err != nil {
-					logger.Error("ha2fabric.backup", slog.String("error", err.Error()))
-				}
-			})
+	local := &listener{name: "local socket", without: "the hot backup and the health check have nobody to ask", log: logger}
+	page := &listener{name: "web UI", without: "nothing serves the pages", log: logger}
+	health := func() web.Health {
+		out := web.Health{Connected: client.Connected()}
+		for _, p := range []struct {
+			name string
+			t    trouble
+		}{{"node " + fabricui.DefaultNodeKey, def.start()}, {page.name, page.state()}, {local.name, local.state()}} {
+			if d := p.t.down(); d != "" {
+				out.Down = append(out.Down, p.name+": "+d)
+			}
 		}
+		out.Down = append(out.Down, fl.down()...)
+		return out
 	}
-	webErr := make(chan error, 1)
+	if cfg.BackupSocket != "" {
+		// Opened once every node is built; a snapshot of a pending node waits
+		// for a Start under way (hotBackup.snapshot); the hook waits for the
+		// socket (#104).
+		sock, h := filepath.Clean(cfg.BackupSocket), localHandler(hb, health)
+		wg.Go(func() {
+			local.keep(rctx, func(ctx context.Context) (serveFunc, error) {
+				l, err := listenBackup(ctx, sock)
+				if err != nil {
+					return nil, err
+				}
+				return func(ctx context.Context) error {
+					return serveBackup(ctx, l, sock, h, web.ErrorLog(logger))
+				}, nil
+			})
+		})
+	}
+	code := 0
 	if cfg.WebListen != "" {
+		var place *addonListen
 		if cfg.Addon {
 			sc := supervisorClient(cfg.SupervisorSocket)
-			cfg.WebListen = addonWebListen(ctx, cfg.WebListen, func(ctx context.Context) (netip.Addr, error) {
+			place = &addonListen{listen: cfg.WebListen, wait: addressWait, pause: addressPause, log: logger, read: func(ctx context.Context) (netip.Addr, error) {
 				return addonAddress(ctx, sc, addonInfoURL, cfg.SupervisorToken)
-			}, addressPause, logger)
+			}}
 		}
-		ws, err := web.New(webOptions(cfg, gate, logger, client.Connected, fabricui.Options{
-			Node: def.sw, Exposure: def.prov, Reassemble: def.Resync, Events: def.events, Warnings: warnings(def, fl, hostWarnings(startup, gate, client.TokenRefused)), Counters: counters(def, fl), Erase: def.erase, Logger: logger,
+		host := hostWarnings(startup, gate, client.TokenRefused, page, local, place)
+		ws, err := web.New(webOptions(cfg, gate, logger, health, fabricui.Options{
+			Node: def.sw, Exposure: def.prov, Reassemble: def.Resync, Events: def.events, Warnings: warnings(def, fl, host), Counters: counters(def, fl), Erase: def.erase, Logger: logger,
 			Operations: web.NewOperations(ring, version.Version, started),
 			Registry:   fl, NodeConfig: nodeConfig(cfg),
 			// The streams end when the daemon stops, before the server's
@@ -240,23 +273,15 @@ func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.W
 			Done: rctx.Done(),
 		}))
 		if err != nil {
-			webErr <- err
-		} else {
-			wg.Go(func() { webErr <- ws.Run(rctx) })
-		}
-	}
-	code := 0
-	select {
-	case <-ctx.Done():
-	case err := <-startFailed:
-		logger.Error("ha2fabric.node", slog.String("error", err.Error()),
-			slog.String("hint", "the configured node did not start once Home Assistant's device list was applied; the daemon stops"))
-		code = 1
-	case err := <-webErr:
-		if err != nil {
+			// Refused options are the configuration's: no try mends them.
 			logger.Error("ha2fabric.web", slog.String("error", err.Error()))
 			code = 1
+		} else {
+			wg.Go(func() { page.keep(rctx, openWeb(ws, cfg.WebListen, place)) })
 		}
+	}
+	if code == 0 {
+		<-ctx.Done()
 	}
 	// One deadline for the whole stop, below the add-on's stop timeout: the
 	// web server and the Home Assistant connection first, as the cookbook
@@ -283,18 +308,86 @@ func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.W
 			logger.Warn("ha2fabric.node_stop", slog.String("error", err.Error()))
 		}
 	})
-	stopping.Wait()
+	nodesDone := make(chan struct{})
+	go func() {
+		stopping.Wait()
+		close(nodesDone)
+	}()
+	deadline, _ := sctx.Deadline()
+	over := time.NewTimer(time.Until(deadline) + stopMargin)
+	defer over.Stop()
+	select {
+	case <-nodesDone:
+	case <-over.C:
+		logger.Warn("ha2fabric.stop_overrun", slog.Duration("budget", stopBudget),
+			slog.String("hint", "a node's stop did not end with its budget; the daemon ends without waiting for it"))
+	}
 	if cfg.SnapshotOnStop {
 		hb.atStop(context.WithoutCancel(ctx))
 	}
-	select {
-	case err := <-webErr:
-		if err != nil {
-			logger.Warn("ha2fabric.web_stop", slog.String("error", err.Error()))
-		}
-	default:
-	}
 	return code
+}
+
+// absolute is path from the root, so the log names the store wherever the
+// daemon was started; path itself when the working directory is unknown.
+func absolute(path string) string {
+	if abs, err := filepath.Abs(path); err == nil {
+		return abs
+	}
+	return path
+}
+
+// vacate moves the registry nodes that stand on the configured node's address,
+// before any node starts: its port was changed to theirs. Each is logged and
+// shown on every status page while the daemon runs.
+func vacate(reg *nodes.Registry, cfg *config.Config, logger *slog.Logger, now time.Time) []fabricui.Warning {
+	moved, err := reg.Vacate(nodes.Configured{Listen: cfg.Listen, Discriminator: cfg.Discriminator, TCP: cfg.Camera})
+	out := make([]fabricui.Warning, 0, len(moved))
+	for _, m := range moved {
+		logger.Warn("ha2fabric.node_port_moved", slog.String("node", m.Key), slog.String("from", m.From), slog.String("listen", m.To),
+			slog.String("hint", "the configured node's address is the one this node had; its controllers find it at the new one over mDNS"))
+		out = append(out, fabricui.Warning{
+			Code:    warningNodePortMoved,
+			Message: "node " + m.Key + " listens on " + m.To + " now: its address " + m.From + " is the configured node's. Its controllers find it there over mDNS; a firewall rule for the old port needs the new one",
+			Since:   now,
+		})
+	}
+	if err != nil {
+		logger.Error("ha2fabric.nodes", slog.String("error", err.Error()),
+			slog.String("hint", "a node on the configured node's address could not be given another one, or nodes.json does not hold it: it is looked for again at the next start"))
+	}
+	return out
+}
+
+// openWeb opens the web UI's listener for listener.keep: at listen, or in the
+// add-on at place's address, and again there once that is known.
+func openWeb(ws *web.Server, listen string, place *addonListen) func(context.Context) (serveFunc, error) {
+	return func(ctx context.Context) (serveFunc, error) {
+		at, final := listen, true
+		if place != nil {
+			at, final = place.address(ctx)
+		}
+		ln, err := ws.Listen(ctx, at)
+		if err != nil {
+			return nil, err
+		}
+		if final {
+			return func(ctx context.Context) error { return ws.Serve(ctx, ln) }, nil
+		}
+		return func(ctx context.Context) error {
+			sctx, move := context.WithCancel(ctx)
+			defer move()
+			go func() {
+				if _, err := place.ask(sctx, retryPause); err == nil {
+					move()
+				}
+			}()
+			if err := ws.Serve(sctx, ln); sctx.Err() == nil || ctx.Err() != nil {
+				return err
+			}
+			return nil
+		}, nil
+	}
 }
 
 // warnings is the web UI's Options.Warnings: the host's (startWarnings),
@@ -310,9 +403,9 @@ func warnings(def *served, fl *fleet, host func() []fabricui.Warning) func(conte
 }
 
 // hostWarnings are the start-up warnings, the refused token's while Home
-// Assistant refuses it (refused, the client's TokenRefused) and, in the
-// add-on, the Supervisor gate's.
-func hostWarnings(startup []fabricui.Warning, gate *supervisorGate, refused func() (time.Time, bool)) func() []fabricui.Warning {
+// Assistant refuses it (refused, the client's TokenRefused), the listeners'
+// and, in the add-on, the Supervisor gate's and its address's (place).
+func hostWarnings(startup []fabricui.Warning, gate *supervisorGate, refused func() (time.Time, bool), page, local *listener, place *addonListen) func() []fabricui.Warning {
 	return func() []fabricui.Warning {
 		out := slices.Clone(startup)
 		if since, ok := refused(); ok {
@@ -324,6 +417,11 @@ func hostWarnings(startup []fabricui.Warning, gate *supervisorGate, refused func
 		}
 		if gate != nil {
 			out = append(out, gate.Warnings()...)
+		}
+		out = append(out, page.Warnings()...)
+		out = append(out, local.Warnings()...)
+		if place != nil {
+			out = append(out, place.Warnings()...)
 		}
 		return out
 	}
@@ -366,19 +464,14 @@ func nodeConfig(cfg *config.Config) *fabricui.NodeConfigView {
 // administrator check (admin) and the Host check (WEB_ALLOWED_HOSTS,
 // allowHost). run and the admin table's test (TestAdminTable) build the
 // server through it.
-func webOptions(cfg *config.Config, gate *supervisorGate, logger *slog.Logger, healthy func() bool, ui fabricui.Options) web.Options {
+func webOptions(cfg *config.Config, gate *supervisorGate, logger *slog.Logger, health func() web.Health, ui fabricui.Options) web.Options {
 	ui.Admin = admin(cfg, gate)
 	ui.IssueURL = cfg.IssueURL
 	ui.AllowedHosts, ui.AllowHost = cfg.WebAllowedHosts, allowHost(cfg)
 	// WEB_ADMIN without WEB_ALLOW was accepted for a loopback WEB_LISTEN
 	// by its text; the bound address must be loopback too.
 	loopback := cfg.WebAdmin && !cfg.Addon && len(cfg.WebAllow) == 0
-	// In the add-on the Supervisor's watchdog asks /livez on the
-	// add-on's address (supervisor apps/app.py:1104-1145 at 35a0ef4). It
-	// is expected from the Supervisor's own address, 172.30.32.2
-	// (docker/network.py:188-190), which WEB_ALLOW holds; that the probe
-	// leaves from there is inferred, not observed on a Supervisor.
-	return web.Options{Listen: cfg.WebListen, Allow: cfg.WebAllow, Loopback: loopback, Healthy: healthy, Watchdog: cfg.Addon, Logger: logger, UI: ui}
+	return web.Options{Allow: cfg.WebAllow, Loopback: loopback, Health: health, Logger: logger, UI: ui}
 }
 
 // admin is the web UI's administrator check. In the add-on: a request of

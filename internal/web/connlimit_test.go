@@ -46,24 +46,20 @@ func (l *logBuffer) String() string {
 func serveLimited(t *testing.T, ui fabricui.Options, set func(*limits)) (addr string, logs *logBuffer) {
 	t.Helper()
 	logs = &logBuffer{}
-	s := mustNew(t, Options{Listen: "127.0.0.1:0", Logger: slog.New(slog.NewTextHandler(logs, nil)), UI: ui})
+	s := mustNew(t, Options{Logger: slog.New(slog.NewTextHandler(logs, nil)), UI: ui})
 	set(&s.limits)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- s.Run(ctx) }()
+	ln, err := s.Listen(ctx, "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { done <- s.Serve(ctx, ln) }()
 	t.Cleanup(func() {
 		cancel()
 		<-done
 	})
-	listening := regexp.MustCompile(`msg=web\.listening addr=(\S+)`)
-	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
-		if m := listening.FindStringSubmatch(logs.String()); m != nil {
-			return m[1], logs
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("not listening\n%s", logs.String())
-		}
-	}
+	return ln.Addr().String(), logs
 }
 
 func dial(t *testing.T, addr string) net.Conn {

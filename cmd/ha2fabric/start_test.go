@@ -339,8 +339,8 @@ func configuredManual(t *testing.T, d *daemon) string {
 // TestStartFailsAfterPending: a Start that fails once the first list is
 // applied. A registry node's is failed: logged as node_start, listed not
 // enabled, node_start_failed on every status page, and the daemon keeps
-// running; a Create's rolls back; the configured node's ends the daemon
-// with exit 1.
+// running; a Create's rolls back; the configured node's is off as well, and
+// its Erase begins it again.
 func TestStartFailsAfterPending(t *testing.T) {
 	srv := hatest.New(t)
 	env, web := registryEnv(t, srv)
@@ -382,15 +382,21 @@ func TestStartFailsAfterPending(t *testing.T) {
 	d.stop()
 
 	startNode = func(*node.Node, context.Context) error { return sentinel }
-	ctx, cancel := context.WithTimeout(context.Background(), nodeStart)
-	defer cancel()
-	var logs safeBuffer
-	if code := run(ctx, nil, env, io.Discard, &logs); code != 1 {
-		t.Fatalf("exit %d after the configured node's Start failed, want 1\n%s", code, logs.String())
+	d = startDaemon(t, env, web)
+	st := d.status("/api/v1/node/status")
+	if !st.warned(warningNodeStartFailed, "the node did not start: node start: "+sentinel.Error()) || !st.Erase {
+		t.Fatalf("the configured node's status %+v, want %s and an erase", st, warningNodeStartFailed)
 	}
-	if !regexp.MustCompile(`level=ERROR msg=ha2fabric.node error=.*` + sentinel.Error()).MatchString(logs.String()) {
-		t.Fatalf("no ha2fabric.node line\n%s", logs.String())
+	if h := d.health(); h != "degraded\nnode default: failed\nnode alexa: failed\n" {
+		t.Fatalf("health %q", h)
 	}
+	startNode = (*node.Node).Start
+	d.want(http.MethodPost, "/api/v1/node/maintenance/erase", eraseBody, http.StatusNoContent)
+	d.awaitRunning()
+	if st := d.status("/api/v1/node/status"); st.State != "running" || st.warned(warningNodeStartFailed, "the node did not start") {
+		t.Fatalf("after the erase %+v", st)
+	}
+	d.stop()
 }
 
 // TestErasePendingRefusedDeleteWorks: with Home Assistant down an erase of
@@ -455,6 +461,15 @@ func TestErasePendingRefusedByTheHost(t *testing.T) {
 func TestPendingReasonCarriesNoErrorText(t *testing.T) {
 	got := pendingText(false, true, bridge.View{SyncFailure: &bridge.Warning{Message: "get_states: boom at /config"}})
 	if strings.Contains(got, "boom") || !strings.Contains(got, "could not be read") || !strings.Contains(got, "bridge.sync_failed") {
+		t.Fatalf("reason %q", got)
+	}
+}
+
+// TestPendingReasonNamesAHomeAssistantNotReady: a node that waits for a Home
+// Assistant that still starts, or runs in recovery mode, says so.
+func TestPendingReasonNamesAHomeAssistantNotReady(t *testing.T) {
+	w := &bridge.Warning{Code: bridge.WaitRecovery, Message: "Home Assistant is in recovery mode"}
+	if got := pendingText(false, true, bridge.View{Waiting: w}); !strings.HasPrefix(got, w.Message+"; the node starts") {
 		t.Fatalf("reason %q", got)
 	}
 }

@@ -72,7 +72,7 @@ not mapped; the selection page shows each entity's verdict and reason.
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `port` | port | `5540` | UDP port of the Matter node. Change it if another Matter node on this host uses 5540. |
+| `port` | port | `5540` | UDP port of the Matter node. Change it if another Matter node on this host uses 5540. Set to the port of a node created in the web UI, that node moves to the next free one, and its controllers find it there. |
 | `passcode` | int | unset (random) | Setup passcode (1 to 99999998; trivial ones such as 11111111 or 12345678 are refused). Unset, the add-on draws a random one on its first start and keeps it in `/data/passcode.json`; the codes are on the web UI's pairing page. The public test value 20202021 is honoured with a warning. |
 | `discriminator` | int | `3840` | 12-bit discriminator (0 to 4095). |
 | `vendor_id` | int | `65521` | Vendor id (0xFFF1, the CSA test vendor). |
@@ -88,7 +88,7 @@ not mapped; the selection page shows each entity's verdict and reason.
 | `log_level` | list | `info` | `debug`, `info`, `warn` or `error`. |
 | `node_limit` | int | `8` | How many nodes the web UI may create beside this one (0 to 32; see Nodes). |
 | `mdns_interfaces` | list | `[]` | Host interfaces the bridge announces itself on over mDNS, by name (`enp0s18`, `vlan30`); empty is every interface. For a host on two networks whose router relays mDNS between them: name the one the controllers are on (the project's `docs/operations.md`, mDNS). Applies to every node. |
-| `issue_url` | url | this project's issue form | Where the web UI's **Open issue** files an issue about a diagnostic report: an `http` or `https` URL in which `{title}` and `{body}` stand for the issue's title and the report's public variant (every identifier hashed). Removed, the page offers only **Copy issue text**. Applies to every node. |
+| `issue_url` | url | this project's issue form | Where the web UI's **Open issue** files an issue about a diagnostic report: an `http` or `https` URL in which `{title}` and `{body}` stand for the issue's title and the report's public variant (every identifier hashed). Empty or `off`, the page offers only **Copy issue text**; removed, Home Assistant puts the default back. Applies to every node. |
 
 ## Nodes
 
@@ -142,9 +142,10 @@ although the add-on's archive in it was already written. Home Assistant
 shows the command's own output only in its debug log. The add-on stores no token and no copy of your
 configuration; it reads Home Assistant again on every start.
 
-**Updating to 0.7.0 is one-way:** the add-on upgrades its store at the first
-start, and an older version is not expected to open it. Take a backup
-before the update; to go back, restore the add-on with its data from that
+**Updating to 0.7.0 and to 0.17.0 is one-way:** the add-on upgrades its store at
+the first start of each, and an older version is not
+expected to open it. Take a backup
+before such an update; to go back, restore the add-on with its data from that
 backup.
 
 ## Access
@@ -178,18 +179,20 @@ leaves access to whoever has the socket's directory mounted (Supervisor
 `supervisor/api/sockets.py:79-80` at 35a0ef4), so a daemon dropped to an
 unprivileged user could not reach the Supervisor or Home Assistant once
 the token is gone. Dropping privileges needs an answer to that socket
-question first. The confinement is the AppArmor profile and the watchdog.
+question first. The confinement is the AppArmor profile.
 If the add-on stops or a function fails with `permission denied` in the
 add-on's log, report it with that log; the host's log may not show the denial.
 
 ## Watchdog
 
-Turn on the add-on's **Watchdog** switch to have the Supervisor restart
-the add-on when it stops answering: the Supervisor asks the add-on's
-liveness route (`/livez`) every two minutes, and two failed answers in a
-row restart it. The route answers as long as the add-on runs, whether or
-not Home Assistant is reachable, so Home Assistant being away does not
-restart the add-on.
+Turn on the add-on's **Watchdog** switch to have the Supervisor start the
+add-on again when it ends or stops answering. The add-on is asked inside its
+container whether it is alive, every 30 seconds; after three failures in a row
+the Supervisor restarts it, and gives up after five attempts with an entry under
+Repairs. Home Assistant being away, a port another program holds or a node that
+does not start do not restart it: the add-on tries those again by itself and
+says so on the status page. Until the add-on's first answer, a few seconds after
+its start, Home Assistant shows it as starting.
 
 ## More
 

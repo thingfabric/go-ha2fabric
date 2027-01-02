@@ -205,10 +205,12 @@ type Config struct {
 	DumpPlan bool
 	// Version prints the version and exits.
 	Version bool
-	// Health probes the running daemon's web listener and exits
-	// (--health; cmd/ha2fabric's health). Like Version it returns from
-	// Load before any validation: it needs no Home Assistant URL or token.
-	Health bool
+	// Health asks the running daemon whether Home Assistant is connected,
+	// Live whether it is alive, and exits (--health, --live; cmd/ha2fabric's
+	// probe): on BackupSocket, or without one on the web listener. Like
+	// Version they return from Load before any validation: they need no Home
+	// Assistant URL or token.
+	Health, Live bool
 
 	// Backup is --backup: snapshot or remove, the add-on's backup_pre
 	// and backup_post hooks (cmd/ha2fabric's backupHook). It asks the
@@ -216,9 +218,10 @@ type Config struct {
 	// Home Assistant URL or token, since the Supervisor runs it with the
 	// container's environment and not run.sh's.
 	Backup string
-	// BackupSocket is the hot backup's Unix socket (BACKUP_SOCKET): the
-	// daemon listens on it, the hooks call it. Empty, the daemon serves
-	// no hot backup. The add-on sets /run/ha2fabric/backup.sock.
+	// BackupSocket is the daemon's local Unix socket (BACKUP_SOCKET): the
+	// daemon serves the hot backup and the health routes on it, the hooks and
+	// the health check call it. Empty, it serves neither there. The add-on
+	// sets /run/ha2fabric/backup.sock, the plain image /data/run/ha2fabric.sock.
 	BackupSocket string
 	// SnapshotOnStop copies every store to its backup snapshot once the
 	// nodes stopped (SNAPSHOT_ON_STOP, default false): the Supervisor
@@ -345,9 +348,10 @@ func Load(args []string, env Env, out io.Writer) (*Config, error) {
 	dump := fs.Bool("dump-plan", false, "print every candidate entity's verdict and exit")
 	ver := fs.Bool("version", false, "print the version and exit")
 	backup := fs.String("backup", "", "snapshot or remove: ask the running daemon on BACKUP_SOCKET for the hot backup's store snapshots, or to remove them, and exit (the add-on's backup hooks)")
-	backupSocket := str("backup-socket", "BACKUP_SOCKET", "", "the hot backup's Unix socket; empty serves none")
+	backupSocket := str("backup-socket", "BACKUP_SOCKET", "", "the Unix socket of the hot backup and the health check; empty serves none")
 	snapshotOnStop := str("snapshot-on-stop", "SNAPSHOT_ON_STOP", "false", "copy every store to its backup snapshot when the daemon stops")
-	health := fs.Bool("health", false, "probe the running daemon's web UI (WEB_LISTEN) and exit 0 when it answers and Home Assistant is connected, 1 otherwise")
+	health := fs.Bool("health", false, "ask the running daemon, on BACKUP_SOCKET or else WEB_LISTEN, and exit 0 when Home Assistant is connected, 1 otherwise")
+	live := fs.Bool("live", false, "ask the running daemon, on BACKUP_SOCKET or else WEB_LISTEN, and exit 0 when it answers, 1 otherwise (the images' health check)")
 	if err := fs.Parse(args); err != nil {
 		return nil, err
 	}
@@ -365,7 +369,7 @@ func Load(args []string, env Env, out io.Writer) (*Config, error) {
 		}
 	}
 
-	c := &Config{DumpPlan: *dump, Version: *ver, Health: *health}
+	c := &Config{DumpPlan: *dump, Version: *ver, Health: *health, Live: *live}
 	supervisor := get(SupervisorTokenEnv)
 	if sock := get(SupervisorSocketEnv); sock != "" {
 		if _, err := os.Stat(sock); err == nil {
@@ -414,7 +418,7 @@ func Load(args []string, env Env, out io.Writer) (*Config, error) {
 	c.Backup = strings.TrimSpace(*backup)
 	c.BackupSocket = strings.TrimSpace(*backupSocket)
 
-	if c.Backup != "" && !c.Version && !c.Health {
+	if c.Backup != "" && !c.Version && !c.Health && !c.Live {
 		if c.Backup != BackupSnapshot && c.Backup != BackupRemove {
 			add("--backup must be %s or %s, got %q", BackupSnapshot, BackupRemove, c.Backup)
 		}
@@ -426,7 +430,7 @@ func Load(args []string, env Env, out io.Writer) (*Config, error) {
 		}
 		return c, nil
 	}
-	if c.Version || c.Health {
+	if c.Version || c.Health || c.Live {
 		return c, nil
 	}
 	if b, err := strconv.ParseBool(*snapshotOnStop); err != nil {

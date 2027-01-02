@@ -8,14 +8,11 @@
 // daemon's log ring ([Operations]) — and their API under /api/v1), behind the
 // client filter. The 0.1.0 JSON routes GET /api/health and GET /api/plan are
 // gone: /api/v1/node/status and /api/v1/node/exposure replace them. GET /healthz
-// (#71) is the daemon's own, ahead of the client filter and go-fabric-ui's
-// handler, and answers a loopback client under a loopback Host, and in the
-// add-on also the Supervisor's watchdog ([Options.Watchdog]): 200 "ok" while
-// Home Assistant is connected, 503 "unavailable" otherwise — what --health
-// probes. GET /livez, under the same gate, answers 200 "ok" whenever the server
-// serves: the add-on's watchdog asks it. The UI's URLs are relative, so it works
-// under Ingress's path prefix (go-fabric-ui docs/embedding.md, "Behind an
-// Ingress", at v0.37.0). Since go-fabric-ui v0.10 the handler checks every
+// (#71) and GET /livez ([Probes]) are the daemon's own, ahead of the client
+// filter and go-fabric-ui's handler, and answer a loopback client under a
+// loopback Host. The UI's URLs are relative, so it works under Ingress's path
+// prefix (go-fabric-ui docs/embedding.md, "Behind an Ingress", at v0.37.0).
+// Since go-fabric-ui v0.10 the handler checks every
 // request's Host: loopback names and IP addresses pass, a DNS name only when it
 // is in UI.AllowedHosts (WEB_ALLOWED_HOSTS) or UI.AllowHost admits the request —
 // in the add-on the Ingress proxy's source address, since the proxy forwards the
@@ -25,9 +22,7 @@ package web
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -41,24 +36,16 @@ import (
 
 // Options configure the server.
 type Options struct {
-	// Listen is the address; Allow restricts the clients (empty: all).
-	Listen string
-	Allow  []string
-	// Loopback refuses, in Run, a listener that did not bind a loopback
+	// Allow restricts the clients (empty: all).
+	Allow []string
+	// Loopback refuses, in Listen, a listener that did not bind a loopback
 	// address: the configuration judged WEB_LISTEN loopback by its text
 	// ("localhost" by name), the bound address is what counts.
 	Loopback bool
-	// Healthy, when set, serves GET /healthz to a loopback client ahead of
-	// the client filter ([Server.Handler]): 200 "ok" while it reports
-	// true, 503 "unavailable" otherwise. nil serves no such route.
-	Healthy func() bool
-	// Watchdog serves GET /healthz and /livez also to a client in Allow
-	// that addresses the listener by its own IP address: the Supervisor's
-	// watchdog in the add-on, which asks http://<the add-on's
-	// ip_address>:<port>/livez (addon/config.yaml watchdog). Off, the
-	// routes stay loopback-only.
-	Watchdog bool
-	Logger   *slog.Logger
+	// Health, when set, serves GET /healthz to a loopback client ahead of
+	// the client filter ([Probes]); nil serves no such route.
+	Health func() Health
+	Logger *slog.Logger
 	// UI are go-fabric-ui's options (Node, Exposure, Admin, Reassemble,
 	// Events, Operations — [NewOperations] over [NewLogger]'s ring); their
 	// Logger defaults to Logger.
@@ -71,6 +58,8 @@ type Server struct {
 	log   *slog.Logger
 	allow []net.IP
 	h     http.Handler
+	// probes answers the health routes.
+	probes http.Handler
 	// limits are the defaults; the tests shorten them.
 	limits limits
 }
@@ -112,7 +101,7 @@ func defaultLimits() limits {
 	}
 }
 
-// New returns the server; [Server.Run] binds it. It fails on an Allow
+// New returns the server; [Server.Listen] binds it. It fails on an Allow
 // entry that is not an IP address and on options go-fabric-ui refuses,
 // such as an AllowedHosts entry with a port.
 func New(opts Options) (*Server, error) {
@@ -123,7 +112,7 @@ func New(opts Options) (*Server, error) {
 	if opts.UI.Logger == nil {
 		opts.UI.Logger = log
 	}
-	s := &Server{opts: opts, log: log, limits: defaultLimits()}
+	s := &Server{opts: opts, log: log, limits: defaultLimits(), probes: Probes(opts.Health)}
 	for _, a := range opts.Allow {
 		ip := net.ParseIP(a)
 		if ip == nil {
@@ -165,78 +154,19 @@ func (s *Server) filter(next http.Handler) http.Handler {
 	})
 }
 
-// HealthPath is the route [Options.Healthy] answers; LivePath answers
-// 200 whenever the web server serves, whatever Healthy reports: the
-// Supervisor's watchdog asks it (addon/config.yaml watchdog), so an
-// unreachable Home Assistant does not restart the add-on.
-const (
-	HealthPath = "/healthz"
-	LivePath   = "/livez"
-)
-
-// health answers GET and HEAD of HealthPath with Healthy, and of LivePath
-// with 200 "ok", to a loopback client under a loopback Host (localhost or
-// a loopback IP literal), and with Watchdog also to a client in Allow
-// under a Host that is the IP address the connection arrived at; every
-// other request, and HealthPath when Healthy is nil, goes to next
-// unchanged. go-fabric-server's livez and localHost
-// (internal/daemon/web.go, b786537) follow this one and localHost. It
-// stands ahead of the client filter: a probe inside the container or on
-// the host comes from loopback, which WEB_ALLOW need not name.
+// health answers the health routes ([Probes]) to a loopback client under a
+// loopback Host (localhost or a loopback IP literal); every other request goes
+// to next unchanged. It stands ahead of the client filter: a probe inside the
+// container or on the host comes from loopback, which WEB_ALLOW need not name.
 func (s *Server) health(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		route := r.URL.Path == LivePath || r.URL.Path == HealthPath && s.opts.Healthy != nil
-		if !route || r.Method != http.MethodGet && r.Method != http.MethodHead || !s.probe(r) {
+		route := r.URL.Path == LivePath || r.URL.Path == HealthPath && s.opts.Health != nil
+		if !route || r.Method != http.MethodGet && r.Method != http.MethodHead || !loopbackClient(r) || !loopbackHost(r.Host) {
 			next.ServeHTTP(w, r)
 			return
 		}
-		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		if r.URL.Path == LivePath || s.opts.Healthy() {
-			w.WriteHeader(http.StatusOK)
-			_, _ = io.WriteString(w, "ok\n")
-			return
-		}
-		w.WriteHeader(http.StatusServiceUnavailable)
-		_, _ = io.WriteString(w, "unavailable\n")
+		s.probes.ServeHTTP(w, r)
 	})
-}
-
-// probe reports whether r may read the health answer: a loopback client
-// under a loopback Host, or, with Watchdog, a client in Allow that names
-// the listener's own address as the Host — what an HTTP client asking
-// http://<address>:<port>/healthz sends, and no browser on a DNS name
-// does.
-func (s *Server) probe(r *http.Request) bool {
-	if loopbackClient(r) && loopbackHost(r.Host) {
-		return true
-	}
-	return s.opts.Watchdog && s.allowed(r) && localHost(r)
-}
-
-// allowed reports whether r's client address is in Allow; an empty Allow
-// admits none here.
-func (s *Server) allowed(r *http.Request) bool {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	ip := net.ParseIP(host)
-	return err == nil && ip != nil && slices.ContainsFunc(s.allow, ip.Equal)
-}
-
-// localHost reports whether r's Host, its port stripped, is the IP literal
-// of the local address the connection arrived at.
-func localHost(r *http.Request) bool {
-	local, ok := r.Context().Value(http.LocalAddrContextKey).(*net.TCPAddr)
-	if !ok {
-		return false
-	}
-	host := r.Host
-	if h, _, err := net.SplitHostPort(host); err == nil {
-		host = h
-	} else if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
-		host = host[1 : len(host)-1]
-	}
-	ip := net.ParseIP(host)
-	return ip != nil && ip.Equal(local.IP)
 }
 
 // loopbackClient reports whether r's client address is a loopback one.
@@ -278,37 +208,45 @@ func (s *Server) pools() func(netip.Addr) *connPool {
 	}
 }
 
-// Run serves until ctx ends.
-func (s *Server) Run(ctx context.Context) error {
-	srv := &http.Server{
-		Addr: s.opts.Listen, Handler: s.Handler(),
-		ReadHeaderTimeout: s.limits.header, ReadTimeout: s.limits.read, WriteTimeout: s.limits.write, IdleTimeout: s.limits.idle,
-	}
+// Listen binds addr for [Server.Serve].
+func (s *Server) Listen(ctx context.Context, addr string) (net.Listener, error) {
 	var lc net.ListenConfig
-	ln, err := lc.Listen(ctx, "tcp", s.opts.Listen)
+	ln, err := lc.Listen(ctx, "tcp", addr)
 	if err != nil {
-		return fmt.Errorf("web: %w", err)
+		return nil, fmt.Errorf("web: %w", err)
 	}
 	if a, ok := ln.Addr().(*net.TCPAddr); s.opts.Loopback && (!ok || !a.IP.IsLoopback()) {
 		_ = ln.Close()
-		return fmt.Errorf("web: %s bound %s, which is not a loopback address; with WEB_ADMIN and no WEB_ALLOW the web UI serves loopback only", s.opts.Listen, ln.Addr())
+		return nil, fmt.Errorf("web: %s bound %s, which is not a loopback address; with WEB_ADMIN and no WEB_ALLOW the web UI serves loopback only", addr, ln.Addr())
 	}
+	return ln, nil
+}
+
+// shutdownWait bounds the wait for the open requests once Serve's ctx ended.
+const shutdownWait = 5 * time.Second
+
+// Serve serves ln until ctx ends; then it closes ln, waits shutdownWait for the
+// open requests and closes what is left. A server may serve again after it.
+func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
+	srv := &http.Server{
+		Handler:           s.Handler(),
+		ReadHeaderTimeout: s.limits.header, ReadTimeout: s.limits.read, WriteTimeout: s.limits.write, IdleTimeout: s.limits.idle,
+		ErrorLog: ErrorLog(s.log),
+	}
+	s.log.Info("web.listening", slog.String("addr", ln.Addr().String()), slog.Int("allow", len(s.allow)))
 	ln = limitConns(ln, s.pools(), func(pool string, client netip.Addr, refused int) {
 		s.log.Warn("web.connections_refused", slog.String("clients", pool), slog.String("last", client.String()), slog.Int("refused", refused),
 			slog.String("hint", "too many connections at once; more are closed until some end"))
 	})
-	s.log.Info("web.listening", slog.String("addr", ln.Addr().String()), slog.Int("allow", len(s.allow)))
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()
+	defer func() { _ = srv.Close() }()
 	select {
 	case <-ctx.Done():
-		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownWait)
 		defer cancel()
 		return srv.Shutdown(sctx)
 	case err := <-errc:
-		if errors.Is(err, http.ErrServerClosed) {
-			return nil
-		}
 		return err
 	}
 }

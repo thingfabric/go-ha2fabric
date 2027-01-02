@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -57,28 +58,40 @@ func TestEraseResetFailedKeepsNode(t *testing.T) {
 }
 
 // TestEraseResetAndStopFailedKeepsNode: a node that neither the reset nor
-// the stop stopped is kept, not dropped: the next erase resets that node
-// again (go-fabric: "a later FactoryReset finishes the reset") and the
-// node comes back.
+// the stop stopped is kept, not dropped. It holds the port its come-back
+// needs, which waits for it: the daemon stops it again before each try, and the
+// node comes back without a restart.
 func TestEraseResetAndStopFailedKeepsNode(t *testing.T) {
 	restoreSeams(t)
+	shortRetries(t)
 	env, web := eraseEnv(t)
 	d := startDaemon(t, env, web)
 	sentinel := errors.New("the sentinel's stop failed")
-	factoryReset = func(*node.Node, context.Context) error { return sentinel }
-	stopNode = func(*node.Node, context.Context) error { return sentinel }
+	var fails atomic.Bool
+	fails.Store(true)
+	factoryReset = func(n *node.Node, ctx context.Context) error {
+		if fails.Load() {
+			return sentinel
+		}
+		return n.FactoryReset(ctx)
+	}
+	stopNode = func(n *node.Node, ctx context.Context) error {
+		if fails.Load() {
+			return sentinel
+		}
+		return n.Stop(ctx)
+	}
 	d.want(http.MethodPost, "/api/v1/node/maintenance/erase", eraseBody, http.StatusInternalServerError)
-	// The come-back is pending when the erase returns; its Start, once
-	// the first list is applied, fails on the port the old node holds.
-	d.eventually("node_erase_failed while the old node holds its port", func() bool {
+	d.eventually("the come-back waits while the old node holds its port", func() bool {
 		st := d.status("/api/v1/node/status")
-		return st.warned("node_erase_failed", "")
+		return st.State == "pending" && st.warned(warningNodeStartRetrying, "")
 	})
-	factoryReset, stopNode = (*node.Node).FactoryReset, (*node.Node).Stop
+	fails.Store(false)
+	d.awaitRunning()
 	d.want(http.MethodPost, "/api/v1/node/maintenance/erase", eraseBody, http.StatusNoContent)
 	d.awaitRunning()
-	if st := d.status("/api/v1/node/status"); st.warned("node_erase_failed", "") || st.State != "running" || st.FabricCount != 0 {
-		t.Fatalf("the kept node was not reset by the next erase: %+v\n%s", st, d.logs.String())
+	if st := d.status("/api/v1/node/status"); st.warned(warningNodeStartRetrying, "") || st.State != "running" || st.FabricCount != 0 {
+		t.Fatalf("the node after the next erase: %+v\n%s", st, d.logs.String())
 	}
 	d.stop()
 }

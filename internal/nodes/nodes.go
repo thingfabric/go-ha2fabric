@@ -406,6 +406,53 @@ func (r *Registry) port(c Configured) (string, error) {
 	return "", fmt.Errorf("nodes: no free port above %d", base)
 }
 
+// Moved is a node [Registry.Vacate] gave another address.
+type Moved struct {
+	Key, From, To string
+}
+
+// Vacate gives every node on the configured node's address another port, as
+// Allocate chooses one: two nodes of one daemon cannot share it, and the
+// configured one's is the operator's word. The nodes moved are returned; they
+// keep the new address in this run also with an error, which says that the
+// file does not hold it, or that no port was free.
+func (r *Registry) Vacate(c Configured) ([]Moved, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var moved []Moved
+	for i := range r.nodes {
+		if !sameAddress(c.Listen, r.nodes[i].Listen) {
+			continue
+		}
+		to, err := r.port(c)
+		if err != nil {
+			return moved, err
+		}
+		moved = append(moved, Moved{Key: r.nodes[i].Key, From: r.nodes[i].Listen, To: to})
+		r.nodes[i].Listen = to
+	}
+	if len(moved) == 0 {
+		return nil, nil
+	}
+	return moved, r.write(r.nodes)
+}
+
+// sameAddress reports whether a and b cannot both be bound: one port, and one
+// host or a host that stands for every one.
+func sameAddress(a, b string) bool {
+	ah, ap, aerr := net.SplitHostPort(a)
+	bh, bp, berr := net.SplitHostPort(b)
+	if aerr != nil || berr != nil || ap != bp {
+		return false
+	}
+	every := func(host string) bool {
+		ip := net.ParseIP(host)
+		return host == "" || ip != nil && ip.IsUnspecified()
+	}
+	aip, bip := net.ParseIP(ah), net.ParseIP(bh)
+	return every(ah) || every(bh) || ah == bh || aip != nil && aip.Equal(bip)
+}
+
 // bindable reports whether addr binds now on network.
 func bindable(network, addr string) bool {
 	if network == "tcp" {
