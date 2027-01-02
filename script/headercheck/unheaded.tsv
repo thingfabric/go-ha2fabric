@@ -14,6 +14,7 @@ LICENSE	-	the licence text
 addon/config.yaml	-	the add-on's manifest, which Home Assistant reads
 go.mod	-	written by the go command
 go.sum	-	written by the go command
+internal/nodes/testdata/	-	node lists as released versions wrote them; JSON has no comments
 licenses/	-	licence texts and notices of others, verbatim
 repository.yaml	-	the add-on repository's manifest, which Home Assistant reads
 script/coverfloor/floors.txt	-	a list a check reads

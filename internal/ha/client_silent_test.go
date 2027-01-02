@@ -117,6 +117,10 @@ func TestLateUnlockDoesNotRun(t *testing.T) {
 	}
 }
 
+// wsaReset is WSAECONNRESET, which syscall.ECONNRESET is not on Windows; no
+// other system has the number.
+const wsaReset = syscall.Errno(10054)
+
 // TestFailedConnectionIsReset: a connection given up is reset, so the system
 // does not go on delivering what was written into it.
 func TestFailedConnectionIsReset(t *testing.T) {
@@ -132,7 +136,7 @@ func TestFailedConnectionIsReset(t *testing.T) {
 	g.set(false)
 	select {
 	case err := <-g.ended:
-		if !errors.Is(err, syscall.ECONNRESET) {
+		if !errors.Is(err, syscall.ECONNRESET) && !errors.Is(err, wsaReset) {
 			t.Fatalf("the client's connection ended with %v, want a reset", err)
 		}
 	case <-time.After(5 * time.Second):

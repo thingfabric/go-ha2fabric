@@ -82,8 +82,10 @@ func (s *stream) push(ev map[string]any) {
 func (s *stream) drop(err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.err = err
-	s.done = true
+	if s.done {
+		return // the host unsubscribed first
+	}
+	s.err, s.done = err, true
 	close(s.ch)
 }
 
