@@ -41,7 +41,7 @@ func TestEraseBringsAFreshNode(t *testing.T) {
 	}))
 	cl := ha.New(ha.Options{
 		URL: srv.URL(), Token: hatest.Token, Logger: logger(),
-		Events:     []string{ha.EventStateChanged, ha.EventEntityRegistryUpdated, ha.EventDeviceRegistryUpdated, ha.EventLabelRegistryUpdated},
+		Events:     bridge.Events(),
 		MinBackoff: 20 * time.Millisecond, MaxBackoff: 100 * time.Millisecond,
 	})
 	fan := &ha.Fanout{}

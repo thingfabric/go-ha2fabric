@@ -260,4 +260,11 @@ at all: the node stays pending, offline, until its first list is applied,
 however long that takes, and the web UI shows the reason
 (`docs/operations.md`, Files, the start order): a node started without its
 devices tells every re-established subscription that the bridge has none
-(#99; go-fabric's cookbook "Embed in a daemon", §4 at `v0.52.0`).
+(#99; go-fabric's cookbook "Embed in a daemon", §4 at `v0.52.0`). A Home
+Assistant that is connected and not `RUNNING` is waited for in the same way,
+at the start and after every reconnect, and without matter-hub's limit: what
+it lists before then is not the installation. So is one in recovery mode,
+which says `RUNNING` and lists empty registries (`homeassistant/
+bootstrap.py:492-504`, `helpers/registry.py:91-98` at 2026.12.2). The devices
+stay meanwhile, unreachable (`docs/operations.md`, What the daemon reads and
+writes).

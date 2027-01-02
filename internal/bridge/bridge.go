@@ -114,6 +114,9 @@ type Options struct {
 	// exposedEvery is the interval of [Bridge.pollExposed]; 0 is
 	// DefaultExposedEvery. A test's seam (SetExposedEvery), no setting.
 	exposedEvery time.Duration
+	// recheck is how often a Home Assistant that is not ready is read again;
+	// 0 is DefaultRecheck. A test's seam (SetRecheck), no setting.
+	recheck time.Duration
 }
 
 // Status is the bridge's state for the web UI and the health endpoint.
@@ -185,8 +188,9 @@ type Bridge struct {
 	cmds lanes
 
 	connected atomic.Bool
-	// outage is set by Disconnected and cleared by the next sync that reads
-	// Home Assistant: a reconnect within the client's backoff, before the
+	// outage is set by Disconnected, and by a sync that finds Home Assistant
+	// not ready, and cleared by the next sync that reads Home Assistant: a
+	// reconnect within the client's backoff, before the
 	// worker ran the Disconnected's sync, finds the connection back and never
 	// runs unreachable, so that sync forgets the outage itself.
 	outage atomic.Bool
@@ -214,6 +218,9 @@ type Bridge struct {
 	groups map[string]*group
 	owner  map[string]*group
 	known  map[string]bool
+	// skipped is when the last state was left to the next sync
+	// ([Bridge.stateChanged]), which must not take an older read.
+	skipped time.Time
 	// oversized holds the entities whose state_changed over ha.MaxStateBytes
 	// was logged at Warn.
 	oversized map[string]bool
@@ -303,6 +310,9 @@ type Bridge struct {
 	failures    int
 	failure     string
 	failedSince time.Time
+	// waiting is the Home Assistant that is connected and not ready, as the
+	// last sync found it ([View.Waiting]).
+	waiting *Warning
 }
 
 // New returns the bridge of node n and upstream up. The node may be
@@ -319,6 +329,9 @@ func New(n *node.Node, up Upstream, opts Options) *Bridge {
 	}
 	if opts.exposedEvery <= 0 {
 		opts.exposedEvery = DefaultExposedEvery
+	}
+	if opts.recheck <= 0 {
+		opts.recheck = DefaultRecheck
 	}
 	log := opts.Logger
 	if log == nil {
@@ -503,6 +516,12 @@ func (b *Bridge) applyDown(ctx context.Context, g *group, id string) *device.Dev
 	return reached
 }
 
+// Events are the event types the bridge reads ([Bridge.Event]), for the
+// client's subscriptions.
+func Events() []string {
+	return []string{ha.EventStateChanged, ha.EventEntityRegistryUpdated, ha.EventDeviceRegistryUpdated, ha.EventLabelRegistryUpdated, ha.EventCoreConfigUpdated}
+}
+
 // Event implements ha.Handler.
 func (b *Bridge) Event(ev ha.Event) {
 	switch ev.EventType {
@@ -531,10 +550,11 @@ func (b *Bridge) Event(ev ha.Event) {
 			}
 		}
 		b.resyncSoon()
-	case ha.EventDeviceRegistryUpdated, ha.EventLabelRegistryUpdated:
+	case ha.EventDeviceRegistryUpdated, ha.EventLabelRegistryUpdated, ha.EventCoreConfigUpdated:
 		// A label rename is an update with the same label_id
 		// (helpers/label_registry.py:181-223): the re-sync resolves the
-		// names again.
+		// names again. core_config_updated may be Home Assistant's state
+		// reaching RUNNING (ha.Config.Ready) or another unit system.
 		b.resyncSoon()
 	}
 }
@@ -561,7 +581,7 @@ func (b *Bridge) pollExposed(ctx context.Context) {
 		case <-tick.C:
 		}
 		b.mu.Lock()
-		read := b.last != nil
+		read := b.last != nil && b.waiting == nil
 		b.mu.Unlock()
 		if !read || !b.up.Connected() || !b.opts.Input().Rule.Assist {
 			continue
@@ -677,6 +697,11 @@ func (b *Bridge) retryLater() {
 	}
 	wait := b.retry
 	b.retry = min(2*b.retry, max(maxRetry, b.opts.Retry))
+	b.syncIn(wait)
+}
+
+// syncIn schedules a sync after wait, unless one is pending already.
+func (b *Bridge) syncIn(wait time.Duration) {
 	now := time.Now()
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -758,24 +783,37 @@ func (b *Bridge) logCameraOff(verdicts []plan.Verdict) {
 // sync reads everything and brings the Aggregator's set to it in one
 // batch: new devices added, changed ones replaced, vanished ones removed.
 // While Home Assistant is not connected it marks every endpoint
-// unreachable instead and returns errNotConnected. A read or a batch that
+// unreachable instead and returns errNotConnected, and so it does while
+// Home Assistant is connected and not ready ([Bridge.notReady]). A read or a batch that
 // fails while Home Assistant stays connected is tried again after a
 // back-off; the error is the sync's. Its snapshot is a read that began at
 // or after since, the time of what the sync is for ([ha.Snapshots]).
 func (b *Bridge) sync(ctx context.Context, since time.Time) error {
 	if !b.up.Connected() {
 		b.unreachable(ctx)
+		b.mu.Lock()
+		b.waiting = nil
+		b.mu.Unlock()
 		return errNotConnected
 	}
+	if b.skipped.After(since) {
+		since = b.skipped
+	}
 	err := b.syncConnected(ctx, since)
+	if nr, ok := errors.AsType[*ha.NotReadyError](err); ok {
+		b.notReady(ctx, nr)
+		return err
+	}
 	switch {
 	case err == nil:
 		b.retry = 0
 		b.mu.Lock()
 		b.failures, b.failure, b.failedSince = 0, "", time.Time{}
+		b.waiting = nil
 		b.mu.Unlock()
 	case ctx.Err() == nil:
 		b.mu.Lock()
+		b.waiting = nil
 		if b.failures == 0 {
 			b.failedSince = time.Now()
 		}
@@ -787,6 +825,55 @@ func (b *Bridge) sync(ctx context.Context, since time.Time) error {
 		}
 	}
 	return err
+}
+
+// The codes of [View.Waiting].
+const (
+	// WaitStarting: Home Assistant has not fully started.
+	WaitStarting = "ha_starting"
+	// WaitRecovery: Home Assistant is in recovery mode.
+	WaitRecovery = "ha_recovery_mode"
+)
+
+// DefaultRecheck is how often a Home Assistant that is not ready is read
+// again beside its core_config_updated, which normally ends the wait: this
+// module's judgement, one small command.
+const DefaultRecheck = 30 * time.Second
+
+// notReady holds the bridge where it is while Home Assistant is connected
+// and not ready ([ha.Config.Ready]): its lists are not the installation's,
+// so an entity missing from them says nothing. It is an outage to the
+// controllers — every endpoint stays, unreachable, and no command goes out
+// — and no failure: a node that waits for its first sync goes on waiting.
+// There is no limit to the wait: the next core_config_updated ends it, the
+// recheck if that is missed.
+func (b *Bridge) notReady(ctx context.Context, nr *ha.NotReadyError) {
+	w := &Warning{Code: WaitStarting, Message: nr.Error(), Since: time.Now()}
+	if nr.RecoveryMode {
+		w.Code = WaitRecovery
+	}
+	outage := b.outage.Swap(true)
+	b.mu.Lock()
+	if !outage {
+		b.gone++
+	}
+	was := b.waiting
+	if was != nil && was.Code == w.Code {
+		w.Since = was.Since
+	}
+	b.waiting = w
+	b.failures, b.failure, b.failedSince = 0, "", time.Time{}
+	b.status.SyncError = ""
+	b.mu.Unlock()
+	if was == nil || was.Message != w.Message {
+		b.log.Warn("bridge.waiting", slog.String("reason", w.Message),
+			slog.String("hint", "no device is added or removed and every endpoint is unreachable until Home Assistant is ready"))
+	}
+	if !b.down {
+		b.unreachable(ctx)
+	}
+	b.retry = 0
+	b.syncIn(b.opts.recheck)
 }
 
 // syncConnected is the sync while Home Assistant is connected.
@@ -804,6 +891,9 @@ func (b *Bridge) syncConnected(ctx context.Context, since time.Time) error {
 		if ctx.Err() != nil {
 			// A stop, an erase or a delete ended the worker: no failure.
 			b.log.Debug("bridge.sync_cancelled", slog.String("error", err.Error()))
+			return err
+		}
+		if _, ok := errors.AsType[*ha.NotReadyError](err); ok {
 			return err
 		}
 		b.log.Error("bridge.sync_failed", slog.String("error", err.Error()))
@@ -1338,6 +1428,11 @@ type View struct {
 	// the first failure of the run. Nil after a sync that succeeded and
 	// while only one sync failed (its retry may still succeed).
 	SyncFailure *Warning
+	// Waiting, when set, is a Home Assistant that is connected and not ready
+	// ([WaitStarting], [WaitRecovery]), since the bridge first found it so:
+	// the devices stay, unreachable, and a node that has not started waits.
+	// Its message is the whole reason, fit for a user without rights.
+	Waiting *Warning
 }
 
 // View returns the last sync's read model.
@@ -1345,6 +1440,10 @@ func (b *Bridge) View() View {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	v := View{Snapshot: b.last, Verdicts: slices.Clone(b.verdicts), All: b.all, Warnings: slices.Clone(b.warnings), LabelIDs: maps.Clone(b.viewLabelIDs)}
+	if b.waiting != nil {
+		w := *b.waiting
+		v.Waiting = &w
+	}
 	if b.failures >= 2 {
 		v.SyncFailure = &Warning{Message: b.failure, Since: b.failedSince}
 	}
@@ -1592,8 +1691,14 @@ func (b *Bridge) stateRaw(ctx context.Context, id string, raw json.RawMessage) {
 // in the earlier unit. A state that is gone or came without its attributes
 // makes the endpoint unreachable at once, since the sync that takes it away
 // can fail. Only a served entity's state is kept: the next sync reads every
-// other one again.
+// other one again. While the endpoints are down for an outage a state is the
+// sync's to apply too, which ends the outage for all of them at once and
+// reads every state.
 func (b *Bridge) stateChanged(ctx context.Context, sc ha.StateChanged) {
+	if b.down || b.outage.Load() {
+		b.skipped = time.Now()
+		return
+	}
 	if sc.NewState != nil && sc.NewState.Oversized > 0 {
 		b.logOversized(ctx, sc.NewState)
 	}

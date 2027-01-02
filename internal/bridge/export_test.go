@@ -36,6 +36,9 @@ func SetConfirm(o *Options, d time.Duration) { o.confirm = d }
 // SetExposedEvery sets how often the exposure list is read beside the syncs.
 func SetExposedEvery(o *Options, d time.Duration) { o.exposedEvery = d }
 
+// SetRecheck sets how often a Home Assistant that is not ready is read again.
+func SetRecheck(o *Options, d time.Duration) { o.recheck = d }
+
 // Serving reports whether the last sync serves entity id on an endpoint; a
 // queued command runs only for such an entity.
 func Serving(b *Bridge, id string) bool {

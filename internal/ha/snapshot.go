@@ -44,14 +44,23 @@ type Skipped struct {
 	Entities, Devices, Labels []string
 }
 
-// ReadSnapshot reads the states, the registries, the configuration and —
+// ReadSnapshot reads the configuration, the states, the registries and —
 // when assist is set, the exposure rule following Assist — the exposure
-// list. A registry entry that does not decode is in Skipped by its id,
-// not in the lists.
+// list. A Home Assistant that is not ready is a [*NotReadyError], and
+// nothing more is read. A registry entry that does not decode is in Skipped
+// by its id, not in the lists.
 func ReadSnapshot(ctx context.Context, src Source, assist bool) (*Snapshot, error) {
 	var s Snapshot
 	var err error
-	// The states first: an entity registered between the reads then has no
+	// The configuration first: lists read before Home Assistant was ready
+	// must not pass for a ready one's.
+	if s.Config, err = src.GetConfig(ctx); err != nil {
+		return nil, fmt.Errorf("get_config: %w", err)
+	}
+	if err := s.Config.Ready(); err != nil {
+		return nil, err
+	}
+	// The states before the registries: an entity registered between the reads then has no
 	// state yet and stays out until its state_changed re-syncs, instead of
 	// being planned once without its registry entry.
 	if s.States, err = src.GetStates(ctx); err != nil {
@@ -74,9 +83,6 @@ func ReadSnapshot(ctx context.Context, src Source, assist bool) (*Snapshot, erro
 		if s.Skipped.Labels, err = skippedIDs(err); err != nil {
 			return nil, fmt.Errorf("config/label_registry/list: %w", err)
 		}
-	}
-	if s.Config, err = src.GetConfig(ctx); err != nil {
-		return nil, fmt.Errorf("get_config: %w", err)
 	}
 	if assist {
 		if s.Exposed, err = src.ListExposed(ctx); err != nil {

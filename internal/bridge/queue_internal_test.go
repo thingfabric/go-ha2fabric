@@ -48,13 +48,13 @@ func (f *fakeUp) ListDevices(context.Context) ([]ha.DeviceEntry, error)  { retur
 func (f *fakeUp) ListAreas(context.Context) ([]ha.Area, error)           { return nil, errFakeRead }
 func (f *fakeUp) ListLabels(context.Context) ([]ha.Label, error)         { return nil, errFakeRead }
 
-// GetStates is a snapshot's first read, so it is the one counted.
+// GetStates is a snapshot's first read that fails, so it is the one counted.
 func (f *fakeUp) GetStates(context.Context) ([]ha.State, error) {
 	f.reads.Add(1)
 	return nil, errFakeRead
 }
 
-func (f *fakeUp) GetConfig(context.Context) (ha.Config, error) { return ha.Config{}, errFakeRead }
+func (f *fakeUp) GetConfig(context.Context) (ha.Config, error) { return ha.Config{}, nil }
 
 func (f *fakeUp) ListExposed(context.Context) (ha.Exposed, error) { return ha.Exposed{}, errFakeRead }
 

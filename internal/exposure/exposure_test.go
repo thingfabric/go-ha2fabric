@@ -224,6 +224,23 @@ func TestListShowsWhatIsStored(t *testing.T) {
 	}
 }
 
+// TestProviderWaiting: recovery mode is on the status page at once, a start
+// only once it takes long.
+func TestProviderWaiting(t *testing.T) {
+	for _, c := range []struct {
+		code string
+		ago  time.Duration
+		want int
+	}{{bridge.WaitRecovery, 0, 1}, {bridge.WaitStarting, time.Minute, 0}, {bridge.WaitStarting, time.Hour, 1}} {
+		since := time.Now().Add(-c.ago)
+		p := New(model{bridge.View{Waiting: &bridge.Warning{Code: c.code, Message: "why", Since: since}}}, Options{Input: func() plan.Input { return plan.Input{} }})
+		ws := p.Warnings(t.Context())
+		if len(ws) != c.want || len(ws) == 1 && (ws[0].Code != c.code || !ws[0].Since.Equal(since) || !strings.Contains(ws[0].Message, "why")) {
+			t.Errorf("%s since %v: %+v", c.code, c.ago, ws)
+		}
+	}
+}
+
 // TestProviderSyncFailed: a sync that keeps failing, whatever the cause,
 // is a warning on the status page.
 func TestProviderSyncFailed(t *testing.T) {

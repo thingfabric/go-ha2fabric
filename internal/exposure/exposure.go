@@ -17,6 +17,7 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"time"
 
 	fabricui "thingfabric.dev/go-fabric-ui/fabricui"
 	"thingfabric.dev/go-fabric/contract"
@@ -391,10 +392,16 @@ const WarningSyncFailed = "sync_failed"
 // sets it, the provider never does.
 const WarningNodeEraseFailed = "node_erase_failed"
 
+// startingGrace is how long Home Assistant may take to start before the
+// status page names it: a restart is no finding. This module's judgement;
+// the log's bridge.waiting says it at once.
+const startingGrace = 5 * time.Minute
+
 // Warnings are the configuration's half-valid parts for the web UI's
 // status (fabricui.Options.Warnings): the last sync's findings
 // (plan.Warnings), each under its code since its first sighting in an unbroken
-// run of syncs, a sync that keeps failing, and an overrides file that was
+// run of syncs, a sync that keeps failing, a Home Assistant in recovery mode
+// or one that does not finish its start (bridge.View.Waiting), and an overrides file that was
 // recovered at start (selection.Recovery says how). The log carries the same
 // findings.
 func (p *Provider) Warnings(context.Context) []fabricui.Warning {
@@ -402,6 +409,13 @@ func (p *Provider) Warnings(context.Context) []fabricui.Warning {
 	v := p.m.View()
 	for _, w := range v.Warnings {
 		out = append(out, fabricui.Warning{Code: w.Code, Message: w.Message, Since: w.Since})
+	}
+	if w := v.Waiting; w != nil && (w.Code != bridge.WaitStarting || time.Since(w.Since) > startingGrace) {
+		out = append(out, fabricui.Warning{
+			Code:    w.Code,
+			Message: w.Message + "; until then every device stays and is unreachable",
+			Since:   w.Since,
+		})
 	}
 	if f := v.SyncFailure; f != nil {
 		out = append(out, fabricui.Warning{

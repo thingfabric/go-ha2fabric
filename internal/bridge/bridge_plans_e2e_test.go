@@ -208,15 +208,15 @@ type connectedUp struct{ bridge.Upstream }
 
 func (connectedUp) Connected() bool { return true }
 
-func (u connectedUp) GetStates(ctx context.Context) ([]ha.State, error) {
+func (u connectedUp) GetConfig(ctx context.Context) (ha.Config, error) {
 	for !u.Upstream.Connected() {
 		select {
 		case <-ctx.Done():
-			return nil, ctx.Err()
+			return ha.Config{}, ctx.Err()
 		case <-time.After(5 * time.Millisecond):
 		}
 	}
-	return u.Upstream.GetStates(ctx)
+	return u.Upstream.GetConfig(ctx)
 }
 
 // TestQuickReconnectReplaysNoPress: an outage whose sync never saw Home

@@ -36,6 +36,7 @@ import (
 
 	fabricui "thingfabric.dev/go-fabric-ui/fabricui"
 
+	"thingfabric.dev/go-ha2fabric/internal/bridge"
 	"thingfabric.dev/go-ha2fabric/internal/camera"
 	"thingfabric.dev/go-ha2fabric/internal/config"
 	"thingfabric.dev/go-ha2fabric/internal/ha"
@@ -68,7 +69,7 @@ const defaultStopBudget = 25 * time.Second
 var stopBudget = defaultStopBudget
 
 // events are the subscriptions the bridge reads.
-var events = []string{ha.EventStateChanged, ha.EventEntityRegistryUpdated, ha.EventDeviceRegistryUpdated, ha.EventLabelRegistryUpdated}
+var events = bridge.Events()
 
 func run(ctx context.Context, args []string, env config.Env, stdout, stderr io.Writer) int {
 	cfg, err := config.Load(args, env, stderr)
@@ -317,7 +318,7 @@ func hostWarnings(startup []fabricui.Warning, gate *supervisorGate, refused func
 		if since, ok := refused(); ok {
 			out = append(out, fabricui.Warning{
 				Code:    warningTokenRefused,
-				Message: "Home Assistant refuses the access token (auth_invalid), so the bridge has no connection and the nodes serve their last state; the daemon tries again after minutes, then hourly. Stand-alone, set a valid long-lived token in HA_TOKEN and restart; in the add-on, restart it",
+				Message: "Home Assistant refuses the access token (auth_invalid), so the bridge has no connection and every device is unreachable; the daemon tries again after minutes, then hourly. Stand-alone, set a valid long-lived token in HA_TOKEN and restart; in the add-on, restart it",
 				Since:   since,
 			})
 		}
